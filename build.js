@@ -10,16 +10,52 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = path.join(__dirname, 'src');
 const BUILD = path.join(__dirname, 'build');
-const EXCLUDED_DIRS = [
-  path.join(SRC, 'player'),
-  path.join(SRC, 'vendor'),
-];
+const EXCLUDED_FILES = new Set([
+  path.join(SRC, 'options', 'ace-mode-regex.js'),
+]);
 
 const BUNDLES = [
-  { entry: path.join(SRC, 'player', 'index.js'), out: path.join('lib', 'videojs_mod.js') },
-  { entry: path.join(SRC, 'vendor', 'acorn.js'), out: path.join('lib', 'acorn.min.js') },
-  { entry: path.join(SRC, 'vendor', 'beautify.js'), out: path.join('lib', 'beautify.min.js') },
-  { entry: path.join(SRC, 'vendor', 'ace.js'), out: path.join('lib', 'ace', 'ace.js') },
+  {
+    out: path.join('lib', 'videojs_mod.js'),
+    contents: `
+      import videojs from 'video.js';
+      import '@videojs/http-streaming';
+      import 'videojs-contrib-quality-levels';
+      import 'videojs-max-quality-selector';
+      import 'video.js/dist/video-js.css';
+      import 'videojs-max-quality-selector/dist/videojs-max-quality-selector.css';
+      globalThis.videojs = videojs;
+    `,
+  },
+  {
+    out: path.join('lib', 'acorn.min.js'),
+    contents: `
+      import * as acorn from 'acorn';
+      globalThis.acorn = acorn;
+    `,
+  },
+  {
+    out: path.join('lib', 'beautify.min.js'),
+    contents: `
+      import beautify from 'js-beautify';
+      globalThis.js_beautify = beautify.js;
+    `,
+  },
+  {
+    out: path.join('lib', 'ace', 'ace.js'),
+    contents: `
+      import 'ace-builds/src-noconflict/ace';
+      import 'ace-builds/src-noconflict/ext-language_tools';
+      import 'ace-builds/src-noconflict/ext-inline_autocomplete';
+      import 'ace-builds/src-noconflict/ext-searchbox';
+      import 'ace-builds/src-noconflict/ext-prompt';
+      import 'ace-builds/src-noconflict/ext-settings_menu';
+      import 'ace-builds/src-noconflict/mode-javascript';
+      import 'ace-builds/src-noconflict/theme-chrome';
+      import 'ace-builds/src-noconflict/keybinding-vscode';
+      import './src/options/ace-mode-regex.js';
+    `,
+  },
 ];
 
 async function clearDir(dir) {
@@ -39,11 +75,15 @@ async function clearDir(dir) {
 }
 
 async function bundleVendors(outDir) {
-  for (const { entry, out } of BUNDLES) {
+  for (const { contents, out } of BUNDLES) {
     const outfile = path.join(outDir, out);
     fs.mkdirSync(path.dirname(outfile), { recursive: true });
     await esbuild({
-      entryPoints: [entry],
+      stdin: {
+        contents,
+        resolveDir: __dirname,
+        loader: 'js',
+      },
       bundle: true,
       minify: true,
       format: 'iife',
@@ -63,7 +103,7 @@ async function bundleVendors(outDir) {
 async function copyTree(srcDir, destDir) {
   fs.cpSync(srcDir, destDir, {
     recursive: true,
-    filter: (src) => !EXCLUDED_DIRS.some((dir) => src === dir || src.startsWith(dir + path.sep)),
+    filter: (src) => !EXCLUDED_FILES.has(src),
   });
   await bundleVendors(destDir);
 }
