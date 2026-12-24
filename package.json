@@ -9,7 +9,7 @@
     "postinstall": "patch-package"
   },
   "devDependencies": {
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "esbuild": "^0.28.2",
     "patch-package": "^8.0.1"
   },
@@ -17,7 +17,7 @@
     "ace-builds": "^1.45.2",
     "acorn": "^8.19.2",
     "js-beautify": "^2.0.3",
-    "video.js": "8.23.9",
+    "video.js": "8.24.1",
     "videojs-contrib-quality-levels": "4.1.0",
     "videojs-max-quality-selector": "1.0.0"
   }
