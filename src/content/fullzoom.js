@@ -1,9 +1,9 @@
 "use strict";
 
-import { cfg } from "../common/app.js";
+import { Port, cfg } from "../common/app.js";
 import { RESIZE_MODE, pdsp } from "./utils.js";
 
-export function createSetResizeMode(PVI) {
+export function createSetResizeMode(PVI, { transitionOnce }) {
     function setResizeMode(mode, e) {
         PVI.resizeMode = cfg.hz.resizeMode = mode;
         if (cfg.hz.resizeModeType === "memory") {
@@ -18,8 +18,6 @@ export function createSetResizeMode(PVI) {
         }
     }
 
-    // What each action in common/keybindings.js does when its shortcut is pressed.  A handler
-    // that returns false leaves the event to the page; otherwise the event stops here.
     return setResizeMode;
 }
 

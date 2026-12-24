@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, cfg } from "../common/app.js";
+import { Port, cfg, platform } from "../common/app.js";
 import { rgxHash } from "./utils.js";
 
 async function canvasToPng(el, doc = document) {

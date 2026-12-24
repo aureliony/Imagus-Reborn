@@ -1,6 +1,6 @@
 "use strict";
 
-import { app, cfg, buildNodes, readCfg, shortcut } from "../common/app.js";
+import { app, cfg, buildNodes, readCfg, shortcut, platform } from "../common/app.js";
 import { ShortcutEditor } from "./shortcuts.js";
 import { SieveUI } from "./SieveUI.js";
 

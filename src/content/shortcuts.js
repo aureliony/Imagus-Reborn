@@ -3,7 +3,7 @@
 import { Port, shortcut, cfg } from "../common/app.js";
 import { Keybindings } from "../common/keybindings.js";
 import { LegacyKeys } from "../common/keybindings-legacy.js";
-import { RESIZE_MODE, pdsp, isTextInput } from "./utils.js";
+import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.js";
 
 export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageReload, shortcutActions }) {
     return {

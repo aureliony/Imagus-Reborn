@@ -1,5 +1,6 @@
 "use strict";
 import { app, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.js";
+import { Grants } from "../common/grants.js";
 import {
     rgxIsSVG,
     serializeEvent,
@@ -2570,7 +2571,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const stepMediaFrame = direction => stepMediaFrameHelper(PVI.PLAYER, PVI.isAudio, direction);
 
     ({ flip, rotate, copyImg, copyToClipboard, copyUrls, getSrc, getAlbumClean, openTab, download } = createMediaActionHelpers(PVI, win, doc, { _ }));
-    setResizeMode = createSetResizeMode(PVI);
+    setResizeMode = createSetResizeMode(PVI, { transitionOnce });
     shortcutActions = createShortcutActions(PVI, win, {
         seekMediaBy, changeMediaVolume, changeMediaSpeed, stepMediaFrame,
         flip, rotate, copyImg, copyUrls, openTab, download, imageSendTo, setResizeMode,

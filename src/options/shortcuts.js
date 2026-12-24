@@ -1,6 +1,8 @@
 "use strict";
 
 import { Keybindings } from "../common/keybindings.js";
+import { shortcut } from "../common/app.js";
+import { input_changes, syncSaveAlert, $ } from "./options.js";
 
 // The options page's shortcut editor.  It lists every action from common/keybindings.js by
 // group, and lets the user search them, add bindings by pressing keys, remove bindings, and
