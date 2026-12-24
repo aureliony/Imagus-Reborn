@@ -2,6 +2,35 @@
 import { app, platform, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.js";
 import { Keybindings } from "../common/keybindings.js";
 import { LegacyKeys } from "../common/keybindings-legacy.js";
+import {
+    RESIZE_MODE,
+    rgxHash,
+    rgxIsSVG,
+    serializeEvent,
+    pdsp,
+    isTextInput,
+    checkBG,
+    checkIMG as checkIMGHelper,
+    getElementsFromPoint as getElementsFromPointHelper,
+} from "./utils.js";
+import {
+    isVideoUrl,
+    getVideoMimeType,
+    normalizeVideoSourceEntry,
+    buildVideoSources,
+    seekMediaBy as seekMediaByHelper,
+    changeMediaVolume as changeMediaVolumeHelper,
+    changeMediaSpeed as changeMediaSpeedHelper,
+    stepMediaFrame as stepMediaFrameHelper,
+    registerManualQualityButton,
+} from "./video.js";
+import {
+    imgToPngBlob,
+    vidToPngBlob,
+    copyTextToClipboard,
+    imageSendTo as imageSendToHelper,
+} from "./media-actions.js";
+import { createCaptionMethods } from "./caption.js";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -20,36 +49,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             video.currentTime = parseInt(time[1], 10);
         }
         return;
-    }
-
-    function serializeEvent(e) {
-        return {
-            type: e.type,
-            isTrusted: e.isTrusted,
-            timeStamp: e.timeStamp,
-            key: e.key,
-            keyCode: e.keyCode,
-            code: e.code,
-            charCode: e.charCode,
-            which: e.which,
-            ctrlKey: e.ctrlKey,
-            shiftKey: e.shiftKey,
-            altKey: e.altKey,
-            metaKey: e.metaKey,
-            repeat: e.repeat,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            pageX: e.pageX,
-            pageY: e.pageY,
-            screenX: e.screenX,
-            screenY: e.screenY,
-            offsetX: e.offsetX,
-            offsetY: e.offsetY,
-            button: e.button,
-            buttons: e.buttons,
-            x: e.x,
-            y: e.y
-        };
     }
 
     async function transformToAsync(code) {
@@ -78,15 +77,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         cfg.hz.deactivate = 1;
         PVI.freeze = false;
         return true;
-    };
-
-    const RESIZE_MODE = {
-        FIT:      "fit",
-        ORIG:     "orig",
-        FITW:     "fitw",
-        FITH:     "fith",
-        FITBOTH:  "fitboth",
-        ZOOMLOCK: "zoomlock",
     };
 
     function savePointerPos(e) {
@@ -248,66 +238,14 @@ globalThis.getMainWorldVar = getMainWorldVar;
     }
 
 
-    async function canvasToPng(el) {
-        const canvas = doc.createElement('canvas');
-        canvas.width = el.videoWidth || el.naturalWidth || el.clientWidth;
-        canvas.height = el.videoHeight || el.naturalHeight || el.clientHeight;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
-        return new Promise((resolve, reject) => {
-            try {
-                canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Image export failed")), 'image/png');
-            } catch (error) {
-                reject(error);
-            }
-        });
-    }
-
-    async function imgToPngBlob() {
-        try {
-            return await canvasToPng(PVI.IMG);
-        } catch (error) { }
-
-        // try workaround with CORS
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.crossOrigin = 'anonymous';
-            img.onload = () => canvasToPng(img).then(resolve).catch(reject);
-            img.onerror = () => reject(new Error('Failed to load image'));
-            img.src = PVI.IMG.src;
-        });
-    }
-
-    async function vidToPngBlob(vid) {
-        try {
-            return await canvasToPng(vid);
-        } catch (error) { }
-
-        // try workaround with CORS
-        const offscreenVid = doc.createElement("video");
-        offscreenVid.crossOrigin = "anonymous";
-        offscreenVid.src = vid.currentSrc || vid.src;
-        offscreenVid.currentTime = vid.currentTime;
-        await new Promise((resolve, reject) => {
-            offscreenVid.onseeked = resolve;
-            offscreenVid.onerror = () => reject(new Error("CORS or load failure"));
-        });
-        setTimeout(() => {
-            offscreenVid.removeAttribute("src");
-            offscreenVid.load();
-        }, 100);
-
-        return await canvasToPng(offscreenVid);
-    }
-
     var copyImg = async function () {
         try {
             PVI.showMsg(_("COPY_IMG_START"));
             let blob;
             if (PVI.isVideo()) {
-                blob = await vidToPngBlob(PVI.VID);
+                blob = await vidToPngBlob(PVI.VID, doc);
             } else {
-                blob = await imgToPngBlob(PVI.IMG.src);
+                blob = await imgToPngBlob(PVI.IMG, doc);
             }
 
             await navigator.clipboard.write([
@@ -323,13 +261,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     var copyToClipboard = function (text, msg) {
         PVI.timers.copy = undefined;
         if (!text) return;
-        var oncopy = function (ev) {
-            this.removeEventListener(ev.type, oncopy);
-            ev.clipboardData.setData("text/plain", text);
-            ev.preventDefault();
-        };
-        doc.addEventListener("copy", oncopy);
-        doc.execCommand("copy");
+        copyTextToClipboard(text, doc);
         PVI.showMsg(_(msg));
     }
 
@@ -448,62 +380,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
     }
 
-    var pdsp = function (e, d, p) {
-        if (!e || !e.preventDefault || !e.stopPropagation) return;
-        if (d === undefined || d === true) e.preventDefault();
-        if (p !== false) e.stopImmediatePropagation();
-    };
+    var imageSendTo = sf => imageSendToHelper(sf, _);
 
-    var imageSendTo = function (sf) {
-        if ((!sf.url && !sf.name && !sf.url) || (sf.url && !/^http/.test(sf.url))) {
-            alert(_("INVALID_URL") + ": " + sf.url.slice(0, sf.url.indexOf(":") + 1));
-            return;
-        }
-        var i = 0;
-        var urls = [];
-        var hosts = cfg.tls.sendToHosts;
-        for (; i < hosts.length; ++i)
-            if (sf.host === i || (sf.host === undefined && hosts[i][0][0] === "+"))
-                urls.push(hosts[i][1].replace("%url", encodeURIComponent(sf.url)).replace("%raw_url", sf.url));
-        Port.send({ cmd: "open", url: urls, active: sf.active });
-    };
-
-    var checkBG = function (imgs) {
-        if (imgs)
-            if (Array.isArray((imgs = imgs.match(/\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g)))) {
-                var i = imgs.length;
-                while (i--) imgs[i] = imgs[i].slice(/'|"/.test(imgs[i][4]) ? 5 : 4);
-                return imgs;
-            }
-        return null;
-    };
-
-    var checkIMG = function (node) {
-        var nname = node.nodeName.toUpperCase();
-        if (nname === "IMG" || node.type === "image" || nname === "EMBED") return node.src;
-        else if (nname === "CANVAS") return node.toDataURL();
-        else if (nname === "OBJECT" && node.data) return node.data;
-        else if (nname === "AREA") {
-            var img = doc.querySelector('img[usemap="#' + node.parentNode.name + '"]');
-            return img.src;
-        } else if (nname === "VIDEO") {
-            nname = doc.createElement("canvas");
-            nname.width = node.clientWidth;
-            nname.height = node.clientHeight;
-            nname.getContext("2d").drawImage(node, 0, 0, nname.width, nname.height);
-            return nname.toDataURL("image/jpeg");
-        } else if (nname === "SVG") {
-            const svg = new XMLSerializer().serializeToString(node);
-            return `data:image/svg+xml;base64,${btoa(svg)}`;
-        } else if (node.poster) {
-            return node.poster;
-        }
-        return null;
-    };
+    var checkIMG = node => checkIMGHelper(node, doc);
 
     var mdownstart, winW, winH, topWinW, topWinH;
-    var rgxHash = /#(?![?!].).*/;
-    var rgxIsSVG = /\.svgz?$/i;
     // var rgxIsSVG = /\.svgz?$|^data:image\/svg/i;
     var viewportDimensions = function (targetDoc) {
         var d = targetDoc || doc;
@@ -710,30 +591,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         return PVI.ROOT?.shadowRoot?.elementFromPoint(x, y) || doc.elementFromPoint(x, y);
     }
 
-    function getElementsFromPoint(x, y, importantFirst = true) {
-        let limit = 20;
-        let elements = doc.elementsFromPoint(x, y);
-        while (elements?.[0]?.shadowRoot && limit-- > 0) {
-            let newElems = elements[0].shadowRoot.elementsFromPoint(x, y);
-            newElems = newElems.filter(e => elements[0].shadowRoot.contains(e));
-            if (!newElems.length) break;
-            elements.unshift(...newElems);
-        }
-
-        if (importantFirst) {
-            const importantTags = ['VIDEO', 'IMG', 'A'];
-            elements.sort((a, b) => {
-                const A = a?.nodeName?.toUpperCase() || '';
-                const B = b?.nodeName?.toUpperCase() || '';
-                const aImportant = importantTags.includes(A) || A.includes('PLAYER');
-                const bImportant = importantTags.includes(B) || B.includes('PLAYER');
-                return bImportant - aImportant;
-            });
-        }
-
-        // TODO: perhaps we should also get elements with "pointer-events: none"
-        return elements;
-    }
+    const getElementsFromPoint = (x, y, importantFirst = true) => getElementsFromPointHelper(x, y, importantFirst, doc);
 
     async function download(msg, ev) {
         if (!msg) PVI.showMsg(_("DOWNLOAD_START"));
@@ -798,102 +656,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
     }
 
-    function isVideoUrl(src) {
-        return (
-            /^[^?#]+\.(?:m(?:4[abprv]|p[34])|og[agv]|flac|webm|mov|mk[av]|f4v|mpd|m3u8)(?:$|[?#])/i.test(src) ||
-            /#(mp[34]|og[gv]|webm|video)$/i.test(src)
-        )
-    }
-
-    function getVideoMimeType(src) {
-        return /(#mp4|\.(f4v|mka|mp4)($|\?))/i.test(src) ? 'video/mp4' :
-            /(#mp3|\.(wav))$/i.test(src) ? 'audio/mp3' :
-            undefined;
-    }
-
-    function inferVideoQualityLabel(url, fallbackIndex) {
-        if (typeof url === "string") {
-            const match = url.match(/(?:^|[^\d])(2160|1440|1080|720|540|480|360|240|144)p(?:[^a-z0-9]|$)/i);
-            if (match) return `${match[1]}p`;
-            if (/(?:^|[^a-z0-9])(4k|uhd)(?:[^a-z0-9]|$)/i.test(url)) return "4K";
-        }
-        return `Q${fallbackIndex + 1}`;
-    }
-
-    function normalizeVideoSourceEntry(entry) {
-        if (!entry) return null;
-        if (typeof entry === "string") {
-            return { raw: entry, label: null };
-        }
-        if (typeof entry === "object") {
-            const raw = entry.src || entry.url || entry.videoUrl;
-            if (typeof raw !== "string" || !raw) return null;
-            let label = entry.label ?? entry.quality;
-            if (label !== undefined && label !== null) {
-                label = String(label).trim();
-                if (/^\d+$/.test(label)) label += "p";
-            } else {
-                label = null;
-            }
-            return { raw, label: label || null };
-        }
-        return null;
-    }
-
-    function buildVideoSources(entries, httpPrepend) {
-        const seen = new Set();
-        const result = [];
-        for (const entry of entries) {
-            if (!entry || !entry.raw) continue;
-            let raw = entry.raw[0] === "#" ? entry.raw.slice(1) : entry.raw;
-            if (raw[1] === "/") raw = httpPrepend(raw);
-            if (raw.includes("&amp;")) raw = raw.replace(/&amp;/g, "&");
-            if (!isVideoUrl(raw)) continue;
-            const url = raw.split("#")[0];
-            if (!url || seen.has(url)) continue;
-            seen.add(url);
-            result.push({
-                raw,
-                url,
-                label: entry.label || inferVideoQualityLabel(url, result.length),
-            });
-        }
-        return result;
-    }
-
-    function isTextInput(target) {
-        const nodeName = target?.nodeName?.toUpperCase();
-        return !!target && (!!target.isContentEditable || nodeName === "INPUT" || nodeName === "TEXTAREA");
-    }
-
-    function seekMediaBy(seconds, e) {
-        const time = PVI.PLAYER.currentTime() + seconds;
-        PVI.PLAYER.currentTime(Math.max(0, time));
-        PVI.PLAYER.userActive(true);
-        e.preventDefault?.();
-    }
-
-    function changeMediaVolume(delta) {
-        PVI.PLAYER.volume(Math.max(0, Math.min(1, PVI.PLAYER.volume() + delta)));
-        PVI.PLAYER.userActive(true);
-        if (delta > 0) {
-            PVI.PLAYER.muted(false);
-        }
-    }
-
-    function changeMediaSpeed(delta) {
-        const rate = Math.round((PVI.PLAYER.playbackRate() + delta) * 100) / 100;
-        PVI.PLAYER.playbackRate(rate);
-    }
-
-    function stepMediaFrame(direction) {
-        if (PVI.isAudio) {
-            PVI.PLAYER.currentTime(PVI.PLAYER.currentTime() + direction * 4);
-        } else {
-            PVI.PLAYER.pause();
-            PVI.PLAYER.currentTime(PVI.PLAYER.currentTime() + direction / 30);
-        }
-    }
+    const seekMediaBy = (seconds, e) => seekMediaByHelper(PVI.PLAYER, seconds, e);
+    const changeMediaVolume = delta => changeMediaVolumeHelper(PVI.PLAYER, delta);
+    const changeMediaSpeed = delta => changeMediaSpeedHelper(PVI.PLAYER, delta);
+    const stepMediaFrame = direction => stepMediaFrameHelper(PVI.PLAYER, PVI.isAudio, direction);
 
     function setResizeMode(mode, e) {
         PVI.resizeMode = cfg.hz.resizeMode = mode;
@@ -1455,66 +1221,12 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     showBitrates: true
                 });
 
-                const MenuButton = videojs.getComponent("MenuButton");
-                const Menu = videojs.getComponent("Menu");
-                const MenuItem = videojs.getComponent("MenuItem");
-                if (MenuButton && Menu && MenuItem && !videojs.getComponent("ManualQualityButton")) {
-                    class ManualQualityButton extends MenuButton {
-                        constructor(player, options) {
-                            super(player, options);
-                            this.sources = [];
-                            this.activeUrl = null;
-                            this.addClass("vjs-max-quality-selector-button");
-                            this.addClass("vjs-manual-quality-button");
-                            this.hide();
-                        }
-                        setSources(list, activeUrl) {
-                            this.sources = Array.isArray(list) ? list : [];
-                            this.activeUrl = activeUrl;
-                            if (this.sources.length < 2 || qLevels.length > 0) {
-                                this.hide();
-                                return;
-                            }
-                            const current = this.sources.find(s => s.url === activeUrl) || this.sources[0];
-                            const btn = this.$(".vjs-button");
-                            if (btn) btn.textContent = current.label;
-                            this.update();
-                            this.show();
-                        }
-                        createMenu() {
-                            const menu = new Menu(this.player_, { menuButton: this });
-                            const list = Array.isArray(this.sources) ? this.sources : [];
-                            for (const source of list) {
-                                const item = new MenuItem(this.player_, {
-                                    label: source.label,
-                                    selectable: true,
-                                    selected: source.url === this.activeUrl,
-                                });
-                                item.on("click", () => {
-                                    if (source.url === this.activeUrl) return;
-                                    this.player_._qualitySwitch = {
-                                        time: this.player_.currentTime() || 0,
-                                        paused: this.player_.paused(),
-                                        rate: this.player_.playbackRate() || 1,
-                                        muted: this.player_.muted(),
-                                    };
-                                    PVI.VIDEOJS.IMGS_src = source.raw;
-                                    this.player_.src({
-                                        src: source.url,
-                                        type: getVideoMimeType(source.raw),
-                                    });
-                                    this.setSources(this.sources, source.url);
-                                });
-                                menu.addItem(item);
-                            }
-                            return menu;
-                        }
-                    }
-                    videojs.registerComponent("ManualQualityButton", ManualQualityButton);
-                }
-                if (videojs.getComponent("ManualQualityButton")) {
+                const qualityBtnName = registerManualQualityButton(videojs, qLevels, (source) => {
+                    PVI.VIDEOJS.IMGS_src = source.raw;
+                });
+                if (qualityBtnName) {
                     const insertIdx = Math.max(0, PVI.PLAYER.controlBar.children().length - 1);
-                    PVI.manualQualityBtn = PVI.PLAYER.controlBar.addChild("ManualQualityButton", {}, insertIdx);
+                    PVI.manualQualityBtn = PVI.PLAYER.controlBar.addChild(qualityBtnName, {}, insertIdx);
                 }
 
                 const setSize = (width, height) => {
@@ -1648,131 +1360,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         // How far the pop-up itself is turned: a video turns inside its player instead.
         popupRotation: function () {
             return PVI.VIDEOJS && PVI.CNT === PVI.VIDEOJS ? 0 : PVI.DIV.curdeg;
-        },
-
-        createCAP: function () {
-            if (PVI.CAP) return;
-            PVI.CAP = doc.createElement("div");
-            PVI.CAP.id = "imagus-caption";
-            buildNodes(PVI.CAP, [
-                { tag: "b", attrs: { style: "display: none;" } },
-                { tag: "b", attrs: { style: `display: ${cfg.hz.capWH ? "inline-block" : "none"}` } },
-                { tag: "b", attrs: { class: "time", style: "display: none;" } },
-                { tag: "b", attrs: { class: "side" } },
-                { tag: "span", attrs: { style: "color: inherit; display: " + (cfg.hz.capText ? "inline-block" : "none") } },
-            ]);
-            PVI.CAP_TIME = PVI.CAP.children[2];
-            var e = PVI.CAP.firstElementChild;
-            do {
-                e.IMGS_ = e.IMGS_c = true;
-            } while ((e = e.nextElementSibling));
-            PVI.CAP.IMGS_ = PVI.CAP.IMGS_c = true;
-            PVI.create();
-            e = cfg.hz.capStyle;
-            PVI.palette.wh_fg = e ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
-            PVI.palette.wh_fg_hd = e ? "rgb(255, 0, 0)" : "rgb(120, 210, 255)";
-            PVI.CAP.style.cssText = `white-space: ${cfg.hz.capWrapByDef ? "pre-line" : "nowrap"};`;
-            e = cfg.hz.capPos ? "bottom" : "top";
-            const capShift = cfg.hz.capOver ? 0 : -18;
-            PVI.CAP.overhead = Math.max(capShift, Math.min(0, PVI.DBOX[e[0] + "p"] + capShift));
-            PVI.CAP.style[e] = PVI.CAP.overhead + "px";
-            PVI.CAP.overhead = Math.max(0, -PVI.CAP.overhead - PVI.DBOX[e[0] + "bm"]);
-
-            PVI.CAP.classList.toggle("bottom", cfg.hz.capPos === 1);
-            PVI.CAP.classList.toggle("outside", !cfg.hz.capOver);
-            PVI.CAP.classList.toggle("light", cfg.hz.capStyle === 1);
-            PVI.DIV.appendChild(PVI.CAP);
-        },
-
-        prepareCaption: function (trg, caption) {
-            if (caption && typeof caption === "string") {
-                if (caption.includes("<")) {
-                    caption = caption.replace(/<[^>]+>/g, "");
-                }
-                if (caption.includes("&")) {
-                    PVI.domParser = PVI.domParser || new win.DOMParser();
-                    caption = PVI.domParser.parseFromString(caption, "text/html").body.textContent || "";
-                }
-                trg.IMGS_caption = caption.trim().replace(/[\n\r]+/g, " ");
-            } else trg.IMGS_caption = "";
-        },
-
-        getCapHeight() {
-            return PVI.CAP?.overhead &&
-                   !PVI.popupRotation() &&
-                   PVI.CAP.state !== 0 &&
-                   (PVI.CAP.state === 2 || (PVI.TRG?.IMGS_caption && cfg.hz.capText) || PVI.TRG?.IMGS_album || cfg.hz.capWH)
-                       ? PVI.CAP.overhead
-                       : 0;
-        },
-
-        flash_caption: function () {
-            PVI.timers.pileflicker = 0;
-            PVI.timers.pile_flash = setInterval(PVI.flick_caption, 150);
-        },
-
-        flick_caption: function () {
-            if (PVI.timers.pileflicker++ >= cfg.hz.capFlashCount * 2) {
-                PVI.timers.pileflicker = null;
-                clearInterval(PVI.timers.pile_flash);
-                return;
-            }
-            var s = PVI.CAP.firstChild.style;
-            s.backgroundColor = s.backgroundColor === PVI.palette.pile_bg ? "red" : PVI.palette.pile_bg;
-        },
-
-        updateCaption: function (e, width, height) {
-            var c = PVI.CAP,
-                h;
-            if (!c || c.state === 0 || !PVI.TRG) return;
-
-            if (e?.type === "timeupdate" || e?.type === "loadedmetadata") {
-                // display video remaining time
-                if (PVI.PLAYER.duration()) {
-                    let remain = Math.floor(PVI.PLAYER.duration() - PVI.PLAYER.currentTime());
-                    if (Number.isFinite(remain) && (PVI.PLAYER._remain !== remain || e.type === "loadedmetadata")) {
-                        PVI.PLAYER._remain = remain;
-                        const text = `[-${Math.floor(remain / 60)}:${('0' + (remain % 60)).slice(-2)}]`;
-                        PVI.CAP_TIME.textContent = text;
-                        PVI.CAP_TIME.style.display = "inline-block";
-                    }
-                }
-                return;
-            }
-
-            if (PVI.TRG?.IMGS_album)
-                if (c.firstChild.style.display === "none" && (h = PVI.stack[PVI.TRG.IMGS_album]) && h[2]) {
-                    h = c.firstChild.style;
-                    h.color = PVI.palette.pile_fg;
-                    h.backgroundColor = PVI.palette.pile_bg;
-                    h.display = "inline-block";
-                    if (cfg.hz.capFlashCount) {
-                        if (cfg.hz.capFlashCount > 5) cfg.hz.capFlashCount = 5;
-                        clearTimeout(PVI.timers.pile_flash);
-                        PVI.timers.pile_flash = setTimeout(PVI.flash_caption, PVI.anim.maxDelay);
-                    }
-                }
-            if (PVI.CNT !== PVI.IFR) {
-                h = c.children[1];
-                if (cfg.hz.capWH || c.state === 2) {
-                    h.style.display = "inline-block";
-                    h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
-                    // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src] : PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize || [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
-                    h.textContent = size.join("×");
-                    const scale = Math.round((height || PVI.CNT.offsetHeight) / PVI.CNT.naturalHeight * 100);
-                    if (scale !== 100 && Number.isFinite(scale) && PVI.galleryState < 2) {
-                        h.textContent += ` (${scale}%)`;
-                    }
-                } else h.style.display = "none";
-            }
-
-            h = c.lastChild;
-            if (cfg.hz.capText || c.state === 2) {
-                h.textContent = PVI.TRG.IMGS_caption || "";
-                h.style.display = "inline";
-            } else h.style.display = "none";
-            c.style.display = PVI.popupRotation() ? "none" : "block";
         },
 
         attrObserver: function (target, isStyle, oldValue) {
@@ -4794,6 +4381,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             delete PVI.capturedMoveEvent;
         },
     };
+
+    Object.assign(PVI, createCaptionMethods(PVI, win, doc));
 
     window.addEventListener("mousemove", PVI.onInitMouseMove, true);
 })(window, document);
