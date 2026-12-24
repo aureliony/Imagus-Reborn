@@ -798,6 +798,62 @@
         )
     }
 
+    function getVideoMimeType(src) {
+        return /(#mp4|\.(f4v|mka|mp4)($|\?))/i.test(src) ? 'video/mp4' :
+            /(#mp3|\.(wav))$/i.test(src) ? 'audio/mp3' :
+            undefined;
+    }
+
+    function inferVideoQualityLabel(url, fallbackIndex) {
+        if (typeof url === "string") {
+            const match = url.match(/(?:^|[^\d])(2160|1440|1080|720|540|480|360|240|144)p(?:[^a-z0-9]|$)/i);
+            if (match) return `${match[1]}p`;
+            if (/(?:^|[^a-z0-9])(4k|uhd)(?:[^a-z0-9]|$)/i.test(url)) return "4K";
+        }
+        return `Q${fallbackIndex + 1}`;
+    }
+
+    function normalizeVideoSourceEntry(entry) {
+        if (!entry) return null;
+        if (typeof entry === "string") {
+            return { raw: entry, label: null };
+        }
+        if (typeof entry === "object") {
+            const raw = entry.src || entry.url || entry.videoUrl;
+            if (typeof raw !== "string" || !raw) return null;
+            let label = entry.label ?? entry.quality;
+            if (label !== undefined && label !== null) {
+                label = String(label).trim();
+                if (/^\d+$/.test(label)) label += "p";
+            } else {
+                label = null;
+            }
+            return { raw, label: label || null };
+        }
+        return null;
+    }
+
+    function buildVideoSources(entries, httpPrepend) {
+        const seen = new Set();
+        const result = [];
+        for (const entry of entries) {
+            if (!entry || !entry.raw) continue;
+            let raw = entry.raw[0] === "#" ? entry.raw.slice(1) : entry.raw;
+            if (raw[1] === "/") raw = httpPrepend(raw);
+            if (raw.includes("&amp;")) raw = raw.replace(/&amp;/g, "&");
+            if (!isVideoUrl(raw)) continue;
+            const url = raw.split("#")[0];
+            if (!url || seen.has(url)) continue;
+            seen.add(url);
+            result.push({
+                raw,
+                url,
+                label: entry.label || inferVideoQualityLabel(url, result.length),
+            });
+        }
+        return result;
+    }
+
     function isTextInput(target) {
         const nodeName = target?.nodeName?.toUpperCase();
         return !!target && (!!target.isContentEditable || nodeName === "INPUT" || nodeName === "TEXTAREA");
@@ -1314,18 +1370,20 @@
             setTimeout(() => msg.remove(), 10_000);
         },
 
-        openVideojs: async function(src) {
+        openVideojs: async function(src, sources = []) {
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
             PVI.onVideojsReady = () => {
                 PVI.onVideojsReady = null;
                 PVI.CNT = PVI.VIDEOJS;
                 PVI.VIDEOJS.IMGS_src = src;
+                const cleanUrl = src.split('#')[0];
+                PVI.PLAYER._qualitySwitch = null;
+                PVI.PLAYER._manualSources = sources;
                 PVI.PLAYER.src({
-                    src: src.split('#')[0],
-                    type: /(#mp4|\.(f4v|mka|mp4)($|\?))/i.test(src) ? 'video/mp4' :
-                        /(#mp3|\.(wav))$/i.test(src) ? 'audio/mp3' :
-                        undefined
+                    src: cleanUrl,
+                    type: getVideoMimeType(src)
                 });
+                PVI.manualQualityBtn?.setSources(sources, cleanUrl);
             };
 
             if (PVI.VIDEOJS) {
@@ -1389,6 +1447,68 @@
                     showBitrates: true
                 });
 
+                const MenuButton = videojs.getComponent("MenuButton");
+                const Menu = videojs.getComponent("Menu");
+                const MenuItem = videojs.getComponent("MenuItem");
+                if (MenuButton && Menu && MenuItem && !videojs.getComponent("ManualQualityButton")) {
+                    class ManualQualityButton extends MenuButton {
+                        constructor(player, options) {
+                            super(player, options);
+                            this.sources = [];
+                            this.activeUrl = null;
+                            this.addClass("vjs-max-quality-selector-button");
+                            this.addClass("vjs-manual-quality-button");
+                            this.hide();
+                        }
+                        setSources(list, activeUrl) {
+                            this.sources = Array.isArray(list) ? list : [];
+                            this.activeUrl = activeUrl;
+                            if (this.sources.length < 2 || qLevels.length > 0) {
+                                this.hide();
+                                return;
+                            }
+                            const current = this.sources.find(s => s.url === activeUrl) || this.sources[0];
+                            const btn = this.$(".vjs-button");
+                            if (btn) btn.textContent = current.label;
+                            this.update();
+                            this.show();
+                        }
+                        createMenu() {
+                            const menu = new Menu(this.player_, { menuButton: this });
+                            const list = Array.isArray(this.sources) ? this.sources : [];
+                            for (const source of list) {
+                                const item = new MenuItem(this.player_, {
+                                    label: source.label,
+                                    selectable: true,
+                                    selected: source.url === this.activeUrl,
+                                });
+                                item.on("click", () => {
+                                    if (source.url === this.activeUrl) return;
+                                    this.player_._qualitySwitch = {
+                                        time: this.player_.currentTime() || 0,
+                                        paused: this.player_.paused(),
+                                        rate: this.player_.playbackRate() || 1,
+                                        muted: this.player_.muted(),
+                                    };
+                                    PVI.VIDEOJS.IMGS_src = source.raw;
+                                    this.player_.src({
+                                        src: source.url,
+                                        type: getVideoMimeType(source.raw),
+                                    });
+                                    this.setSources(this.sources, source.url);
+                                });
+                                menu.addItem(item);
+                            }
+                            return menu;
+                        }
+                    }
+                    videojs.registerComponent("ManualQualityButton", ManualQualityButton);
+                }
+                if (videojs.getComponent("ManualQualityButton")) {
+                    const insertIdx = Math.max(0, PVI.PLAYER.controlBar.children().length - 1);
+                    PVI.manualQualityBtn = PVI.PLAYER.controlBar.addChild("ManualQualityButton", {}, insertIdx);
+                }
+
                 const setSize = (width, height) => {
                     if (!PVI.PLAYER.isFullscreen() && width && height) {
                         PVI.setPlayerSize(width, height);
@@ -1397,7 +1517,9 @@
 
                 PVI.PLAYER.on("loadstart", () => {
                     PVI.show(true);
-                    PVI.PLAYER.muted(false);
+                    if (!PVI.PLAYER._qualitySwitch) {
+                        PVI.PLAYER.muted(false);
+                    }
                 });
 
                 PVI.PLAYER.on("loadedmetadata", e => {
@@ -1409,22 +1531,32 @@
                         }
                     }
 
-                    if (cfg.hz.mediaLoop === "default") {
-                        PVI.PLAYER.loop(PVI.PLAYER.duration() < 60);
-                    }
-
-                    const vid =
-                        PVI.TRG?.IMGS_MEDIA?.nodeName === "VIDEO" ? PVI.TRG.IMGS_MEDIA :
-                        PVI.TRG?.nodeName === "VIDEO" ? PVI.TRG : null;
-                    if (vid) {
-                        // pause the hovered video if it is not muted
-                        if (!(vid.attributes?.muted || vid.muted || vid.volume === 0)) {
-                            vid.pause();
+                    const sw = PVI.PLAYER._qualitySwitch;
+                    if (sw) {
+                        PVI.PLAYER._qualitySwitch = null;
+                        PVI.PLAYER.muted(sw.muted);
+                        PVI.PLAYER.playbackRate(sw.rate);
+                        if (sw.time > 0) PVI.PLAYER.currentTime(sw.time);
+                        if (sw.paused) PVI.PLAYER.pause();
+                        else PVI.PLAYER.play()?.catch?.(() => {});
+                    } else {
+                        if (cfg.hz.mediaLoop === "default") {
+                            PVI.PLAYER.loop(PVI.PLAYER.duration() < 60);
                         }
-                        const totalTime = vid.duration || 0;
-                        let curTime = vid.currentTime || 0;
-                        curTime = curTime < totalTime * 0.9 ? curTime : 0;
-                        PVI.PLAYER.currentTime(curTime);
+
+                        const vid =
+                            PVI.TRG?.IMGS_MEDIA?.nodeName === "VIDEO" ? PVI.TRG.IMGS_MEDIA :
+                            PVI.TRG?.nodeName === "VIDEO" ? PVI.TRG : null;
+                        if (vid) {
+                            // pause the hovered video if it is not muted
+                            if (!(vid.attributes?.muted || vid.muted || vid.volume === 0)) {
+                                vid.pause();
+                            }
+                            const totalTime = vid.duration || 0;
+                            let curTime = vid.currentTime || 0;
+                            curTime = curTime < totalTime * 0.9 ? curTime : 0;
+                            PVI.PLAYER.currentTime(curTime);
+                        }
                     }
 
                     PVI.content_onready(e);
@@ -1447,6 +1579,7 @@
                 PVI.PLAYER.on("error", PVI.content_onerror);
 
                 qLevels.on("change", () => {
+                    if (qLevels.length > 0) PVI.manualQualityBtn?.hide();
                     const level = qLevels[qLevels.selectedIndex];
                     setSize(level.width, level.height);
                 });
@@ -2539,6 +2672,7 @@
             clearInterval(PVI.timers.onReady);
             PVI.create();
             PVI.DIV.classList.remove("video1", "video2");
+            let videoSources = [];
             if (Array.isArray(src)) {
                 if (!src.length) {
                     PVI.show("R_load");
@@ -2546,11 +2680,21 @@
                 }
                 src_left = [];
                 src_HD = [];
+                const leftEntries = [];
+                const hdEntries = [];
                 for (i = 0; i < src.length; ++i) {
-                    if (!src[i]) continue;
-                    if (src[i][0] === "#") src_HD.push(PVI.httpPrepend(src[i].slice(1)));
-                    else src_left.push(PVI.httpPrepend(src[i]));
+                    const entry = normalizeVideoSourceEntry(src[i]);
+                    if (!entry) continue;
+                    if (entry.raw[0] === "#") {
+                        src_HD.push(PVI.httpPrepend(entry.raw.slice(1)));
+                        hdEntries.push(entry);
+                    } else {
+                        src_left.push(PVI.httpPrepend(entry.raw));
+                        leftEntries.push(entry);
+                    }
                 }
+                const orderedEntries = cfg.hz.hiRes ? hdEntries.concat(leftEntries) : leftEntries.concat(hdEntries);
+                videoSources = buildVideoSources(orderedEntries, PVI.httpPrepend);
                 if (!src_left.length) src_left = src_HD;
                 else if (src_HD.length) {
                     PVI.TRG.IMGS_HD = cfg.hz.hiRes;
@@ -2560,7 +2704,15 @@
                 }
                 PVI.TRG.IMGS_c_resolved = src_left;
                 src = src_left[0];
-            } else if (src[0] === "#") src = src.slice(1);
+            } else {
+                const entry = normalizeVideoSourceEntry(src);
+                if (entry) {
+                    src = entry.raw[0] === "#" ? entry.raw.slice(1) : entry.raw;
+                    videoSources = buildVideoSources([entry], PVI.httpPrepend);
+                } else if (src[0] === "#") {
+                    src = src.slice(1);
+                }
+            }
             if (src[1] === "/") src = PVI.httpPrepend(src);
             if (typeof src === "string" && src.includes("&amp;")) src = src.replace(/&amp;/g, "&");
             if (rgxIsSVG.test(src)) PVI.TRG.IMGS_SVG = true;
@@ -2571,7 +2723,7 @@
             }
             if (isVideoUrl(src)) {
                 if (!PVI.VIDEOJS) PVI.show("load");
-                PVI.openVideojs(src);
+                PVI.openVideojs(src, videoSources);
                 return;
             }
             PVI.PLAYER?.pause();
@@ -2875,6 +3027,11 @@
             PVI.TBAR.style.display = "";
             PVI.PLAYER?.pause();
             PVI.PLAYER?.poster("");
+            if (PVI.PLAYER) {
+                PVI.PLAYER._qualitySwitch = null;
+                PVI.PLAYER._manualSources = [];
+            }
+            PVI.manualQualityBtn?.setSources([], null);
             if (PVI.VIDEOJS) PVI.VIDEOJS.IMGS_src = undefined;
             if (PVI.anim.left || PVI.anim.top) PVI.DIV.style.left = PVI.DIV.style.top = "auto";
             if (PVI.CAP) {
