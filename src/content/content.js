@@ -1424,6 +1424,7 @@
                         overrideNative: true,
                         enableLowInitialPlaylist: false,
                         useNetworkInformationApi: false,
+                        limitRenditionByPlayerDimensions: false,
                     },
                     nativeAudioTracks: false,
                     nativeVideoTracks: false,

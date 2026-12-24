@@ -4,17 +4,23 @@ import path from 'node:path';
 import { createWriteStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import archiver from 'archiver';
-import { minify } from 'terser';
+import { build as esbuild } from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = path.join(__dirname, 'src');
 const BUILD = path.join(__dirname, 'build');
+const EXCLUDED_DIRS = [
+  path.join(SRC, 'player'),
+  path.join(SRC, 'vendor'),
+];
 
-// Explicit list of files (relative to src/) to minify
-const MINIFY_FILES = new Set([
-  'lib/videojs_mod.js',
-]);
+const BUNDLES = [
+  { entry: path.join(SRC, 'player', 'index.js'), out: path.join('lib', 'videojs_mod.js') },
+  { entry: path.join(SRC, 'vendor', 'acorn.js'), out: path.join('lib', 'acorn.min.js') },
+  { entry: path.join(SRC, 'vendor', 'beautify.js'), out: path.join('lib', 'beautify.min.js') },
+  { entry: path.join(SRC, 'vendor', 'ace.js'), out: path.join('lib', 'ace', 'ace.js') },
+];
 
 async function clearDir(dir) {
   try {
@@ -32,20 +38,34 @@ async function clearDir(dir) {
   }
 }
 
-async function copyTree(srcDir, destDir) {
-  fs.cpSync(srcDir, destDir, { recursive: true });
-  await minifyDir(destDir);
+async function bundleVendors(outDir) {
+  for (const { entry, out } of BUNDLES) {
+    const outfile = path.join(outDir, out);
+    fs.mkdirSync(path.dirname(outfile), { recursive: true });
+    await esbuild({
+      entryPoints: [entry],
+      bundle: true,
+      minify: true,
+      format: 'iife',
+      target: ['es2020'],
+      outfile,
+      loader: {
+        '.woff': 'dataurl',
+        '.woff2': 'dataurl',
+        '.ttf': 'dataurl',
+        '.svg': 'dataurl',
+        '.png': 'dataurl',
+      },
+    });
+  }
 }
 
-async function minifyDir(destDir) {
-  for (const file of MINIFY_FILES) {
-    const filePath = path.join(destDir, file);
-    if (fs.existsSync(filePath)) {
-      const code = fs.readFileSync(filePath, 'utf8');
-      const result = await minify(code, { compress: true, mangle: true });
-      fs.writeFileSync(filePath, result.code, 'utf8');
-    }
-  }
+async function copyTree(srcDir, destDir) {
+  fs.cpSync(srcDir, destDir, {
+    recursive: true,
+    filter: (src) => !EXCLUDED_DIRS.some((dir) => src === dir || src.startsWith(dir + path.sep)),
+  });
+  await bundleVendors(destDir);
 }
 
 function readVersion(manifestPath) {

@@ -1,0 +1,32 @@
+diff --git a/node_modules/@videojs/http-streaming/dist/videojs-http-streaming.es.js b/node_modules/@videojs/http-streaming/dist/videojs-http-streaming.es.js
+index b4d021c..ce898cf 100644
+--- a/node_modules/@videojs/http-streaming/dist/videojs-http-streaming.es.js
++++ b/node_modules/@videojs/http-streaming/dist/videojs-http-streaming.es.js
+@@ -14642,7 +14642,8 @@ const workerCallback = function (options) {
+ 
+     // transfer ownership of bytes back to us.
+     if (event.data.data) {
+-      event.data.data = new Uint8Array(event.data.data, options.byteOffset || 0, options.byteLength || event.data.data.byteLength);
++      const bytes = new Uint8Array(event.data.data, options.byteOffset || 0, options.byteLength || event.data.data.byteLength);
++      event.data.data = videojs.browser.IS_FIREFOX && typeof cloneInto === 'function' ? cloneInto(bytes, window) : bytes;
+       if (options.data) {
+         options.data = event.data.data;
+       }
+@@ -16551,7 +16552,7 @@ const addMetadata = ({
+     // ignore this bit of metadata.
+     // This likely occurs when you have an non-timed ID3 tag like TIT2,
+     // which is the "Title/Songname/Content description" frame
+-    if (typeof time !== 'number' || window$1.isNaN(time) || time < 0 || !(time < Infinity)) {
++    if (typeof time !== 'number' || isNaN(time) || time < 0 || !(time < Infinity)) {
+       return;
+     }
+ 
+@@ -16563,7 +16564,7 @@ const addMetadata = ({
+       const cue = new Cue(time, time, frame.value || frame.url || frame.data || '');
+       cue.frame = frame;
+       cue.value = frame;
+-      deprecateOldCue(cue);
++      // deprecateOldCue(cue);
+       metadataTrack.addCue(cue);
+     });
+   });

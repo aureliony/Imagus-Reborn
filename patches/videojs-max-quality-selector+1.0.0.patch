@@ -1,0 +1,22 @@
+diff --git a/node_modules/videojs-max-quality-selector/dist/videojs-max-quality-selector.es.js b/node_modules/videojs-max-quality-selector/dist/videojs-max-quality-selector.es.js
+index 8b794c4..25192cd 100644
+--- a/node_modules/videojs-max-quality-selector/dist/videojs-max-quality-selector.es.js
++++ b/node_modules/videojs-max-quality-selector/dist/videojs-max-quality-selector.es.js
+@@ -19,7 +19,7 @@ class MaxQualityButton extends MenuButton {
+    */
+   constructor(player, options) {
+     super(player, options);
+-    this.options = videojs.mergeOptions(defaults$1, options);
++    this.options = videojs.obj.merge(defaults$1, options);
+     this.parent = this.options.parent;
+     this.items = [];
+     this.addClass('vjs-max-quality-selector-button');
+@@ -325,7 +325,7 @@ class MaxQualitySelector extends Plugin {
+     // the parent class will add player under this.player
+     super(player, options);
+     this.defaults = defaults;
+-    this.options = videojs.mergeOptions(defaults, options);
++    this.options = videojs.obj.merge(defaults, options);
+     this.log = videojs.log.createLogger('MaxQualitySelector');
+     this.autoMode = true;
+     this.qualityLevels = [];

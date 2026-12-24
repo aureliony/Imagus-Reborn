@@ -5,10 +5,20 @@
   "type": "module",
   "scripts": {
     "build": "node build.js",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "postinstall": "patch-package"
   },
   "devDependencies": {
     "archiver": "^7.0.1",
-    "terser": "^5.36.0"
+    "esbuild": "^0.28.2",
+    "patch-package": "^8.0.1"
+  },
+  "dependencies": {
+    "ace-builds": "^1.45.2",
+    "acorn": "^8.19.2",
+    "js-beautify": "^2.0.3",
+    "video.js": "8.23.9",
+    "videojs-contrib-quality-levels": "4.1.0",
+    "videojs-max-quality-selector": "1.0.0"
   }
 }
