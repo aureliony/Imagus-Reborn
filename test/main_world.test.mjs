@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 
 const plain = value => JSON.parse(JSON.stringify(value));
 
@@ -46,8 +49,20 @@ function createBridgeEnvironments(mainVars = {}) {
         location: { protocol: "https:" },
         chrome: { runtime: {} },
     });
-    const appCode = fs.readFileSync(new URL("../src/common/app.js", import.meta.url), "utf8");
-    vm.runInContext(appCode, userContext, { filename: "src/common/app.js" });
+    const appPath = fileURLToPath(new URL("../src/common/app.js", import.meta.url));
+    const appSource = fs.readFileSync(appPath, "utf8");
+    const appBundle = buildSync({
+        stdin: {
+            contents: `${appSource}\nglobalThis.getMainWorldVar = getMainWorldVar;\n`,
+            resolveDir: path.dirname(appPath),
+            loader: "js",
+        },
+        bundle: true,
+        write: false,
+        format: "iife",
+        target: ["es2020"],
+    });
+    vm.runInContext(appBundle.outputFiles[0].text, userContext, { filename: "src/common/app.js" });
 
     return {
         attrs,

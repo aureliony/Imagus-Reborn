@@ -9,7 +9,9 @@
 // file from the "background" scripts in manifest_firefox.json, which can't carry the tag
 // because JSON has no comments.  Stored `keys` values are left in place on purpose, so a
 // downgrade keeps working; removing the support doesn't need to delete them.
-var LegacyKeys = (() => {
+import { Keybindings } from "./keybindings.js";
+
+export const LegacyKeys = (() => {
     // The `keys` defaults from defaults.json at the time of the change.  The old prefs loader
     // filled any missing key from these, so the migration does the same.
     const DEFAULT_KEYS = {

@@ -1,4 +1,11 @@
 "use strict";
+import { app, platform, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.js";
+import { Keybindings } from "../common/keybindings.js";
+import { LegacyKeys } from "../common/keybindings-legacy.js";
+
+// Keep helper reachable for function-compiled sieve rules.
+globalThis.getMainWorldVar = getMainWorldVar;
+
 (function (win, doc) {
     if (!doc || doc instanceof win.HTMLDocument === false) return;
     var imgDoc = doc.images && doc.images.length === 1 && doc.images[0];
@@ -4695,8 +4702,8 @@
                         PVI.initOnMouseMoveEnd();
                         return;
                     }
-                    cfg = e.prefs;
-                    if (cfg && !isDisabled() && cfg.hz.actTrigger === "0") cfg = null;
+                    setCfg(e.prefs);
+                    if (cfg && !isDisabled() && cfg.hz.actTrigger === "0") setCfg(null);
                     if (e.disabled) {
                         PVI.setState(-1, true);
                     }

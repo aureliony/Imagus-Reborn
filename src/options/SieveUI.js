@@ -1,6 +1,22 @@
 "use strict";
 
-var sieve_sec,
+import "ace-builds/src-noconflict/ace";
+import "ace-builds/src-noconflict/ext-language_tools";
+import "ace-builds/src-noconflict/ext-inline_autocomplete";
+import "ace-builds/src-noconflict/ext-searchbox";
+import "ace-builds/src-noconflict/ext-prompt";
+import "ace-builds/src-noconflict/ext-settings_menu";
+import "ace-builds/src-noconflict/mode-javascript";
+import "ace-builds/src-noconflict/theme-chrome";
+import "ace-builds/src-noconflict/keybinding-vscode";
+import "./ace-mode-regex.js";
+import beautify from "js-beautify";
+import { app, cfg, buildNodes, Port, readCfg } from "../common/app.js";
+import { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert } from "./options.js";
+
+const js_beautify = beautify.js;
+
+export var sieve_sec,
     sieve_container,
     SieveUI = {
         loaded: false,

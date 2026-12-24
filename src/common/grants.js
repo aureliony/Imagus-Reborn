@@ -4,7 +4,7 @@
 // two (`!!:` / `~~:`) stores a case-insensitive regular expression, while a single operator
 // (`!:` / `~:`) stores a host or URL rule.  Plain rules match whole hostnames (including
 // subdomains) and an optional path prefix rather than anywhere inside the URL.
-var Grants = (() => {
+export const Grants = (() => {
     function parseUrl(value) {
         try {
             return value instanceof URL ? value : new URL(value);

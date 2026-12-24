@@ -2,19 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import path from "node:path";
+import { buildSync } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { Grants } from "../src/common/grants.js";
 
-const grantsCode = fs.readFileSync(new URL("../src/common/grants.js", import.meta.url), "utf8");
-const serviceCode = fs.readFileSync(new URL("../src/background/service.js", import.meta.url), "utf8");
-const keybindingsCode = fs.readFileSync(new URL("../src/common/keybindings.js", import.meta.url), "utf8");
-const legacyKeysCode = fs.readFileSync(new URL("../src/common/keybindings-legacy.js", import.meta.url), "utf8");
 const defaults = JSON.parse(fs.readFileSync(new URL("../src/data/defaults.json", import.meta.url), "utf8"));
 const plain = value => JSON.parse(JSON.stringify(value));
-
-const { Grants } = (() => {
-    const context = vm.createContext({ URL, RegExp });
-    vm.runInContext(grantsCode, context, { filename: "src/common/grants.js" });
-    return context;
-})();
 
 test("plain grant rules match host boundaries instead of URL substrings (#164)", () => {
     const blockX = { op: "!", url: "x.com/" };
@@ -129,10 +123,20 @@ async function loadServiceWorker() {
             json: async () => plain(defaults),
         }),
     });
-    vm.runInContext(keybindingsCode, context, { filename: "src/common/keybindings.js" });
-    vm.runInContext(legacyKeysCode, context, { filename: "src/common/keybindings-legacy.js" });
-    vm.runInContext(grantsCode, context, { filename: "src/common/grants.js" });
-    vm.runInContext(serviceCode, context, { filename: "src/background/service.js" });
+    const entryPath = fileURLToPath(new URL("../src/background/service.js", import.meta.url));
+    const serviceSource = fs.readFileSync(entryPath, "utf8");
+    const bundle = buildSync({
+        stdin: {
+            contents: `${serviceSource}\nglobalThis.grantsIsBlocked = grantsIsBlocked; Object.defineProperty(globalThis, "cachedPrefs", { get: () => cachedPrefs, set: v => { cachedPrefs = v; } });\n`,
+            resolveDir: path.dirname(entryPath),
+            loader: "js",
+        },
+        bundle: true,
+        write: false,
+        format: "iife",
+        target: ["es2020"],
+    });
+    vm.runInContext(bundle.outputFiles[0].text, context, { filename: "src/background/service.js" });
     await new Promise(resolve => setImmediate(resolve));
     return context;
 }

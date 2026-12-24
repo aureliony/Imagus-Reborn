@@ -1,5 +1,10 @@
 "use strict";
 
+import { Grants } from "../common/grants.js";
+import { Keybindings } from "../common/keybindings.js";
+import { LegacyKeys } from "../common/keybindings-legacy.js";
+import { transformToAsync } from "./async_transform.js";
+
 var manifest = chrome.runtime.getManifest();
 var cachedSieveRes = [],
     cachedPrefs = {},
@@ -787,10 +792,6 @@ async function doRegisterContentScripts() {
                 runAt: "document_idle",
                 world: "USER_SCRIPT",
                 js: [
-                    { file: "common/app.js" },
-                    { file: "common/keybindings.js" },
-                    { file: "common/keybindings-legacy.js" }, // LEGACY-KEYS
-                    { file: "common/grants.js" },
                     { file: "content/content.js" },
                 ],
             },

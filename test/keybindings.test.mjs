@@ -1,18 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
+import { Keybindings } from "../src/common/keybindings.js";
+import { LegacyKeys } from "../src/common/keybindings-legacy.js";
 
-// The shared modules are classic scripts that define globals, so load them into a fresh context.
-function loadModules() {
-    const context = vm.createContext({});
-    for (const file of ["../src/common/keybindings.js", "../src/common/keybindings-legacy.js"]) {
-        vm.runInContext(fs.readFileSync(new URL(file, import.meta.url), "utf8"), context, { filename: file });
-    }
-    return { Keybindings: context.Keybindings, LegacyKeys: context.LegacyKeys };
-}
-
-const { Keybindings, LegacyKeys } = loadModules();
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // The English messages, looked up the way chrome.i18n.getMessage() does, but failing loudly for a

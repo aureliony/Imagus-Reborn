@@ -12,7 +12,7 @@
 // - A "context" is a set of boolean flags describing the pop-up's current state.
 // - "Overrides" are the user's stored bindings for the actions they changed; every other action
 //   uses its defaults.
-var Keybindings = (() => {
+export const Keybindings = (() => {
     // Context flags, with the message names the options page shows for them.  `when` expressions
     // may only use these names.
     const CONTEXTS = {

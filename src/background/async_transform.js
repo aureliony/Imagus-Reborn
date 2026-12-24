@@ -1,4 +1,6 @@
-function transformToAsync(code) {
+import * as acorn from "acorn";
+
+export function transformToAsync(code) {
     const asyncFuncNames = new Set();
     let transformed = code;
     let changed = true;

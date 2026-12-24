@@ -10,53 +10,53 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = path.join(__dirname, 'src');
 const BUILD = path.join(__dirname, 'build');
+
 const EXCLUDED_FILES = new Set([
+  path.join(SRC, 'common', 'app.js'),
+  path.join(SRC, 'common', 'grants.js'),
+  path.join(SRC, 'common', 'keybindings.js'),
+  path.join(SRC, 'common', 'keybindings-legacy.js'),
+  path.join(SRC, 'background', 'async_transform.js'),
+  path.join(SRC, 'background', 'service.js'),
+  path.join(SRC, 'content', 'content.js'),
+  path.join(SRC, 'options', 'options.js'),
+  path.join(SRC, 'options', 'SieveUI.js'),
+  path.join(SRC, 'options', 'shortcuts.js'),
   path.join(SRC, 'options', 'ace-mode-regex.js'),
 ]);
 
-const BUNDLES = [
-  {
-    out: path.join('lib', 'videojs_mod.js'),
-    contents: `
-      import videojs from 'video.js';
-      import '@videojs/http-streaming';
-      import 'videojs-contrib-quality-levels';
-      import 'videojs-max-quality-selector';
-      import 'video.js/dist/video-js.css';
-      import 'videojs-max-quality-selector/dist/videojs-max-quality-selector.css';
-      globalThis.videojs = videojs;
-    `,
+const SHARED_ESBUILD_OPTIONS = {
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: ['es2020'],
+  loader: {
+    '.woff': 'dataurl',
+    '.woff2': 'dataurl',
+    '.ttf': 'dataurl',
+    '.svg': 'dataurl',
+    '.png': 'dataurl',
   },
-  {
-    out: path.join('lib', 'acorn.min.js'),
-    contents: `
-      import * as acorn from 'acorn';
-      globalThis.acorn = acorn;
-    `,
-  },
-  {
-    out: path.join('lib', 'beautify.min.js'),
-    contents: `
-      import beautify from 'js-beautify';
-      globalThis.js_beautify = beautify.js;
-    `,
-  },
-  {
-    out: path.join('lib', 'ace', 'ace.js'),
-    contents: `
-      import 'ace-builds/src-noconflict/ace';
-      import 'ace-builds/src-noconflict/ext-language_tools';
-      import 'ace-builds/src-noconflict/ext-inline_autocomplete';
-      import 'ace-builds/src-noconflict/ext-searchbox';
-      import 'ace-builds/src-noconflict/ext-prompt';
-      import 'ace-builds/src-noconflict/ext-settings_menu';
-      import 'ace-builds/src-noconflict/mode-javascript';
-      import 'ace-builds/src-noconflict/theme-chrome';
-      import 'ace-builds/src-noconflict/keybinding-vscode';
-      import './src/options/ace-mode-regex.js';
-    `,
-  },
+};
+
+const APP_ENTRIES = [
+  { in: path.join(SRC, 'background', 'service.js'), out: path.join('background', 'service.js') },
+  { in: path.join(SRC, 'content', 'content.js'), out: path.join('content', 'content.js') },
+  { in: path.join(SRC, 'options', 'options.js'), out: path.join('options', 'options.js') },
 ];
+
+const PLAYER_BUNDLE = {
+  out: path.join('lib', 'videojs_mod.js'),
+  contents: `
+    import videojs from 'video.js';
+    import '@videojs/http-streaming';
+    import 'videojs-contrib-quality-levels';
+    import 'videojs-max-quality-selector';
+    import 'video.js/dist/video-js.css';
+    import 'videojs-max-quality-selector/dist/videojs-max-quality-selector.css';
+    globalThis.videojs = videojs;
+  `,
+};
 
 async function clearDir(dir) {
   try {
@@ -74,38 +74,35 @@ async function clearDir(dir) {
   }
 }
 
-async function bundleVendors(outDir) {
-  for (const { contents, out } of BUNDLES) {
+async function bundleOnce(outDir) {
+  for (const { in: entry, out } of APP_ENTRIES) {
     const outfile = path.join(outDir, out);
     fs.mkdirSync(path.dirname(outfile), { recursive: true });
     await esbuild({
-      stdin: {
-        contents,
-        resolveDir: __dirname,
-        loader: 'js',
-      },
-      bundle: true,
-      minify: true,
-      format: 'iife',
-      target: ['es2020'],
+      ...SHARED_ESBUILD_OPTIONS,
+      entryPoints: [entry],
       outfile,
-      loader: {
-        '.woff': 'dataurl',
-        '.woff2': 'dataurl',
-        '.ttf': 'dataurl',
-        '.svg': 'dataurl',
-        '.png': 'dataurl',
-      },
     });
   }
+
+  const playerOut = path.join(outDir, PLAYER_BUNDLE.out);
+  fs.mkdirSync(path.dirname(playerOut), { recursive: true });
+  await esbuild({
+    ...SHARED_ESBUILD_OPTIONS,
+    stdin: {
+      contents: PLAYER_BUNDLE.contents,
+      resolveDir: __dirname,
+      loader: 'js',
+    },
+    outfile: playerOut,
+  });
 }
 
-async function copyTree(srcDir, destDir) {
+function copyStaticTree(srcDir, destDir) {
   fs.cpSync(srcDir, destDir, {
     recursive: true,
     filter: (src) => !EXCLUDED_FILES.has(src),
   });
-  await bundleVendors(destDir);
 }
 
 function readVersion(manifestPath) {
@@ -131,7 +128,8 @@ async function build() {
   // --- Chrome ---
   const chromeDir = path.join(BUILD, 'chrome');
   console.log(`\nCopying 'src' to 'chrome'`);
-  await copyTree(SRC, chromeDir);
+  copyStaticTree(SRC, chromeDir);
+  await bundleOnce(chromeDir);
   fs.rmSync(path.join(chromeDir, 'manifest_firefox.json'));
 
   const chromeVersion = readVersion(path.join(chromeDir, 'manifest.json'));
@@ -142,7 +140,18 @@ async function build() {
   // --- Firefox ---
   const firefoxDir = path.join(BUILD, 'firefox');
   console.log(`\nCopying 'src' to 'firefox'`);
-  await copyTree(SRC, firefoxDir);
+  copyStaticTree(SRC, firefoxDir);
+  for (const rel of [
+    path.join('background', 'service.js'),
+    path.join('content', 'content.js'),
+    path.join('options', 'options.js'),
+    path.join('lib', 'videojs_mod.js'),
+    path.join('lib', 'videojs_mod.css'),
+  ]) {
+    const dest = path.join(firefoxDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(chromeDir, rel), dest);
+  }
   fs.renameSync(
     path.join(firefoxDir, 'manifest_firefox.json'),
     path.join(firefoxDir, 'manifest.json')

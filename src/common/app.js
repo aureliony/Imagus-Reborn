@@ -1,14 +1,18 @@
 "use strict";
 
 // Function-compiled sieve rules resolve these bindings in the isolated global scope.
-var cfg;
+export let cfg;
+export function setCfg(val) {
+    cfg = val;
+    globalThis.cfg = val;
+}
 
 window.catchEvent = {};
-const app = {};
-const platform = navigator.userAgent.includes('Firefox') ? "firefox" : "chrome";
-const isExtensionPage = typeof location !== "undefined" && location.protocol.endsWith("-extension:");
+export const app = {};
+export const platform = navigator.userAgent.includes('Firefox') ? "firefox" : "chrome";
+export const isExtensionPage = typeof location !== "undefined" && location.protocol.endsWith("-extension:");
 
-function getMainWorldVar(path) {
+export function getMainWorldVar(path) {
     if (typeof document === "undefined") return undefined;
     const isValidString = typeof path === "string" && path.length > 0;
     const isValidArray =
@@ -38,7 +42,7 @@ function getMainWorldVar(path) {
     }
 }
 
-function buildNodes(element, nodes) {
+export function buildNodes(element, nodes) {
     if (!element || !Array.isArray(nodes)) {
         return;
     }
@@ -89,7 +93,7 @@ function buildNodes(element, nodes) {
 const useUserScriptPort = !isExtensionPage && (platform === "firefox" || !chrome.runtime.onMessage);
 
 // Port handling
-var Port = {
+export const Port = {
     port: null,
     listener: null,
 
@@ -150,14 +154,14 @@ if (useUserScriptPort) {
     Port.connect();
 }
 
-async function readCfg() {
+export async function readCfg() {
     let resp = await Port.send({ cmd: "cfg_get", keys: ["hz", "keybindings", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdateLast", "sieveRepository"] });
 
     if (!resp?.cfg) return;
-    cfg = resp.cfg;
+    setCfg(resp.cfg);
 }
 
-const shortcut = {
+export const shortcut = {
     keys1: {
         8: "BS",
         9: "Tab",

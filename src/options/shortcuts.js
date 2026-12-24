@@ -1,5 +1,7 @@
 "use strict";
 
+import { Keybindings } from "../common/keybindings.js";
+
 // The options page's shortcut editor.  It lists every action from common/keybindings.js by
 // group, and lets the user search them, add bindings by pressing keys, remove bindings, and
 // restore defaults.  It reports bindings that share a key with a higher-priority action, and
@@ -9,7 +11,7 @@
 // The overlap analysis in keybindings.js has two severities: a "conflict" (a binding that can
 // never run) and an "overlap" (one that runs in some contexts but not others).  Users see
 // overlaps as "shared" keys, since sharing a key across contexts is a feature, not a problem.
-var ShortcutEditor = (() => {
+export const ShortcutEditor = (() => {
     const isMac = /Mac/.test(navigator.platform);
 
     // Looks up a string in the extension's messages (_locales/*/messages.json), substituting

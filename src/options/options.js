@@ -1,11 +1,16 @@
 "use strict";
 
-var input_changes = {};
-var $ = function (id) {
+import { app, cfg, buildNodes, Port, readCfg, shortcut } from "../common/app.js";
+import { Keybindings } from "../common/keybindings.js";
+import { ShortcutEditor } from "./shortcuts.js";
+import { SieveUI } from "./SieveUI.js";
+
+export var input_changes = {};
+export var $ = function (id) {
     return document.getElementById(id);
 };
 
-const _ = function (msg) {
+export const _ = function (msg) {
     try {
         return chrome.i18n.getMessage(msg) || msg;
     } catch (err) {
@@ -98,7 +103,7 @@ var processLNG = function (nodes) {
     }
 };
 
-var color_trans = function (node, color, time) {
+export var color_trans = function (node, color, time) {
     clearTimeout(node.col_trans_timer);
     if (color === null) {
         node.style.color = "";
@@ -111,7 +116,7 @@ var color_trans = function (node, color, time) {
     }, time || 2e3);
 };
 
-var ImprtHandler = function (caption, data_handler, hide_opts) {
+export var ImprtHandler = function (caption, data_handler, hide_opts) {
     var x,
         importer = $("importer"),
         textArea = importer.querySelector("textarea");
@@ -438,7 +443,7 @@ var save = async function () {
     return true;
 };
 
-var download = function (data, filename, exportAsText) {
+export var download = function (data, filename, exportAsText) {
     var a = document.createElement("a");
     if (exportAsText || a.download === void 0 || !URL.createObjectURL) {
         chrome.runtime.sendMessage({ cmd: "open", url: "data:text/plain;charset=utf-8," + encodeURIComponent(data) });
@@ -472,7 +477,7 @@ function hasUnsavedChanges() {
     return Object.keys(input_changes).length > 0;
 }
 
-function syncSaveAlert() {
+export function syncSaveAlert() {
     $("save_button").classList.toggle("alert", hasUnsavedChanges());
 }
 
@@ -483,7 +488,7 @@ function getFieldValue(el) {
     return el.value;
 }
 
-function onValueChange(e) {
+export function onValueChange(e) {
     if (e.stopPropagation) e.stopPropagation();
     const t = e.target;
     if (!t || t.id === "sieve_search" || t.id === "options_search") return;
