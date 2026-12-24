@@ -1,34 +1,24 @@
 "use strict";
-import { app, platform, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.js";
-import { Keybindings } from "../common/keybindings.js";
-import { LegacyKeys } from "../common/keybindings-legacy.js";
+import { app, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.js";
 import {
-    RESIZE_MODE,
-    rgxHash,
     rgxIsSVG,
     serializeEvent,
     pdsp,
-    isTextInput,
     checkBG,
     checkIMG as checkIMGHelper,
     getElementsFromPoint as getElementsFromPointHelper,
 } from "./utils.js";
 import {
     isVideoUrl,
-    getVideoMimeType,
     normalizeVideoSourceEntry,
     buildVideoSources,
     seekMediaBy as seekMediaByHelper,
     changeMediaVolume as changeMediaVolumeHelper,
     changeMediaSpeed as changeMediaSpeedHelper,
     stepMediaFrame as stepMediaFrameHelper,
-    registerManualQualityButton,
     createVideoMethods,
 } from "./video.js";
 import {
-    imgToPngBlob,
-    vidToPngBlob,
-    copyTextToClipboard,
     imageSendTo as imageSendToHelper,
     createMediaActionHelpers,
 } from "./media-actions.js";
@@ -1479,8 +1469,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         },
 
         // The flags that `when` expressions in common/keybindings.js test.
-        wheeler: function () {},
-
         onWheel: function (e) {
             PVI.lastEvent = e;
             if (e.clientX >= winW || e.clientY >= winH || PVI.state < 0) return;
@@ -2575,6 +2563,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
             delete PVI.capturedMoveEvent;
         },
     };
+
+    const seekMediaBy = (seconds, e) => seekMediaByHelper(PVI.PLAYER, seconds, e);
+    const changeMediaVolume = delta => changeMediaVolumeHelper(PVI.PLAYER, delta);
+    const changeMediaSpeed = delta => changeMediaSpeedHelper(PVI.PLAYER, delta);
+    const stepMediaFrame = direction => stepMediaFrameHelper(PVI.PLAYER, PVI.isAudio, direction);
 
     ({ flip, rotate, copyImg, copyToClipboard, copyUrls, getSrc, getAlbumClean, openTab, download } = createMediaActionHelpers(PVI, win, doc, { _ }));
     setResizeMode = createSetResizeMode(PVI);

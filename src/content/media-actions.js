@@ -3,7 +3,7 @@
 import { Port, cfg } from "../common/app.js";
 import { rgxHash } from "./utils.js";
 
-export async function canvasToPng(el, doc = document) {
+async function canvasToPng(el, doc = document) {
     const canvas = doc.createElement("canvas");
     canvas.width = el.videoWidth || el.naturalWidth || el.clientWidth;
     canvas.height = el.videoHeight || el.naturalHeight || el.clientHeight;
@@ -66,7 +66,7 @@ export function copyTextToClipboard(text, doc = document) {
 }
 
 export function imageSendTo(sf, translate) {
-    if ((!sf.url && !sf.name && !sf.url) || (sf.url && !/^http/.test(sf.url))) {
+    if ((!sf.url && !sf.name) || (sf.url && !/^http/.test(sf.url))) {
         alert(translate("INVALID_URL") + ": " + sf.url.slice(0, sf.url.indexOf(":") + 1));
         return;
     }
@@ -295,11 +295,6 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
             });
         }
     }
-
-    const seekMediaBy = (seconds, e) => seekMediaByHelper(PVI.PLAYER, seconds, e);
-    const changeMediaVolume = delta => changeMediaVolumeHelper(PVI.PLAYER, delta);
-    const changeMediaSpeed = delta => changeMediaSpeedHelper(PVI.PLAYER, delta);
-    const stepMediaFrame = direction => stepMediaFrameHelper(PVI.PLAYER, PVI.isAudio, direction);
 
     return { flip, rotate, copyImg, copyToClipboard, copyUrls, getSrc, getAlbumClean, openTab, download };
 }

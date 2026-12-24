@@ -15,7 +15,7 @@ export function getVideoMimeType(src) {
         undefined;
 }
 
-export function inferVideoQualityLabel(url, fallbackIndex) {
+function inferVideoQualityLabel(url, fallbackIndex) {
     if (typeof url === "string") {
         const match = url.match(/(?:^|[^\d])(2160|1440|1080|720|540|480|360|240|144)p(?:[^a-z0-9]|$)/i);
         if (match) return `${match[1]}p`;

@@ -10,7 +10,7 @@ export function setCfg(val) {
 window.catchEvent = {};
 export const app = {};
 export const platform = navigator.userAgent.includes('Firefox') ? "firefox" : "chrome";
-export const isExtensionPage = typeof location !== "undefined" && location.protocol.endsWith("-extension:");
+const isExtensionPage = typeof location !== "undefined" && location.protocol.endsWith("-extension:");
 
 export function getMainWorldVar(path) {
     if (typeof document === "undefined") return undefined;
