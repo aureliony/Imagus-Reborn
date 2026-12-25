@@ -31,6 +31,8 @@ import { createTimerRegistry } from "./timers.mjs";
 import { computePopupLayout, computeLoaderLayout } from "./positioning.mjs";
 import { createCursorMethods } from "./cursor.mjs";
 import { createHoverMarkMethods } from "./hover-mark.mjs";
+import { createPreloadMethods } from "./preload.mjs";
+import { createIframeBridge } from "./iframe-bridge.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -2030,105 +2032,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             viewer.timers.clear("m_move");
         },
 
-        _preload: function (srcs) {
-            if (!Array.isArray(srcs)) {
-                if (typeof srcs !== "string") return;
-                srcs = [srcs];
-            }
-            for (var i = 0, lastIdx = srcs.length - 1; i <= lastIdx; ++i) {
-                var url = srcs[i];
-                var isHDUrl = url[0] === "#";
-                if (!((cfg.hz.hiRes && isHDUrl) || (!cfg.hz.hiRes && !isHDUrl))) {
-                    if (i !== lastIdx) continue;
-                    if (i !== 0) {
-                        url = srcs[0];
-                        isHDUrl = url[0] === "#";
-                    }
-                }
-                if (isHDUrl) url = url.slice(1);
-                if (typeof url !== "string") return;
-                if (url.indexOf("&amp;") !== -1) url = url.replace(/&amp;/g, "&");
-                new Image().src = url[1] === "/" ? viewer.httpPrepend(url) : url;
-                return;
-            }
-        },
-
-        preload: function (e) {
-            if (viewer.state < 0) return;
-
-            if (viewer.preloading) {
-                if (!e || e.type !== "DOMNodeInserted") {
-                    if (e === false) {
-                        delete viewer.preloading;
-                        doc.body.removeEventListener("DOMNodeInserted", viewer.preload, true);
-                    }
-                    return;
-                }
-            } else {
-                e = null;
-                viewer.preloading = [];
-                doc.body.addEventListener("DOMNodeInserted", viewer.preload, true);
-            }
-            var nodes = (e && e.target) || doc.body;
-            if (
-                !nodes ||
-                nodes.IMGS_ ||
-                nodes.nodeType !== 1 ||
-                !(nodes = nodes.querySelectorAll(
-                    'img[src], :not(img)[style*="background-image"], a[href]'
-                )) ||
-                !nodes.length
-            )
-                return;
-            nodes = [].slice.call(nodes);
-            viewer.preloading = viewer.preloading ? viewer.preloading.concat(nodes) : viewer.preloading;
-            nodes = function () {
-                var node, src;
-                var process_amount = 50;
-                var onImgError = function () {
-                    this.src = this.IMGS_src_arr.shift().replace(/^#/, "");
-                    if (!this.IMGS_src_arr.length) this.onerror = null;
-                };
-                viewer.resolve_delay = 200;
-                while ((node = viewer.preloading.shift())) {
-                    if (
-                        (node.nodeName.toUpperCase() === "A" && node.childElementCount) ||
-                        node.IMGS_c_resolved ||
-                        node.IMGS_c ||
-                        typeof node.IMGS_caption === "string" ||
-                        node.IMGS_thumb
-                    )
-                        continue;
-                    if ((src = viewer.find(node))) {
-                        node.IMGS_c_resolved = src;
-                        if (Array.isArray(src)) {
-                            var i,
-                                img = new Image();
-                            img.IMGS_src_arr = [];
-                            for (i = 0; i < src.length; ++i) {
-                                if (typeof src[i] !== "string") continue;
-                                if (cfg.hz.hiRes && src[i][0] === "#")
-                                    img.IMGS_src_arr.push(src[i].slice(1));
-                                else if (src[i][0] !== "#") img.IMGS_src_arr.push(src[i]);
-                            }
-                            if (!img.IMGS_src_arr.length) continue;
-                            img.onerror = onImgError;
-                            img.onerror();
-                        } else if (typeof src === "string" && !rgxIsSVG.test(src))
-                            new Image().src = src;
-                        break;
-                    }
-                    if (src === null || process_amount-- < 1) break;
-                }
-                viewer.resolve_delay = 0;
-                if (viewer.preloading.length) viewer.timers.setTimeout("preload", nodes, 300);
-                else viewer.timers.clear("preload");
-            };
-            if (viewer.timers.has("preload")) {
-                viewer.timers.setTimeout("preload", nodes, 300);
-            } else nodes();
-        },
-
         onWinResize: function () {
             viewportDimensions();
             if (viewer.state < 3) return;
@@ -2145,92 +2048,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
         onBlur: function () {
             viewer.setCursorHint(false);
-        },
-
-        // handle messages from iframes
-        onIframeMessage: function (d) {
-            if (d.event) {
-                const event = {
-                    ...d.event,
-                    fromIframe: true,
-                    preventDefault: () => {},
-                    stopPropagation: () => {},
-                    stopImmediatePropagation: () => {}
-                };
-                if (d.shortcutAction) {
-                    viewer.runShortcutAction(d.shortcutAction, event);
-                } else if (event.type === "keydown" || d.action === "key_action") {
-                    viewer.key_action(event);
-                } else if (event.type === "mousedown") {
-                    onMouseDown(event);
-                } else if (event.type === "contextmenu") {
-                    onContextMenu(event);
-                } else if (event.type === "keyup") {
-                    viewer.keyup_modifierTap(event);
-                }
-                return;
-            }
-
-            if (d.message) {
-                viewer.showMsg(d.message);
-                return;
-            }
-
-            if (viewer.fullZm) return;
-
-            if (d.reset) {
-                viewer.reset();
-                return;
-            }
-
-            viewer.create();
-            viewer.fireHide = true;
-            viewer.TRG = viewer.HLP;
-            viewer.resetNode(viewer.TRG);
-            if (d.hide) {
-                viewer.hide({
-                    target: viewer.TRG,
-                    clientX: viewer.DIV.offsetWidth / 2 + cfg.hz.margin,
-                    clientY: viewer.DIV.offsetHeight / 2 + cfg.hz.margin
-                });
-                return;
-            }
-
-            if (d.x !== undefined) {
-                const iRect = {
-                    x: d.x0 - viewer.x0 || 0,
-                    y: d.y0 - viewer.y0 || 0
-                };
-                viewer.x = d.x + iRect.x;
-                viewer.y = d.y + iRect.y;
-                if (d.tbox) {
-                    viewer.TBOX = {
-                        left: d.tbox.left + iRect.x,
-                        right: d.tbox.right + iRect.x,
-                        top: d.tbox.top + iRect.y,
-                        bottom: d.tbox.bottom + iRect.y
-                    };
-                }
-            }
-
-            if (typeof d.msg === "string") {
-                viewer.show(d.msg);
-                return;
-            }
-
-            if (!d.src) return;
-            viewer.TRG.IMGS_caption = d.caption;
-            if (d.album) {
-                viewer.TRG.IMGS_album = d.album.id;
-                if (!viewer.cache.hasAlbum(d.album.id)) viewer.cache.setAlbum(d.album.id, d.album.list);
-                d.album = "" + viewer.cache.getAlbum(d.album.id)[0];
-            }
-            if (d.thumb && d.thumb[0]) {
-                viewer.TRG.IMGS_thumb = d.thumb[0];
-                viewer.TRG.IMGS_thumb_ok = d.thumb[1];
-            }
-            if (d.album) viewer.album(d.album);
-            else viewer.set(d.src);
         },
 
         onMessage: async function (d) {
@@ -2629,6 +2446,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             getWinSize: () => [winW, winH]
         }),
         createHoverMarkMethods(viewer, win, { timers }),
+        createPreloadMethods(viewer, doc, { timers }),
+        createIframeBridge(viewer, { cache: mediaCache, onMouseDown, onContextMenu }),
         createGalleryMethods(viewer, { cache: mediaCache, timers }),
         createVideoMethods(viewer, { injectCss, injectJs }),
         createFullzoomMethods(viewer, win, doc, {
