@@ -1,5 +1,5 @@
 "use strict";
-import { Port, cfg, setCfg, getMainWorldVar } from "../common/app.mjs";
+import { Port, cfg, setCfg, getMainWorldVar, sendRuntimeMessage } from "../common/app.mjs";
 import { Grants } from "../common/grants.mjs";
 import {
     shouldResetForStyleChange,
@@ -58,12 +58,12 @@ globalThis.getMainWorldVar = getMainWorldVar;
         const m = /\bXMLHttpRequest\b[\s\S]+\.open\(.+,.+,/.exec(code);
         if (!cfg.hz.asyncRules || !m) return code;
 
-        const result = await chrome.runtime.sendMessage({ cmd: "transform_to_async", code });
+        const result = await sendRuntimeMessage({ cmd: "transform_to_async", code });
         if (result?.error) {
             throw new Error(result.error);
         }
 
-        return result.code;
+        return result?.code ?? code;
     }
 
     const _ = function (msg) {
@@ -160,7 +160,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (viewer.state !== -1 || force) {
                 viewer.state = state;
                 if (!viewer.iFrame) {
-                    chrome.runtime.sendMessage({
+                    sendRuntimeMessage({
                         cmd: "to_frame",
                         state: viewer.state,
                         fullZm: viewer.fullZm
@@ -201,7 +201,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
         show: function (msg) {
             if (viewer.iFrame) {
-                chrome.runtime.sendMessage({
+                sendRuntimeMessage({
                     cmd: "from_frame",
                     msg: msg,
                     x: viewer.x,
@@ -523,7 +523,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             } else if (d.cmd === "download_failed") {
                 viewer.showMsg(_("DOWNLOAD_FAILED"));
             } else if (d.cmd === "new_frame") {
-                chrome.runtime.sendMessage({
+                sendRuntimeMessage({
                     cmd: "to_frame",
                     frameId: d.frameId,
                     state: viewer.state,

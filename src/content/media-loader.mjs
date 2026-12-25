@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, cfg } from "../common/app.mjs";
+import { Port, cfg, sendRuntimeMessage } from "../common/app.mjs";
 import { rgxIsSVG } from "./utils.mjs";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.mjs";
 
@@ -29,7 +29,7 @@ export function createMediaLoader(
             if (!src) return;
             if (viewer.iFrame) {
                 i = viewer.TRG;
-                chrome.runtime.sendMessage({
+                sendRuntimeMessage({
                     cmd: "from_frame",
                     src: src,
                     thumb: i.IMGS_thumb ? [i.IMGS_thumb, i.IMGS_thumb_ok] : null,
@@ -413,7 +413,7 @@ export function createMediaLoader(
             viewer.HD_cursor(true);
             viewer.fireHide = false;
             if (viewer.iFrame) {
-                chrome.runtime.sendMessage({ cmd: "from_frame", hide: true });
+                sendRuntimeMessage({ cmd: "from_frame", hide: true });
                 return;
             } else win.removeEventListener("mousemove", viewer.m_move, true);
             if (viewer.state < 3 || viewer.LDR_msg || viewer.state === null) {
@@ -435,7 +435,7 @@ export function createMediaLoader(
         reset: function (preventImmediateHover, target, buble = true) {
             if (!viewer.DIV) return;
             if (viewer.iFrame && buble)
-                chrome.runtime.sendMessage({ cmd: "from_frame", reset: true });
+                sendRuntimeMessage({ cmd: "from_frame", reset: true });
             if (viewer.state > 0) win.removeEventListener("mousemove", viewer.m_move, true);
             viewer.node = null;
             viewer.LDR_msg = null;
@@ -496,7 +496,7 @@ export function createMediaLoader(
             viewer.setState(1);
 
             if (!viewer.iFrame) {
-                chrome.runtime.sendMessage({ cmd: "to_frame", reset: true });
+                sendRuntimeMessage({ cmd: "to_frame", reset: true });
             }
         }
     };

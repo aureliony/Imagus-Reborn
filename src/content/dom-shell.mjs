@@ -1,6 +1,6 @@
 "use strict";
 
-import { buildNodes, Port, cfg } from "../common/app.mjs";
+import { buildNodes, Port, cfg, sendRuntimeMessage } from "../common/app.mjs";
 import { pdsp } from "./utils.mjs";
 
 /**
@@ -16,7 +16,7 @@ export function createDomShell(
     async function injectCss(file, text, inHead) {
         let css = "";
         if (file) {
-            css = await chrome.runtime.sendMessage({ cmd: "get_file", file });
+            css = (await sendRuntimeMessage({ cmd: "get_file", file })) || "";
         }
         if (text) {
             css += text;
@@ -32,7 +32,8 @@ export function createDomShell(
     }
 
     async function injectJs(file) {
-        const code = await chrome.runtime.sendMessage({ cmd: "get_file", file });
+        const code = await sendRuntimeMessage({ cmd: "get_file", file });
+        if (!code) return;
         Function(code)();
     }
 
@@ -383,7 +384,7 @@ export function createDomShell(
 
     function showMsg(text) {
         if (viewer.iFrame) {
-            chrome.runtime.sendMessage({ cmd: "from_frame", message: text });
+            sendRuntimeMessage({ cmd: "from_frame", message: text });
             return;
         }
         if (!viewer.MSG) return;

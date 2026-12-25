@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, cfg } from "../common/app.mjs";
+import { Port, cfg, sendRuntimeMessage } from "../common/app.mjs";
 import { serializeEvent, pdsp, checkBG } from "./utils.mjs";
 import { computeFullZoomBox } from "./fullzoom.mjs";
 
@@ -143,7 +143,7 @@ export function createEventController(
             if (!viewer.freeze || viewer.lastScrollTRG) viewer.freeze = 1;
 
             if (viewer.iFrame) {
-                chrome.runtime.sendMessage({
+                sendRuntimeMessage({
                     cmd: "from_frame",
                     event: serializeEvent(e)
                 });
@@ -183,7 +183,7 @@ export function createEventController(
         }
 
         if (viewer.iFrame) {
-            chrome.runtime.sendMessage({
+            sendRuntimeMessage({
                 cmd: "from_frame",
                 event: serializeEvent(e)
             });

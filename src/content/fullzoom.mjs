@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, cfg } from "../common/app.mjs";
+import { Port, cfg, sendRuntimeMessage } from "../common/app.mjs";
 import { RESIZE_MODE, pdsp } from "./utils.mjs";
 
 export function computeFullZoomBox({ contentW, contentH, dbox, rot }) {
@@ -98,7 +98,7 @@ export function createFullzoomMethods(
             doc.documentElement.classList.add("imagus-fz");
             viewer.setCursorHint();
             if (!viewer.iFrame) {
-                chrome.runtime.sendMessage({ cmd: "to_frame", fullZm: viewer.fullZm });
+                sendRuntimeMessage({ cmd: "to_frame", fullZm: viewer.fullZm });
             }
         },
 
@@ -121,7 +121,7 @@ export function createFullzoomMethods(
             transitionOnce();
             viewer.setCursor();
             viewer.show();
-            chrome.runtime.sendMessage({ cmd: "to_frame", fullZm: false });
+            sendRuntimeMessage({ cmd: "to_frame", fullZm: false });
         },
 
         fzDragEnd: function () {

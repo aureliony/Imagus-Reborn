@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, shortcut, cfg } from "../common/app.mjs";
+import { Port, shortcut, cfg, sendRuntimeMessage } from "../common/app.mjs";
 import { Keybindings } from "../common/keybindings.mjs";
 import { LegacyKeys } from "../common/keybindings-legacy.mjs";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.mjs";
@@ -37,7 +37,7 @@ export function createShortcutMethods(
             if (!chord || shortcut.key(e)[0] !== chord) return;
             viewer.cancelModifierTap();
             if (viewer.iFrame) {
-                chrome.runtime.sendMessage({ cmd: "from_frame", event: serializeEvent(e) });
+                sendRuntimeMessage({ cmd: "from_frame", event: serializeEvent(e) });
                 return;
             }
             const match = viewer.resolveShortcut(chord, e);
@@ -85,7 +85,7 @@ export function createShortcutMethods(
 
             if (viewer.iFrame) {
                 if (viewer.state >= 0 && !e.defaultPrevented) {
-                    chrome.runtime.sendMessage({
+                    sendRuntimeMessage({
                         cmd: "from_frame",
                         action: "key_action",
                         event: serializeEvent(e)
@@ -158,7 +158,7 @@ export function createShortcutMethods(
         // context.
         runShortcutAction: function (actionId, e = {}) {
             if (viewer.iFrame) {
-                chrome.runtime.sendMessage({
+                sendRuntimeMessage({
                     cmd: "from_frame",
                     shortcutAction: actionId,
                     event: serializeEvent(e)
@@ -237,7 +237,7 @@ export function createShortcutActions(
             viewer.preload();
         },
         "general.toggleSite": function () {
-            chrome.runtime.sendMessage({ cmd: "toggle" });
+            sendRuntimeMessage({ cmd: "toggle" });
         },
         "save.save": function (e) {
             if (!e.repeat) {

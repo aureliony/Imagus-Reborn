@@ -91,6 +91,33 @@ export function buildNodes(element, nodes) {
     return element;
 }
 
+function isContextInvalidatedError(err) {
+    return (
+        typeof err?.message === "string" &&
+        err.message.includes("Extension context invalidated")
+    );
+}
+
+export function sendRuntimeMessage(message, callback) {
+    if (!chrome.runtime?.sendMessage) return undefined;
+    try {
+        const res =
+            callback !== undefined
+                ? chrome.runtime.sendMessage(message, callback)
+                : chrome.runtime.sendMessage(message);
+        if (res && typeof res.catch === "function") {
+            return res.catch((err) => {
+                if (isContextInvalidatedError(err)) return undefined;
+                throw err;
+            });
+        }
+        return res;
+    } catch (err) {
+        if (isContextInvalidatedError(err)) return undefined;
+        throw err;
+    }
+}
+
 const useUserScriptPort = !isExtensionPage && (platform === "firefox" || !chrome.runtime.onMessage);
 
 // Port handling
@@ -104,9 +131,9 @@ export const Port = {
             this.port = chrome.runtime.connect({ name: "imagus" });
             this.port.onDisconnect.addListener(() => {
                 this.port = null;
-                if (this.listener) {
+                if (this.listener && chrome.runtime?.id) {
                     setTimeout(() => {
-                        if (this.listener && !this.port) {
+                        if (this.listener && !this.port && chrome.runtime?.id) {
                             Port.connect();
                         }
                     }, 500);
@@ -121,23 +148,28 @@ export const Port = {
     },
 
     listen: function (callback) {
-        if (this.listener) {
-            chrome.runtime.onMessage?.removeListener(this.listener);
-            this.port?.onMessage?.removeListener(this.listener);
-        }
+        try {
+            if (this.listener) {
+                chrome.runtime.onMessage?.removeListener(this.listener);
+                this.port?.onMessage?.removeListener(this.listener);
+            }
 
-        if (typeof callback === "function") {
-            this.listener = callback;
-            if (useUserScriptPort) {
-                if (!this.port) {
-                    this.connect();
+            if (typeof callback === "function") {
+                this.listener = callback;
+                if (useUserScriptPort) {
+                    if (!this.port) {
+                        this.connect();
+                    } else {
+                        this.port.onMessage.addListener(this.listener);
+                    }
                 } else {
-                    this.port.onMessage.addListener(this.listener);
+                    chrome.runtime.onMessage?.addListener(this.listener);
                 }
             } else {
-                chrome.runtime.onMessage?.addListener(this.listener);
+                this.listener = null;
             }
-        } else {
+        } catch (err) {
+            if (!isContextInvalidatedError(err)) throw err;
             this.listener = null;
         }
     },
@@ -146,9 +178,9 @@ export const Port = {
     // routes the response to that callback and sendMessage returns undefined instead of a Promise.
     send: async function (message, callback) {
         if (Port.listener || callback) {
-            return chrome.runtime.sendMessage(message, callback || Port.listener);
+            return sendRuntimeMessage(message, callback || Port.listener);
         } else {
-            return chrome.runtime.sendMessage(message);
+            return sendRuntimeMessage(message);
         }
     }
 };
