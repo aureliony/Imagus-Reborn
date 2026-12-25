@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { transformToAsync } from "../src/background/async_transform.mjs";
+import { transformToAsync } from "../src/background/async_transform.ts";
 
 test("transformToAsync handles object method shorthand calling xhr.send()", () => {
     const code = `

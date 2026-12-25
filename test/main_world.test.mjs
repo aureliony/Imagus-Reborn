@@ -52,20 +52,20 @@ function createBridgeEnvironments(mainVars = {}) {
         location: { protocol: "https:" },
         chrome: { runtime: {} }
     });
-    const appPath = fileURLToPath(new URL("../src/common/app.mjs", import.meta.url));
+    const appPath = fileURLToPath(new URL("../src/common/app.ts", import.meta.url));
     const appSource = fs.readFileSync(appPath, "utf8");
     const appBundle = buildSync({
         stdin: {
             contents: `${appSource}\nglobalThis.getMainWorldVar = getMainWorldVar;\n`,
             resolveDir: path.dirname(appPath),
-            loader: "js"
+            loader: "ts"
         },
         bundle: true,
         write: false,
         format: "iife",
         target: ["es2020"]
     });
-    vm.runInContext(appBundle.outputFiles[0].text, userContext, { filename: "src/common/app.mjs" });
+    vm.runInContext(appBundle.outputFiles[0].text, userContext, { filename: "src/common/app.ts" });
 
     return {
         attrs,

@@ -4,11 +4,11 @@ import test from "node:test";
 test("updateCaption falls back to natural dimensions when SVG stack entry is missing", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const app = await import("../src/common/app.mjs");
+    const app = await import("../src/common/app.ts");
     app.setCfg({ hz: { capWH: true, capText: false, capFlashCount: 0 } });
-    const { createCaptionMethods } = await import("../src/content/caption.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createCaptionMethods } = await import("../src/content/caption.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
     const cache = createMediaCache();
     const timers = createTimerRegistry();
 
@@ -44,11 +44,11 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
 test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and active CAP", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const app = await import("../src/common/app.mjs");
+    const app = await import("../src/common/app.ts");
     app.setCfg({ hz: { capWH: true, capText: true, capFlashCount: 0 } });
-    const { createCaptionMethods } = await import("../src/content/caption.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createCaptionMethods } = await import("../src/content/caption.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
     const deps = { cache: createMediaCache(), timers: createTimerRegistry() };
 
     const nullPVI = { CAP: null, CAP_TIME: null };

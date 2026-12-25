@@ -5,15 +5,15 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
 
-    const { setCfg } = await import("../src/common/app.mjs");
+    const { setCfg } = await import("../src/common/app.ts");
     setCfg({
         hz: { debugRules: false, history: false },
         sieve: [{ link: /^example\.com\/step1/i, to: "https://example.com/final.jpg" }]
     });
 
-    const { createResolverMethods } = await import("../src/content/resolver.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createResolverMethods } = await import("../src/content/resolver.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
     const viewer = {
         rgxHTTPs: /^https?:\/\/(?:www\.)?/,
         pageProtocol: "https:",

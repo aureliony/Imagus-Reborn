@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMediaCache } from "../src/content/cache.mjs";
+import { createMediaCache } from "../src/content/cache.ts";
 
 test("createMediaCache separates albums, svgSizes, and loaded flags", () => {
     const cache = createMediaCache();

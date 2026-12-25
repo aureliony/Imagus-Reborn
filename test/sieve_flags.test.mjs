@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RULE_FLAG_BITS, hasRuleFlag, setRuleFlagBit } from "../src/options/sieve_flags.mjs";
+import { RULE_FLAG_BITS, hasRuleFlag, setRuleFlagBit } from "../src/options/sieve_flags.ts";
 
 test("RULE_FLAG_BITS encodes link as bit 1 and img as bit 2", () => {
     assert.deepEqual(RULE_FLAG_BITS, { link: 1, img: 2 });

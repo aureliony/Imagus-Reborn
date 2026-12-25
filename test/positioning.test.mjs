@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computePopupLayout, computeLoaderLayout } from "../src/content/positioning.mjs";
+import { computePopupLayout, computeLoaderLayout } from "../src/content/positioning.ts";
 
 const baseDbox = { wm: 0, hm: 0, wpb: 0, hpb: 0 };
 

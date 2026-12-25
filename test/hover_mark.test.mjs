@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTimerRegistry } from "../src/content/timers.mjs";
+import { createTimerRegistry } from "../src/content/timers.ts";
 
 test("showHVR(false) schedules opacity reset and followHVR detaches scroll listener when hidden", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { createHoverMarkMethods } = await import("../src/content/hover-mark.mjs");
+    const { createHoverMarkMethods } = await import("../src/content/hover-mark.ts");
 
     const removedListeners = [];
     const scheduled = [];

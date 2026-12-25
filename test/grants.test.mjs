@@ -5,7 +5,7 @@ import vm from "node:vm";
 import path from "node:path";
 import { buildSync } from "esbuild";
 import { fileURLToPath } from "node:url";
-import { Grants } from "../src/common/grants.mjs";
+import { Grants } from "../src/common/grants.ts";
 
 const defaults = JSON.parse(
     fs.readFileSync(new URL("../src/data/defaults.json", import.meta.url), "utf8")
@@ -180,13 +180,13 @@ async function loadServiceWorker() {
             json: async () => plain(defaults)
         })
     });
-    const entryPath = fileURLToPath(new URL("../src/background/service.mjs", import.meta.url));
+    const entryPath = fileURLToPath(new URL("../src/background/service.ts", import.meta.url));
     const serviceSource = fs.readFileSync(entryPath, "utf8");
     const bundle = buildSync({
         stdin: {
             contents: `${serviceSource}\nglobalThis.grantsIsBlocked = grantsIsBlocked; Object.defineProperty(globalThis, "cachedPrefs", { get: () => cachedPrefs, set: v => { cachedPrefs = v; } });\n`,
             resolveDir: path.dirname(entryPath),
-            loader: "js"
+            loader: "ts"
         },
         bundle: true,
         write: false,
@@ -194,7 +194,7 @@ async function loadServiceWorker() {
         target: ["es2020"]
     });
     vm.runInContext(bundle.outputFiles[0].text, context, {
-        filename: "src/background/service.mjs"
+        filename: "src/background/service.ts"
     });
     await new Promise((resolve) => setImmediate(resolve));
     return context;

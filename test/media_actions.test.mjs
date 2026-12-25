@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createMediaCache } from "../src/content/cache.mjs";
-import { createTimerRegistry } from "../src/content/timers.mjs";
+import { createMediaCache } from "../src/content/cache.ts";
+import { createTimerRegistry } from "../src/content/timers.ts";
 
 test("media-actions.download() handles missing href and boolean IMGS_c", async () => {
     globalThis.window ??= globalThis;
@@ -15,7 +15,7 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
         }
     };
 
-    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
 
     for (const trg of [{}, { IMGS_c: true }, { href: "https://example.com/post/1" }]) {
         const viewer = {
@@ -45,7 +45,7 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
 
-    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
     const cache = createMediaCache();
     cache.setAlbum("a1", [1, null, undefined, ["https://example.com/2.jpg", "cap"]]);
     const viewer = {
@@ -74,7 +74,7 @@ test("imageSendTo() does not throw when sf.url is undefined", async () => {
     globalThis.alert = (msg) => alerts.push(msg);
 
     try {
-        const { imageSendTo } = await import("../src/content/media-actions.mjs");
+        const { imageSendTo } = await import("../src/content/media-actions.ts");
         assert.doesNotThrow(() => imageSendTo({}, (k) => k));
         assert.equal(alerts.length, 1);
     } finally {
@@ -86,7 +86,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing viewer.TRG or 
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
 
-    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
     const timers = createTimerRegistry();
     const viewer = {
         TRG: null,
@@ -120,7 +120,7 @@ test("media-actions.download() does not throw when viewer.TRG/CNT/VID/IMG are nu
         }
     };
 
-    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
     const viewer = {
         TRG: null,
         CNT: null,

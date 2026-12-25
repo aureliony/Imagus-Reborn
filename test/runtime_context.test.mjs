@@ -13,7 +13,7 @@ test("sendRuntimeMessage swallows sync and async Extension context invalidated e
     };
 
     try {
-        const { sendRuntimeMessage, Port } = await import("../src/common/app.mjs");
+        const { sendRuntimeMessage, Port } = await import("../src/common/app.ts");
 
         assert.equal(sendRuntimeMessage({ cmd: "to_frame" }), undefined);
         assert.equal(await Port.send({ cmd: "hello" }), undefined);
@@ -50,7 +50,7 @@ test("Port.listen swallows Extension context invalidated errors", async () => {
     };
 
     try {
-        const { Port } = await import("../src/common/app.mjs?listen_test");
+        const { Port } = await import("../src/common/app.ts?listen_test");
         const handler = () => {};
         assert.doesNotThrow(() => Port.listen(handler));
         assert.equal(Port.listener, null);

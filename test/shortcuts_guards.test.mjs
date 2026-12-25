@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createMediaCache } from "../src/content/cache.mjs";
+import { createMediaCache } from "../src/content/cache.ts";
 
 async function loadShortcutActions(viewer, cache = createMediaCache()) {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { createShortcutActions } = await import("../src/content/shortcuts.mjs");
+    const { createShortcutActions } = await import("../src/content/shortcuts.ts");
     return createShortcutActions(viewer, {}, { cache });
 }
 

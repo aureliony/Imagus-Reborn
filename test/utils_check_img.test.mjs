@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkIMG, pdsp } from "../src/content/utils.mjs";
+import { checkIMG, pdsp } from "../src/content/utils.ts";
 
 test("checkIMG() encodes Unicode SVG nodes without throwing", () => {
     const prevSerializer = globalThis.XMLSerializer;

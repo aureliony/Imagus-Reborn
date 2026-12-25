@@ -4,7 +4,7 @@ import test from "node:test";
 async function setupContentGlobals(cfgOverride = {}) {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { setCfg } = await import("../src/common/app.mjs");
+    const { setCfg } = await import("../src/common/app.ts");
     setCfg({
         hz: {
             autoplay: false,
@@ -33,9 +33,9 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
             }
         }
     });
-    const { createResolverMethods } = await import("../src/content/resolver.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createResolverMethods } = await import("../src/content/resolver.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
 
     const received = [];
     const viewer = {
@@ -72,9 +72,9 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
 
 test("isVideo() returns false when uninitialized or deinited", async () => {
     await setupContentGlobals();
-    const { createEventController } = await import("../src/content/events.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createEventController } = await import("../src/content/events.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
 
     const viewer = { CNT: undefined, VID: undefined, VIDEOJS: undefined };
     const { methods } = createEventController(
@@ -103,9 +103,9 @@ test("isVideo() returns false when uninitialized or deinited", async () => {
 
 test("onContextMenu() does not throw when viewer.DIV is null", async () => {
     await setupContentGlobals();
-    const { createEventController } = await import("../src/content/events.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createEventController } = await import("../src/content/events.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
 
     const viewer = { DIV: null, ROOT: null, state: 0 };
     const controller = createEventController(
@@ -138,7 +138,7 @@ test("onContextMenu() does not throw when viewer.DIV is null", async () => {
 
 test("openVideojs() resets videojsLoading when deinited during injectJs", async () => {
     await setupContentGlobals();
-    const { createVideoMethods } = await import("../src/content/video.mjs");
+    const { createVideoMethods } = await import("../src/content/video.ts");
 
     let resolveInject;
     const viewer = {
@@ -170,9 +170,9 @@ test("openVideojs() resets videojsLoading when deinited during injectJs", async 
 
 test("media-loader reset() clears stale viewer.onVideojsReady callback", async () => {
     await setupContentGlobals();
-    const { createMediaLoader } = await import("../src/content/media-loader.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
-    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const { createMediaLoader } = await import("../src/content/media-loader.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
 
     const noop = () => {};
     const classList = { add: noop, remove: noop, toggle: noop, contains: () => false };

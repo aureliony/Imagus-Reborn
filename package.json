@@ -9,6 +9,7 @@
         "dev": "node build.mjs --dev",
         "watch": "node build.mjs --watch",
         "test": "node --test \"test/*.test.mjs\"",
+        "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "format": "prettier --write .",
@@ -16,11 +17,15 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@types/chrome": "^0.3.10",
+        "@types/node": "^26.6.12",
         "archiver": "^8.0.0",
         "esbuild": "^0.28.2",
         "eslint": "^10.17.0",
         "globals": "^17.15.1",
-        "prettier": "^3.10.3"
+        "prettier": "^3.10.3",
+        "typescript": "^5.9.3",
+        "typescript-eslint": "^8.77.0"
     },
     "dependencies": {
         "@videojs/http-streaming": "3.17.6",

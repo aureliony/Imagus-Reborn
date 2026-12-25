@@ -142,7 +142,7 @@ export async function loadServiceWorker({
         structuredClone
     });
 
-    const entryPath = fileURLToPath(new URL("../../src/background/service.mjs", import.meta.url));
+    const entryPath = fileURLToPath(new URL("../../src/background/service.ts", import.meta.url));
     const serviceSource = fs.readFileSync(entryPath, "utf8");
     const bundle = buildSync({
         stdin: {
@@ -155,7 +155,7 @@ globalThis.__sw = {
     set cachedSieveRes(v) { cachedSieveRes = v; },
 };`,
             resolveDir: path.dirname(entryPath),
-            loader: "js"
+            loader: "ts"
         },
         bundle: true,
         write: false,
@@ -163,7 +163,7 @@ globalThis.__sw = {
         target: ["es2020"]
     });
     vm.runInContext(bundle.outputFiles[0].text, context, {
-        filename: "src/background/service.mjs"
+        filename: "src/background/service.ts"
     });
     await new Promise((r) => setImmediate(r));
     return {

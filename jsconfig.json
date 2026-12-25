@@ -1,6 +1,0 @@
-{
-    "typeAcquisition": {
-        "include": ["chrome"]
-    },
-    "exclude": ["node_modules", "build"]
-}

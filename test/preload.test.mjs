@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTimerRegistry } from "../src/content/timers.mjs";
+import { createTimerRegistry } from "../src/content/timers.ts";
 
 test("_preload picks HD URL when hiRes is true, decodes &amp;, and skips non-string entries", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { setCfg } = await import("../src/common/app.mjs");
+    const { setCfg } = await import("../src/common/app.ts");
     setCfg({ hz: { hiRes: true } });
-    const { createPreloadMethods } = await import("../src/content/preload.mjs");
+    const { createPreloadMethods } = await import("../src/content/preload.ts");
 
     const loadedSrcs = [];
     class FakeImage {

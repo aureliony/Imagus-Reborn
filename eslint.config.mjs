@@ -1,11 +1,31 @@
 import js from "@eslint/js";
 import globals from "globals";
+import tseslint from "typescript-eslint";
 
 export default [
     {
         ignores: ["build/", "node_modules/", "patches/"]
     },
     js.configs.recommended,
+    ...tseslint.configs.recommended.map((cfg) => ({
+        ...cfg,
+        files: ["**/*.ts", "**/*.d.ts"]
+    })),
+    {
+        files: ["**/*.ts", "**/*.d.ts"],
+        rules: {
+            "@typescript-eslint/no-explicit-any": "warn",
+            "@typescript-eslint/no-unused-vars": [
+                "error",
+                {
+                    argsIgnorePattern: "^_",
+                    varsIgnorePattern: "^_",
+                    caughtErrors: "all",
+                    caughtErrorsIgnorePattern: "^_"
+                }
+            ]
+        }
+    },
     {
         languageOptions: {
             ecmaVersion: "latest",
@@ -82,7 +102,7 @@ export default [
         }
     },
     {
-        files: ["src/content/video.mjs"],
+        files: ["src/content/video.ts"],
         languageOptions: {
             globals: {
                 videojs: "readonly"
@@ -90,7 +110,7 @@ export default [
         }
     },
     {
-        files: ["src/options/SieveUI.mjs", "src/options/ace-mode-regex.js"],
+        files: ["src/options/SieveUI.ts", "src/options/ace-mode-regex.js"],
         languageOptions: {
             globals: {
                 ace: "readonly"
@@ -98,7 +118,7 @@ export default [
         }
     },
     {
-        files: ["src/background/**/*.mjs"],
+        files: ["src/background/**/*.ts"],
         languageOptions: {
             globals: {
                 ...globals.serviceworker

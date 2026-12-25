@@ -8,11 +8,11 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
     globalThis.chrome = { runtime: {} };
 
     try {
-        const { setCfg } = await import("../src/common/app.mjs");
+        const { setCfg } = await import("../src/common/app.ts");
         setCfg({ hz: { galleryGridSize: 150 } });
-        const { createGalleryMethods } = await import("../src/content/gallery.mjs");
-        const { createMediaCache } = await import("../src/content/cache.mjs");
-        const { createTimerRegistry } = await import("../src/content/timers.mjs");
+        const { createGalleryMethods } = await import("../src/content/gallery.ts");
+        const { createMediaCache } = await import("../src/content/cache.ts");
+        const { createTimerRegistry } = await import("../src/content/timers.ts");
         const cache = createMediaCache();
         const timers = createTimerRegistry();
         cache.setAlbum("a1", [

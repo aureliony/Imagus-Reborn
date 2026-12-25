@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMediaCache } from "../src/content/cache.mjs";
-import { createRuleHost } from "../src/content/rule-host.mjs";
+import { createMediaCache } from "../src/content/cache.ts";
+import { createRuleHost } from "../src/content/rule-host.ts";
 
 function makeViewer() {
     const calls = [];

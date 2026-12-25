@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { Keybindings } from "../src/common/keybindings.mjs";
-import { LegacyKeys } from "../src/common/keybindings-legacy.mjs";
+import { Keybindings } from "../src/common/keybindings.ts";
+import { LegacyKeys } from "../src/common/keybindings-legacy.ts";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -169,7 +169,7 @@ test("every message the registry and the editor use exists in English", () => {
         localize
     );
     // every message name the editor and the options page mention
-    const sources = ["../src/options/shortcuts.mjs", "../src/options/options.html"]
+    const sources = ["../src/options/shortcuts.ts", "../src/options/options.html"]
         .map((file) => fs.readFileSync(new URL(file, import.meta.url), "utf8"))
         .join("\n");
     const mentioned = new Set(sources.match(/\bSC_[A-Z0-9_]+\b/g));

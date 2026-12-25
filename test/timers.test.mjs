@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTimerRegistry } from "../src/content/timers.mjs";
+import { createTimerRegistry } from "../src/content/timers.ts";
 
 function createFakeScheduler() {
     let nextId = 1;

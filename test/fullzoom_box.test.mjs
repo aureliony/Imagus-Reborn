@@ -4,7 +4,7 @@ import test from "node:test";
 test("computeFullZoomBox adds wpb to width and hpb to height when unrotated", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { computeFullZoomBox } = await import("../src/content/fullzoom.mjs");
+    const { computeFullZoomBox } = await import("../src/content/fullzoom.ts");
     const box = computeFullZoomBox({
         contentW: 800,
         contentH: 600,
@@ -17,7 +17,7 @@ test("computeFullZoomBox adds wpb to width and hpb to height when unrotated", as
 test("computeFullZoomBox swaps box dimensions and computes shift when rotated 90deg", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { computeFullZoomBox } = await import("../src/content/fullzoom.mjs");
+    const { computeFullZoomBox } = await import("../src/content/fullzoom.ts");
     const box = computeFullZoomBox({
         contentW: 800,
         contentH: 600,
@@ -30,11 +30,11 @@ test("computeFullZoomBox swaps box dimensions and computes shift when rotated 90
 test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is missing", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: { sendMessage: () => {} } };
-    const app = await import("../src/common/app.mjs");
+    const app = await import("../src/common/app.ts");
     app.setCfg({ hz: { lockedZoom: 1 } });
-    const { createFullzoomMethods } = await import("../src/content/fullzoom.mjs");
-    const { RESIZE_MODE } = await import("../src/content/utils.mjs");
-    const { createMediaCache } = await import("../src/content/cache.mjs");
+    const { createFullzoomMethods } = await import("../src/content/fullzoom.ts");
+    const { RESIZE_MODE } = await import("../src/content/utils.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
 
     let moved;
     const cache = createMediaCache();
