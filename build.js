@@ -10,32 +10,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = path.join(__dirname, 'src');
 const BUILD = path.join(__dirname, 'build');
+const BASE_MANIFEST_PATH = path.join(SRC, 'manifest.json');
 
-const EXCLUDED_FILES = new Set([
-  path.join(SRC, 'common', 'app.js'),
-  path.join(SRC, 'common', 'grants.js'),
-  path.join(SRC, 'common', 'keybindings.js'),
-  path.join(SRC, 'common', 'keybindings-legacy.js'),
-  path.join(SRC, 'background', 'async_transform.js'),
-  path.join(SRC, 'background', 'service.js'),
-  path.join(SRC, 'content', 'content.js'),
-  path.join(SRC, 'content', 'utils.js'),
-  path.join(SRC, 'content', 'video.js'),
-  path.join(SRC, 'content', 'media-actions.js'),
-  path.join(SRC, 'content', 'caption.js'),
-  path.join(SRC, 'content', 'gallery.js'),
-  path.join(SRC, 'content', 'fullzoom.js'),
-  path.join(SRC, 'content', 'resolver.js'),
-  path.join(SRC, 'content', 'shortcuts.js'),
-  path.join(SRC, 'options', 'options.js'),
-  path.join(SRC, 'options', 'SieveUI.js'),
-  path.join(SRC, 'options', 'shortcuts.js'),
-  path.join(SRC, 'options', 'ace-mode-regex.js'),
-]);
+const args = new Set(process.argv.slice(2));
+const isWatch = args.has('--watch');
+const isDev = isWatch || args.has('--dev');
 
 const SHARED_ESBUILD_OPTIONS = {
   bundle: true,
-  minify: true,
+  minify: !isDev,
+  sourcemap: isDev ? 'inline' : false,
   format: 'iife',
   target: ['es2020'],
   loader: {
@@ -66,6 +50,44 @@ const PLAYER_BUNDLE = {
   `,
 };
 
+const FIREFOX_OVERRIDES = {
+  browser_specific_settings: {
+    gecko: {
+      id: '{7653b5cb-d76d-442f-a98f-f3c83a118cf4}',
+      strict_min_version: '136.0',
+      data_collection_permissions: {
+        required: ['none'],
+      },
+    },
+  },
+  optional_permissions: ['userScripts'],
+  incognito: 'spanning',
+  background: {
+    scripts: ['background/service.js'],
+  },
+};
+
+function createFirefoxManifest(baseManifest) {
+  const {
+    browser_specific_settings,
+    optional_permissions,
+    incognito,
+    background,
+  } = FIREFOX_OVERRIDES;
+
+  return {
+    ...baseManifest,
+    browser_specific_settings,
+    permissions: [
+      'notifications',
+      ...baseManifest.permissions.filter((p) => p !== 'userScripts'),
+    ],
+    optional_permissions,
+    incognito,
+    background,
+  };
+}
+
 async function clearDir(dir) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -83,14 +105,23 @@ async function clearDir(dir) {
 }
 
 async function bundleOnce(outDir) {
+  const bundledInputs = new Set();
+
   for (const { in: entry, out } of APP_ENTRIES) {
     const outfile = path.join(outDir, out);
     fs.mkdirSync(path.dirname(outfile), { recursive: true });
-    await esbuild({
+    const result = await esbuild({
       ...SHARED_ESBUILD_OPTIONS,
+      metafile: true,
       entryPoints: [entry],
       outfile,
     });
+    for (const input of Object.keys(result.metafile.inputs)) {
+      const resolved = path.resolve(__dirname, input);
+      if (resolved.startsWith(SRC + path.sep)) {
+        bundledInputs.add(resolved);
+      }
+    }
   }
 
   const playerOut = path.join(outDir, PLAYER_BUNDLE.out);
@@ -104,17 +135,19 @@ async function bundleOnce(outDir) {
     },
     outfile: playerOut,
   });
+
+  return bundledInputs;
 }
 
-function copyStaticTree(srcDir, destDir) {
+function copyStaticTree(srcDir, destDir, excludedFiles) {
   fs.cpSync(srcDir, destDir, {
     recursive: true,
-    filter: (src) => !EXCLUDED_FILES.has(src),
+    filter: (src) => !excludedFiles.has(path.resolve(src)),
   });
 }
 
-function readVersion(manifestPath) {
-  return JSON.parse(fs.readFileSync(manifestPath, 'utf8')).version;
+function writeJson(filePath, data) {
+  fs.writeFileSync(filePath, JSON.stringify(data, null, '\t') + '\n', 'utf8');
 }
 
 function zipDir(sourceDir, outputPath) {
@@ -130,25 +163,32 @@ function zipDir(sourceDir, outputPath) {
 }
 
 async function build() {
-  console.log('Cleaning build directory...');
+  const modeLabel = isWatch ? 'watch (dev)' : isDev ? 'dev' : 'production';
+  console.log(`Cleaning build directory (${modeLabel})...`);
   await clearDir(BUILD);
+
+  const baseManifest = JSON.parse(fs.readFileSync(BASE_MANIFEST_PATH, 'utf8'));
+  const firefoxManifest = createFirefoxManifest(baseManifest);
+  const version = baseManifest.version;
 
   // --- Chrome ---
   const chromeDir = path.join(BUILD, 'chrome');
-  console.log(`\nCopying 'src' to 'chrome'`);
-  copyStaticTree(SRC, chromeDir);
-  await bundleOnce(chromeDir);
-  fs.rmSync(path.join(chromeDir, 'manifest_firefox.json'));
+  console.log(`\nBundling 'chrome'...`);
+  const bundledInputs = await bundleOnce(chromeDir);
+  const excludedFiles = new Set([BASE_MANIFEST_PATH, ...bundledInputs]);
+  copyStaticTree(SRC, chromeDir, excludedFiles);
+  writeJson(path.join(chromeDir, 'manifest.json'), baseManifest);
 
-  const chromeVersion = readVersion(path.join(chromeDir, 'manifest.json'));
-  const chromeZip = path.join(BUILD, `ImagusReborn_Chrome_v${chromeVersion}.zip`);
-  console.log('Zipping Chrome build...');
-  await zipDir(chromeDir, chromeZip);
+  if (!isDev) {
+    const chromeZip = path.join(BUILD, `ImagusReborn_Chrome_v${version}.zip`);
+    console.log('Zipping Chrome build...');
+    await zipDir(chromeDir, chromeZip);
+  }
 
   // --- Firefox ---
   const firefoxDir = path.join(BUILD, 'firefox');
-  console.log(`\nCopying 'src' to 'firefox'`);
-  copyStaticTree(SRC, firefoxDir);
+  console.log(`\nCopying 'firefox'...`);
+  copyStaticTree(SRC, firefoxDir, excludedFiles);
   for (const rel of [
     path.join('background', 'service.js'),
     path.join('content', 'content.js'),
@@ -160,20 +200,62 @@ async function build() {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(chromeDir, rel), dest);
   }
-  fs.renameSync(
-    path.join(firefoxDir, 'manifest_firefox.json'),
-    path.join(firefoxDir, 'manifest.json')
-  );
+  writeJson(path.join(firefoxDir, 'manifest.json'), firefoxManifest);
 
-  const firefoxVersion = readVersion(path.join(firefoxDir, 'manifest.json'));
-  const firefoxZip = path.join(BUILD, `ImagusReborn_Firefox_v${firefoxVersion}.zip`);
-  console.log('Zipping Firefox build...');
-  await zipDir(firefoxDir, firefoxZip);
+  if (!isDev) {
+    const firefoxZip = path.join(BUILD, `ImagusReborn_Firefox_v${version}.zip`);
+    console.log('Zipping Firefox build...');
+    await zipDir(firefoxDir, firefoxZip);
+  }
 
-  console.log('\nDone!');
+  console.log(`\nDone! (${bundledInputs.size} bundled source files excluded automatically)`);
 }
 
-build().catch(err => {
-  console.error('\nError!', err.message || err);
-  process.exit(1);
-});
+function startWatch() {
+  let timer = null;
+  let running = false;
+  let pending = false;
+
+  const trigger = async () => {
+    if (running) {
+      pending = true;
+      return;
+    }
+    running = true;
+    try {
+      await build();
+    } catch (err) {
+      console.error('\nError!', err.message || err);
+    } finally {
+      running = false;
+      if (pending) {
+        pending = false;
+        trigger();
+      }
+    }
+  };
+
+  console.log('Watching src/ for changes...');
+  const watcher = fs.watch(SRC, { recursive: true }, (_event, filename) => {
+    if (!filename) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      console.log(`\nChange detected: ${filename}`);
+      trigger();
+    }, 150);
+  });
+
+  process.on('SIGINT', () => {
+    watcher.close();
+    process.exit(0);
+  });
+}
+
+build()
+  .then(() => {
+    if (isWatch) startWatch();
+  })
+  .catch(err => {
+    console.error('\nError!', err.message || err);
+    process.exit(1);
+  });
