@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import { loadServiceWorker, captureUnhandledRejections } from "./helpers/load_service_worker.mjs";
+
+const defaults = JSON.parse(fs.readFileSync(new URL("../src/data/defaults.json", import.meta.url), "utf8"));
+const plain = v => JSON.parse(JSON.stringify(v));
+
+test("resolve() handles direct image Content-Type without unhandled rejection", async () => {
+    const { sw } = await loadServiceWorker({
+        fetchImpl: async url => {
+            if (url.endsWith("/defaults.json")) {
+                return { ok: true, json: async () => plain(defaults), text: async () => JSON.stringify(defaults), headers: { get: () => "application/json" } };
+            }
+            return { ok: true, headers: { get: () => "image/jpeg" }, text: async () => "" };
+        },
+    });
+    sw.cachedPrefs.sieve = [{ res: true }];
+    const replies = [];
+    const rejections = await captureUnhandledRejections(async () => {
+        sw.onMessage(
+            { cmd: "resolve", id: 0, url: "https://example.com/photo.jpg", params: { rule: { id: 0, loop_param: "link" }, length: 1, 0: "https://example.com/photo.jpg" } },
+            { url: "https://example.com", tab: { id: 1 } },
+            resp => replies.push(resp),
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, "https://example.com/photo.jpg");
+    assert.equal(rejections.length, 0, `Unexpected unhandled rejection: ${rejections.map(e => e?.message).join("; ")}`);
+});
+
+test("resolve() preserves literal $ anchor in sieve res regex", async () => {
+    const { sw } = await loadServiceWorker({
+        fetchImpl: async url => {
+            if (url.endsWith("/defaults.json")) {
+                return { ok: true, json: async () => plain(defaults), text: async () => JSON.stringify(defaults), headers: { get: () => "application/json" } };
+            }
+            return { ok: true, headers: { get: () => "text/html" }, text: async () => "https://cdn.example.com/img/abc123.jpg" };
+        },
+    });
+    sw.cachedPrefs.sieve = [{ res: true }];
+    sw.cachedSieveRes[0] = [/(https:\/\/cdn\.example\.com\/img\/[a-z0-9]+\.jpg$)/i];
+    const replies = [];
+    await captureUnhandledRejections(async () => {
+        sw.onMessage(
+            { cmd: "resolve", id: 0, url: "https://example.com/page", params: { rule: { id: 0, loop_param: "link" }, length: 2, 0: "https://example.com/page", 1: "abc123" } },
+            { url: "https://example.com", tab: { id: 1 } },
+            resp => replies.push(resp),
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, "https://cdn.example.com/img/abc123.jpg");
+});
+
+test("updatePrefs preserves falsy primitive top-level prefs", async () => {
+    const { sw } = await loadServiceWorker({
+        storageData: { sieveRepository: JSON.stringify("https://example.com/old.txt") },
+    });
+    await sw.updatePrefs({ sieveRepository: "" });
+    assert.equal(sw.cachedPrefs.sieveRepository, "");
+});
+
+test("sendStatus reads isIframe from sender.frameId rather than sender.tab.frameId", async () => {
+    const { sw } = await loadServiceWorker();
+    sw.cachedPrefs.grants = [];
+    let reply;
+    await sw.sendStatus({ frameId: 3, tab: { id: 1, url: "https://example.com/" } }, r => { reply = r; });
+    assert.equal(reply.isIframe, true);
+});
+
+test("onInstalled migration from 2026.11.29 ignores missing keys", async () => {
+    const { events } = await loadServiceWorker({ storageData: {} });
+    const rejections = await captureUnhandledRejections(async () => {
+        events.onInstalled.fire({ reason: "update", previousVersion: "2026.11.29" });
+    });
+    assert.equal(rejections.length, 0, `Unexpected unhandled rejection: ${rejections.map(e => e?.message).join("; ")}`);
+});
