@@ -398,6 +398,9 @@ async function updatePrefs(prefs, callback) {
         delete newPrefs.grants;
     }
 
+    if (!prefs.sieve && cachedPrefs?.sieve) {
+        newPrefs.sieve = cachedPrefs.sieve;
+    }
     cachedPrefs = newPrefs;
     if (prefs.sieve) {
         changes.sieve = typeof prefs.sieve === "string" ? JSON.parse(prefs.sieve) : prefs.sieve;
@@ -540,7 +543,11 @@ function onMessage(message, sender, sendResponse) {
                 m: null,
                 params: msg.params
             };
-            const rule = cachedPrefs.sieve[data.params.rule.id];
+            const rule = cachedPrefs.sieve?.[data.params.rule.id];
+            if (!rule) {
+                context.postMessage(data);
+                return;
+            }
 
             if (data.params.rule.req_res) {
                 data.params.rule.req_res = cachedSieveRes[data.params.rule.id];
@@ -918,7 +925,6 @@ async function doRegisterContentScripts() {
             messaging: true
         });
 
-        await chrome.runtime.onUserScriptMessage?.addListener(onMessage);
         await chrome.userScripts.unregister();
         await chrome.userScripts.register([
             {
@@ -1185,17 +1191,19 @@ chrome.runtime.onInstalled.addListener(function (e) {
     if (e.reason === "update") {
         registerContentScripts();
         if (e.previousVersion === "2026.11.29") {
-            cfg.get("keys", ({ keys }) => {
-                if (!keys) return;
-                keys.hz_fullSpace = "";
-                updatePrefs({ keys });
-            });
-
-            // update hz.toolbarButtons to new default
-            cfg.get("hz", ({ hz }) => {
+            cfg.get(["keys", "hz"], async ({ keys, hz }) => {
+                const patch = {};
+                if (keys) {
+                    keys.hz_fullSpace = "";
+                    patch.keys = keys;
+                }
+                // update hz.toolbarButtons to new default
                 if (hz?.toolbarButtons === "XSOCGIRP" || hz?.toolbarButtons === "XSOCTIG#RP") {
                     hz.toolbarButtons = "XSOCFTIG#RP";
-                    updatePrefs({ hz });
+                    patch.hz = hz;
+                }
+                if (Object.keys(patch).length) {
+                    await updatePrefs(patch);
                 }
             });
         }
@@ -1204,6 +1212,7 @@ chrome.runtime.onInstalled.addListener(function (e) {
     }
 });
 chrome.runtime.onMessage?.addListener(onMessage);
+chrome.runtime.onUserScriptMessage?.addListener(onMessage);
 
 keepAlive();
 

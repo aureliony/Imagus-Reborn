@@ -36,10 +36,12 @@ export async function loadServiceWorker({
     downloadImpl,
     tabsGetImpl,
     consoleImpl,
-    storageData = {}
+    storageData = {},
+    configureWorldImpl
 } = {}) {
     const noop = () => {};
     const onMessage = makeEvent();
+    const onUserScriptMessage = makeEvent();
     const onInstalled = makeEvent();
     const onChanged = makeEvent();
     const onDeterminingFilename = makeEvent();
@@ -54,7 +56,7 @@ export async function loadServiceWorker({
             onMessage,
             onMessageExternal: makeEvent(),
             onUserScriptConnect: makeEvent(),
-            onUserScriptMessage: makeEvent(),
+            onUserScriptMessage,
             onInstalled,
             onStartup: makeEvent(),
             onConnect: makeEvent(),
@@ -102,7 +104,7 @@ export async function loadServiceWorker({
         userScripts: {
             register: async () => {},
             unregister: async () => {},
-            configureWorld: async () => {}
+            configureWorld: configureWorldImpl || (async () => {})
         },
         alarms: { onAlarm: makeEvent(), get: async () => null, create: async () => {} },
         downloads: {
@@ -166,7 +168,7 @@ globalThis.__sw = {
     await new Promise((r) => setImmediate(r));
     return {
         sw: context.__sw,
-        events: { onMessage, onInstalled, onChanged, onDeterminingFilename, onActivated },
+        events: { onMessage, onUserScriptMessage, onInstalled, onChanged, onDeterminingFilename, onActivated },
         defaults
     };
 }

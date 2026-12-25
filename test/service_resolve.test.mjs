@@ -345,3 +345,66 @@ test("cacheSieve() logs disabled rules with console.info instead of console.erro
     assert.equal(sw.cachedPrefs.sieve.length, 1);
     assert.equal(sw.cachedPrefs.sieve[0].link, "^example\\.com/");
 });
+
+test("onUserScriptMessage listener is registered synchronously at startup", async () => {
+    let releaseConfigure;
+    const { events } = await loadServiceWorker({
+        configureWorldImpl: () =>
+            new Promise((resolve) => {
+                releaseConfigure = resolve;
+            })
+    });
+    assert.equal(events.onUserScriptMessage.listenerCount(), 1);
+    releaseConfigure?.();
+});
+
+test("updatePrefs() preserves cachedPrefs.sieve while awaiting storage and resolve() handles missing sieve", async () => {
+    const { sw } = await loadServiceWorker({
+        storageData: {
+            hz: plain(defaults.hz),
+            tls: plain(defaults.tls),
+            sieve: { r1: { link: "^example\\.com/", res: "" } }
+        }
+    });
+    assert.ok(Array.isArray(sw.cachedPrefs.sieve));
+    assert.equal(sw.cachedPrefs.sieve.length, 1);
+
+    const pending = sw.updatePrefs({ hz: { ...plain(defaults.hz), delay: 200 } });
+    // Immediately after calling updatePrefs (before awaited storage resolves), sieve must still exist
+    assert.ok(Array.isArray(sw.cachedPrefs.sieve));
+    await pending;
+    assert.ok(Array.isArray(sw.cachedPrefs.sieve));
+
+    // Early resolve before sieve is populated must respond instead of throwing
+    sw.cachedPrefs.sieve = undefined;
+    const replies = [];
+    assert.doesNotThrow(() => {
+        sw.onMessage(
+            {
+                cmd: "resolve",
+                id: 0,
+                url: "https://example.com/a",
+                params: { rule: { id: 0, loop_param: "link" } }
+            },
+            { url: "https://example.com", tab: { id: 1 } },
+            (resp) => replies.push(resp)
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, null);
+});
+
+test("onInstalled migration from 2026.11.29 applies keys and hz updates without clobbering", async () => {
+    const storageData = {
+        hz: { ...plain(defaults.hz), toolbarButtons: "XSOCGIRP" },
+        tls: plain(defaults.tls),
+        keys: { hz_fullSpace: "Space" },
+        sieve: {}
+    };
+    const { events, sw } = await loadServiceWorker({ storageData });
+    events.onInstalled.fire({ reason: "update", previousVersion: "2026.11.29" });
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(sw.cachedPrefs.hz.toolbarButtons, "XSOCFTIG#RP");
+    assert.ok(sw.cachedPrefs.keybindings);
+});
