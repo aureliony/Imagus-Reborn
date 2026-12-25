@@ -27,3 +27,21 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
     assert.equal(sent[1].linkDomain, "");
     assert.equal(sent[2].linkDomain, "example.com");
 });
+
+test("media-actions.getAlbumClean() skips null and undefined entries", async () => {
+    globalThis.window ??= globalThis;
+    globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
+
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const PVI = {
+        TRG: { IMGS_album: "a1" },
+        stack: { a1: [1, null, undefined, ["https://example.com/2.jpg", "cap"]] },
+        CNT: {},
+        VID: {},
+        IMG: {},
+        isVideo: () => false,
+        showMsg: () => {},
+    };
+    const { getAlbumClean } = createMediaActionHelpers(PVI, { location: { hostname: "example.com" } }, {}, { _: s => s });
+    assert.deepEqual(getAlbumClean(), ["https://example.com/2.jpg"]);
+});

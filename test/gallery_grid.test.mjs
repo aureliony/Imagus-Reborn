@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+test("gallery() keeps finite dimensions on very narrow viewports", async () => {
+    const prevWindow = globalThis.window;
+    const prevChrome = globalThis.chrome;
+    globalThis.window = { innerWidth: 100, innerHeight: 1200, catchEvent: {} };
+    globalThis.chrome = { runtime: {} };
+
+    try {
+        const { setCfg } = await import("../src/common/app.mjs");
+        setCfg({ hz: { galleryGridSize: 150 } });
+        const { createGalleryMethods } = await import("../src/content/gallery.mjs");
+
+        const PVI = {
+            TRG: { IMGS_album: "a1" },
+            stack: { a1: [1, ["https://example.com/1.jpg"], ["https://example.com/2.jpg"], ["https://example.com/3.jpg"]] },
+            GLR: { style: {}, childElementCount: 1 },
+            DIV: { style: { setProperty() {} } },
+            fzEnable() {},
+            resetNode() {},
+            set() {},
+        };
+        const { gallery } = createGalleryMethods(PVI);
+        gallery(2);
+
+        assert.ok(Number.isFinite(PVI.GLR._width) && PVI.GLR._width > 0);
+        assert.ok(Number.isFinite(PVI.GLR._height) && PVI.GLR._height > 0);
+    } finally {
+        globalThis.window = prevWindow;
+        globalThis.chrome = prevChrome;
+    }
+});

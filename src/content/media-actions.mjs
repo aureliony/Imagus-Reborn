@@ -177,6 +177,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
         const urls = [];
         for (let i = 1; i < album.length; i++) {
             let item = album[i];
+            if (!item) continue;
             if (item[1]?.startsWith?.("<imagus-extension")) {
                 const match = item[1].match(/url="([^"]+)"/);
                 if (match) item = match[1];

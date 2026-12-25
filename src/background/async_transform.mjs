@@ -16,6 +16,15 @@ export function transformToAsync(code) {
             node.type === "ArrowFunctionExpression";
 
         // If this node is a function, it becomes the enclosing function for its children
+        if (isFunc) {
+            if (parent?.type === "Property" && parent.method) {
+                node._insertAsyncAt = parent.start;
+            } else if (parent?.type === "MethodDefinition") {
+                node._insertAsyncAt = parent.static ? parent.key.start : parent.start;
+            } else {
+                node._insertAsyncAt = node.start;
+            }
+        }
         const enclosing = isFunc ? node : currentFunc;
 
         visitor(node, parent, currentFunc);
@@ -52,10 +61,11 @@ export function transformToAsync(code) {
             if (enclosingFunc && !enclosingFunc.async && !funcsToMakeAsync.has(enclosingFunc)) {
                 funcsToMakeAsync.add(enclosingFunc);
 
-                // Insert `async ` before the function
+                // Insert `async ` before the function (or method name for shorthand/class methods)
+                const insertAt = enclosingFunc._insertAsyncAt ?? enclosingFunc.start;
                 edits.push({
-                    start: enclosingFunc.start,
-                    end: enclosingFunc.start,
+                    start: insertAt,
+                    end: insertAt,
                     replacement: "async "
                 });
 

@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { transformToAsync } from "../src/background/async_transform.mjs";
+
+test("transformToAsync handles object method shorthand calling xhr.send()", () => {
+    const code = `
+const obj = {
+    fetch(url) {
+        const x = new XMLHttpRequest();
+        x.open("GET", url, true);
+        x.send();
+        return x.responseText;
+    }
+};
+`;
+    const result = transformToAsync(code);
+    assert.doesNotThrow(() => new Function("XMLHttpRequest", result));
+    assert.match(result, /async fetch\(url\)/);
+    assert.match(result, /await x\.send\(\)/);
+});
+
+test("transformToAsync handles class method calling xhr.send()", () => {
+    const code = `
+class Client {
+    load(url) {
+        const x = new XMLHttpRequest();
+        x.open("GET", url, true);
+        x.send();
+        return x.responseText;
+    }
+}
+`;
+    const result = transformToAsync(code);
+    assert.doesNotThrow(() => new Function("XMLHttpRequest", result));
+    assert.match(result, /async load\(url\)/);
+    assert.match(result, /await x\.send\(\)/);
+});

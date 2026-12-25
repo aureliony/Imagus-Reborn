@@ -80,7 +80,7 @@ export function checkIMG(node, doc = document) {
     else if (nname === "OBJECT" && node.data) return node.data;
     else if (nname === "AREA") {
         const img = doc.querySelector('img[usemap="#' + node.parentNode.name + '"]');
-        return img.src;
+        return img ? img.src : null;
     } else if (nname === "VIDEO") {
         nname = doc.createElement("canvas");
         nname.width = node.clientWidth;
@@ -89,7 +89,7 @@ export function checkIMG(node, doc = document) {
         return nname.toDataURL("image/jpeg");
     } else if (nname === "SVG") {
         const svg = new XMLSerializer().serializeToString(node);
-        return `data:image/svg+xml;base64,${btoa(svg)}`;
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     } else if (node.poster) {
         return node.poster;
     }

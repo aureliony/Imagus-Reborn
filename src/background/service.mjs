@@ -491,6 +491,10 @@ function onMessage(message, sender, sendResponse) {
             }
 
             const urlParts = /([^\s]+)(?: +:(.+)?)?/.exec(msg.url);
+            if (!urlParts) {
+                context.postMessage(data);
+                return;
+            }
             msg.url = urlParts[1];
             let postData = urlParts[2] || null;
 
@@ -552,10 +556,15 @@ function onMessage(message, sender, sendResponse) {
                     let match = patterns[0].exec(body);
                     if (match) {
                         const loopParam = data.params.rule.loop_param;
+                        let matchedUrl = match[1] ?? match[0];
                         if (rule.dc && (("link" === loopParam && rule.dc !== 2) || ("img" === loopParam && rule.dc > 1))) {
-                            match[1] = decodeURIComponent(decodeURIComponent(match[1]));
+                            try {
+                                matchedUrl = decodeURIComponent(decodeURIComponent(matchedUrl));
+                            } catch {
+                                // keep original value if percent-encoding is malformed
+                            }
                         }
-                        data.m = withBaseURI(base, match[1].replace(/&amp;/g, "&"));
+                        data.m = withBaseURI(base, matchedUrl.replace(/&amp;/g, "&"));
                         if ((match[2] && (match = match.slice(1))) || (patterns[1] && (match = patterns[1].exec(body)))) {
                             data.m = [data.m, match.filter((val, idx) => idx && val).join(" - ")];
                         }
@@ -664,7 +673,14 @@ async function download(msg, tab, sendResponse) {
     if (cachedPrefs?.hz?.saveDir) {
         enableRenaming();
     }
-    let id = await chrome.downloads.download(params);
+    let id;
+    try {
+        id = await chrome.downloads.download(params);
+    } catch (error) {
+        console.warn(manifest.name + ": download failed:", error?.message || error);
+        sendResponse?.({ cmd: "download_failed" });
+        return;
+    }
 
     msg.tabId = tab.id;
     msg.filename = filename;

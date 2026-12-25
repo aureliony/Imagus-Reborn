@@ -75,3 +75,64 @@ test("onInstalled migration from 2026.11.29 ignores missing keys", async () => {
     });
     assert.equal(rejections.length, 0, `Unexpected unhandled rejection: ${rejections.map(e => e?.message).join("; ")}`);
 });
+
+test("resolve() handles empty or whitespace-only URL without throwing", async () => {
+    const { sw } = await loadServiceWorker();
+    sw.cachedPrefs.sieve = [{ res: true }];
+    const replies = [];
+    assert.doesNotThrow(() => {
+        sw.onMessage(
+            { cmd: "resolve", id: 0, url: "   ", params: { rule: { id: 0, loop_param: "link" }, length: 1, 0: "   " } },
+            { url: "https://example.com", tab: { id: 1 } },
+            resp => replies.push(resp),
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, null);
+});
+
+test("resolve() tolerates malformed percent-encoding when rule.dc is enabled", async () => {
+    const { sw } = await loadServiceWorker({
+        fetchImpl: async url => {
+            if (url.endsWith("/defaults.json")) {
+                return { ok: true, json: async () => plain(defaults), text: async () => JSON.stringify(defaults), headers: { get: () => "application/json" } };
+            }
+            return { ok: true, headers: { get: () => "text/html" }, text: async () => `<a href="https://example.com/100%">img</a>` };
+        },
+    });
+    sw.cachedPrefs.sieve = [{ res: true, dc: 1 }];
+    sw.cachedSieveRes[0] = /href="([^"]+)"/i;
+    const replies = [];
+    await captureUnhandledRejections(async () => {
+        sw.onMessage(
+            { cmd: "resolve", id: 0, url: "https://example.com/page", params: { rule: { id: 0, loop_param: "link" }, length: 1, 0: "https://example.com/page" } },
+            { url: "https://example.com", tab: { id: 1 } },
+            resp => replies.push(resp),
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, "https://example.com/100%");
+});
+
+test("resolve() handles sieve res regex without a capturing group", async () => {
+    const { sw } = await loadServiceWorker({
+        fetchImpl: async url => {
+            if (url.endsWith("/defaults.json")) {
+                return { ok: true, json: async () => plain(defaults), text: async () => JSON.stringify(defaults), headers: { get: () => "application/json" } };
+            }
+            return { ok: true, headers: { get: () => "text/html" }, text: async () => `<img src="https://example.com/a.jpg">` };
+        },
+    });
+    sw.cachedPrefs.sieve = [{ res: true }];
+    sw.cachedSieveRes[0] = /https:\/\/example\.com\/a\.jpg/i;
+    const replies = [];
+    await captureUnhandledRejections(async () => {
+        sw.onMessage(
+            { cmd: "resolve", id: 0, url: "https://example.com/page", params: { rule: { id: 0, loop_param: "link" }, length: 1, 0: "https://example.com/page" } },
+            { url: "https://example.com", tab: { id: 1 } },
+            resp => replies.push(resp),
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, "https://example.com/a.jpg");
+});

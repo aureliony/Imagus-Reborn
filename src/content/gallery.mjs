@@ -124,7 +124,7 @@ export function createGalleryMethods(PVI) {
                 // calculate gallery dimensions
                 const GRID_SIZE = cfg.hz.galleryGridSize + 8;
                 const ratio = window.innerWidth / window.innerHeight;
-                const w = Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio));
+                const w = Math.max(1, Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio)));
                 const h = Math.max(2, Math.ceil(album.length / w));
                 PVI.DIV.style.setProperty('--gallery-grid-size', `${cfg.hz.galleryGridSize}px`);
                 PVI.GLR._height = Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
