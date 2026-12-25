@@ -414,15 +414,14 @@ export var sieve_sec,
                         case "link_dc":
                         case "img_dc":
                         case "link_loop":
-                        case "img_loop":
-                            opt_name = name.split("_");
-                            name = opt_name[1];
-                            opt_name = opt_name[0];
-                            if (rule[opt_name] && params[j].checked) {
-                                opt_name = (rule[name] || 0) | (opt_name === "link" ? 1 : 2);
-                                if (opt_name) rule[name] = opt_name;
+                        case "img_loop": {
+                            const [target, flag] = name.split("_");
+                            if (rule[target] && params[j].checked) {
+                                const bit = (rule[flag] || 0) | (target === "link" ? 1 : 2);
+                                if (bit) rule[flag] = bit;
                             }
                             break;
+                        }
                     }
                 }
                 rule.ci = 3; // for backward compatibility
@@ -677,7 +676,6 @@ export var sieve_sec,
             let fieldsDirty = false;
             const params = ruleNode.querySelectorAll("[data-name]");
             if (params.length) {
-                const flagMasks = { ci: 1, dc: 2, loop: 4 };
                 for (const el of params) {
                     const dname = el.dataset.name;
                     if (el.type === "checkbox") {
@@ -687,7 +685,7 @@ export var sieve_sec,
                                 expected = !!savedRule.useimg;
                             } else if (dname.includes("_")) {
                                 const [prefix, flag] = dname.split("_");
-                                const bit = flagMasks[flag] || 0;
+                                const bit = prefix === "img" ? 2 : 1;
                                 expected = !!(savedRule[flag] && (savedRule[flag] & bit) && (prefix === "link" ? savedRule.link : savedRule.img));
                             }
                         }

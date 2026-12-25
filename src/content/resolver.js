@@ -9,7 +9,7 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             if (isStyle) {
                 var bgImage = target.style.backgroundImage;
                 if (
-                    (!bgImage || oldValue.indexOf(bgImage.slice(5, -2)) !== -1) &&
+                    (!bgImage || (oldValue && oldValue.indexOf(bgImage.slice(5, -2)) !== -1)) &&
                     oldValue &&
                     oldValue.indexOf("opacity") === -1 &&
                     target.style.cssText.indexOf("opacity") === -1

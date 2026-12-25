@@ -317,7 +317,7 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                 qLevels.on("change", () => {
                     if (qLevels.length > 0) PVI.manualQualityBtn?.hide();
                     const level = qLevels[qLevels.selectedIndex];
-                    setSize(level.width, level.height);
+                    if (level) setSize(level.width, level.height);
                 });
 
                 PVI.PLAYER.on("playing", () => {
@@ -340,7 +340,7 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                     setSize(vWidth, vHeight);
                 });
                 PVI.PLAYER.on("fullscreenchange", () => {
-                    if (!mqSelector.selectedIndexPrevious) {
+                    if (mqSelector.selectedIndexPrevious === undefined) {
                         mqSelector.selectedIndexPrevious = mqSelector.selectedIndex;
                         mqSelector.options.disableAuto = false;
                         mqSelector.changeLevel(-1); // auto

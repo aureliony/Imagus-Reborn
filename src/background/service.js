@@ -308,7 +308,7 @@ async function updatePrefs(prefs, callback) {
                 }
             }
         } else {
-            let value = prefs[key] || storedPrefs[key] || defaults[key];
+            let value = prefs[key] ?? storedPrefs[key] ?? defaults[key];
             if (typeof value !== typeof defaults[key]) {
                 value = defaults[key];
             }
@@ -875,7 +875,7 @@ function initTab(sender, sendResponse) {
 async function sendStatus(sender, sendResponse) {
     const resp = {
         cmd: grantsIsBlocked(sender.tab.url) ? "disable" : "enable",
-        isIframe: !!sender.tab.frameId
+        isIframe: !!sender.frameId
     };
     if (typeof sendResponse === "function") {
         sendResponse(resp);
@@ -904,7 +904,6 @@ async function toggleTab(tab) {
         sendTabMessage(t.id,
             {
                 cmd: toAllow ? "enable" : "disable",
-                isIframe: !!t.frameId
             }
         )
     );
@@ -1030,6 +1029,7 @@ chrome.runtime.onInstalled.addListener(function (e) {
         registerContentScripts();
         if (e.previousVersion === "2026.11.29") {
             cfg.get("keys", ({ keys }) => {
+                if (!keys) return;
                 keys.hz_fullSpace = "";
                 updatePrefs({ keys });
             });

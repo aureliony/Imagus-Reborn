@@ -288,7 +288,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
             if (PVI.fullZm) {
                 if (e.fromIframe) return;
-                if (e.ctrlKey || PVI.CAP.contains(target) || PVI.fullZm === 2) {
+                if (e.ctrlKey || PVI.CAP?.contains(target) || PVI.fullZm === 2) {
                     mdownstart = true;
                     pdsp(e);
                     PVI.fullZm = 3;
@@ -319,7 +319,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
         // middle button pressed
         if (e.button === 1 && (
-                PVI.TBAR.contains(target) || // on the toolbar
+                PVI.TBAR?.contains(target) || // on the toolbar
                 PVI.state === 4 && PVI.keymap?.usesKey("M1") // visible and the middle button is bound
             )
         ) {
@@ -1778,7 +1778,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if (PVI.hideTime) PVI.hideTime = 0;
                 }
                 PVI.fireHide = true;
-                if (cfg.hz.markOnHovered && (isFrozen || cfg.hz.delay >= 25))
+                if (cfg.hz.markOnHovered && (isFrozen || cfg.hz.delay >= 25)) {
                     if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
                         PVI.lastTRGStyle.cursor = trg.style.cursor;
                         if (cfg.hz.cursorHintsOnHovered) {
@@ -1790,6 +1790,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if (cfg.hz.markOnHovered === "styled" || cfg.hz.markOnHovered === "both") {
                         PVI.showHVR(true);
                     }
+                }
                 if (isFrozen) {
                     clearTimeout(PVI.timers.resolver);
                     return;
@@ -2542,7 +2543,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     } else if (attr === "style") {
                         var bgImg = trg.style.backgroundImage;
                         if (!bgImg) continue;
-                        if (m.oldValue.indexOf(bgImg) !== -1) continue;
+                        if (m.oldValue && m.oldValue.indexOf(bgImg) !== -1) continue;
                     }
                     PVI.nodeToReset = trg;
                 }
@@ -2572,7 +2573,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const seekMediaBy = (seconds, e) => seekMediaByHelper(PVI.PLAYER, seconds, e);
     const changeMediaVolume = delta => changeMediaVolumeHelper(PVI.PLAYER, delta);
     const changeMediaSpeed = delta => changeMediaSpeedHelper(PVI.PLAYER, delta);
-    const stepMediaFrame = direction => stepMediaFrameHelper(PVI.PLAYER, PVI.isAudio, direction);
+    const stepMediaFrame = direction => stepMediaFrameHelper(PVI.PLAYER, PVI.PLAYER?._isAudio, direction);
 
     ({ flip, rotate, copyImg, copyToClipboard, copyUrls, getSrc, getAlbumClean, openTab, download } = createMediaActionHelpers(PVI, win, doc, { _ }));
     setResizeMode = createSetResizeMode(PVI, { transitionOnce });

@@ -412,9 +412,13 @@ var save = async function () {
             fldType = fld.getAttribute("type");
             if (fldType === "checkbox") prefs[pref[0]][pref[1]] = fld.checked;
             else if (fldType === "range" || fldType === "number" || fld.classList.contains("number")) {
-                prefs[pref[0]][pref[1]] = fld.min ? Math.max(fld.min, Math.min(fld.max, parseFloat(fld.value))) : parseFloat(fld.value);
-                if (typeof prefs[pref[0]][pref[1]] !== "number") prefs[pref[0]][pref[1]] = parseFloat(fld.defaultValue);
-                fld.value = prefs[pref[0]][pref[1]];
+                let num = parseFloat(fld.value);
+                if (!Number.isFinite(num)) num = parseFloat(fld.defaultValue);
+                if (!Number.isFinite(num)) num = 0;
+                if (fld.min !== "") num = Math.max(parseFloat(fld.min), num);
+                if (fld.max !== "") num = Math.min(parseFloat(fld.max), num);
+                prefs[pref[0]][pref[1]] = num;
+                fld.value = num;
             } else prefs[pref[0]][pref[1]] = fld.value;
         }
     }
@@ -462,9 +466,13 @@ var prefs = function (data, options, ev) {
     var pref_keys = ["hz", "keybindings", "keys", "tls", "grants", "grantUrls"];
     if (typeof data === "object") {
         if (JSON.stringify(data) === "{}") return false;
-        if ((options || {}).clear) chrome.runtime.sendMessage({ cmd: "cfg_del", keys: Object.keys(data) });
-        chrome.runtime.sendMessage({ cmd: "savePrefs", prefs: data });
-        location.reload(true);
+        (async () => {
+            if ((options || {}).clear) {
+                await chrome.runtime.sendMessage({ cmd: "cfg_del", keys: Object.keys(data) });
+            }
+            await chrome.runtime.sendMessage({ cmd: "savePrefs", prefs: data });
+            location.reload(true);
+        })();
         return;
     }
     data = {};
