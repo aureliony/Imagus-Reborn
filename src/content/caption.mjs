@@ -2,7 +2,13 @@
 
 import { buildNodes, cfg } from "../common/app.mjs";
 
-export function createCaptionMethods(PVI, win, doc) {
+/**
+ * @param {object} PVI
+ * @param {Window} win
+ * @param {Document} doc
+ * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry> }} deps
+ */
+export function createCaptionMethods(PVI, win, doc, { cache, timers }) {
     return {
         createCAP: function () {
             if (PVI.CAP) return;
@@ -75,13 +81,13 @@ export function createCaptionMethods(PVI, win, doc) {
 
         flash_caption: function () {
             PVI.pileflicker = 0;
-            PVI.timers.setInterval("pile_flash", PVI.flick_caption, 150);
+            timers.setInterval("pile_flash", PVI.flick_caption, 150);
         },
 
         flick_caption: function () {
             if (PVI.pileflicker++ >= cfg.hz.capFlashCount * 2) {
                 PVI.pileflicker = null;
-                PVI.timers.clear("pile_flash");
+                timers.clear("pile_flash");
                 return;
             }
             var s = PVI.CAP.firstChild.style;
@@ -155,7 +161,7 @@ export function createCaptionMethods(PVI, win, doc) {
             if (PVI.TRG?.IMGS_album)
                 if (
                     c.firstChild.style.display === "none" &&
-                    (h = PVI.cache.getAlbum(PVI.TRG.IMGS_album)) &&
+                    (h = cache.getAlbum(PVI.TRG.IMGS_album)) &&
                     h[2]
                 ) {
                     h = c.firstChild.style;
@@ -164,7 +170,7 @@ export function createCaptionMethods(PVI, win, doc) {
                     h.display = "inline-block";
                     if (cfg.hz.capFlashCount) {
                         if (cfg.hz.capFlashCount > 5) cfg.hz.capFlashCount = 5;
-                        PVI.timers.setTimeout("pile_flash", PVI.flash_caption, PVI.anim.maxDelay);
+                        timers.setTimeout("pile_flash", PVI.flash_caption, PVI.anim.maxDelay);
                     }
                 }
             if (PVI.CNT !== PVI.IFR) {
@@ -173,7 +179,7 @@ export function createCaptionMethods(PVI, win, doc) {
                     h.style.display = "inline-block";
                     h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = (PVI.TRG.IMGS_SVG && PVI.cache.getSvgSize(PVI.IMG.src)) ||
+                    const size = (PVI.TRG.IMGS_SVG && cache.getSvgSize(PVI.IMG.src)) ||
                         (PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize) || [
                             PVI.CNT.naturalWidth,
                             PVI.CNT.naturalHeight

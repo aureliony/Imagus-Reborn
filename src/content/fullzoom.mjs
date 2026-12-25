@@ -32,11 +32,17 @@ export function createSetResizeMode(PVI, { transitionOnce }) {
     return setResizeMode;
 }
 
+/**
+ * @param {object} PVI
+ * @param {Window} win
+ * @param {Document} doc
+ * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, transitionOnce: Function, getMdownstart: Function, setMdownstart: Function, viewportDimensions: Function, getWinSize: Function }} deps
+ */
 export function createFullzoomMethods(
     PVI,
     win,
     doc,
-    { transitionOnce, getMdownstart, setMdownstart, viewportDimensions, getWinSize }
+    { cache, transitionOnce, getMdownstart, setMdownstart, viewportDimensions, getWinSize }
 ) {
     return {
         toggleFullscreen: function () {
@@ -183,7 +189,7 @@ export function createFullzoomMethods(
         resize: function (x, xy_img) {
             const [winW, winH] = getWinSize();
             if (PVI.state !== 4 || !PVI.fullZm) return;
-            var s = (PVI.TRG?.IMGS_SVG && PVI.cache.getSvgSize(PVI.IMG.src)?.slice()) || [
+            var s = (PVI.TRG?.IMGS_SVG && cache.getSvgSize(PVI.IMG.src)?.slice()) || [
                 PVI.CNT.naturalWidth,
                 PVI.CNT.naturalHeight
             ];
@@ -254,7 +260,7 @@ export function createFullzoomMethods(
 
             if (PVI.resizeMode === RESIZE_MODE.ZOOMLOCK) {
                 const natW =
-                    (PVI.TRG?.IMGS_SVG && PVI.cache.getSvgSize(PVI.IMG.src)?.[0]) ||
+                    (PVI.TRG?.IMGS_SVG && cache.getSvgSize(PVI.IMG.src)?.[0]) ||
                     PVI.CNT.naturalWidth;
                 const zoom = natW > 0 ? s[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {

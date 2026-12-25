@@ -12,6 +12,8 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     });
 
     const { createResolverMethods } = await import("../src/content/resolver.mjs");
+    const { createMediaCache } = await import("../src/content/cache.mjs");
+    const { createTimerRegistry } = await import("../src/content/timers.mjs");
     const PVI = {
         rgxHTTPs: /^https?:\/\/(?:www\.)?/,
         pageProtocol: "https:",
@@ -29,6 +31,8 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     const win = { HTMLElement: class {}, location: { href: "https://other.example/" } };
     const doc = { body: {} };
     const { find } = createResolverMethods(PVI, win, doc, {
+        cache: createMediaCache(),
+        timers: createTimerRegistry(),
         isDisabled: () => false,
         isUrlIgnored: () => false,
         getElementsFromPoint: () => [],

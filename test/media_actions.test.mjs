@@ -23,7 +23,6 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
             CNT: { src: "https://cdn.example.com/a.jpg", audio: false },
             VID: {},
             IMG: {},
-            cache: createMediaCache(),
             isVideo: () => false,
             showMsg: () => {}
         };
@@ -31,7 +30,7 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
             PVI,
             { location: { hostname: "www.example.com" } },
             {},
-            { _: (s) => s }
+            { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }
         );
         await assert.doesNotReject(() => helpers.download(null, {}));
     }
@@ -62,7 +61,7 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
         PVI,
         { location: { hostname: "example.com" } },
         {},
-        { _: (s) => s }
+        { _: (s) => s, cache, timers: createTimerRegistry() }
     );
     assert.deepEqual(getAlbumClean(), ["https://example.com/2.jpg"]);
 });
@@ -103,7 +102,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
         PVI,
         { location: { hostname: "example.com" } },
         {},
-        { _: (s) => s }
+        { _: (s) => s, cache: createMediaCache(), timers }
     );
     assert.deepEqual(getAlbumClean(), []);
     assert.doesNotThrow(() => copyUrls(undefined, true));
@@ -135,7 +134,7 @@ test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null"
         PVI,
         { location: { hostname: "example.com" } },
         {},
-        { _: (s) => s }
+        { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }
     );
     await assert.doesNotReject(() => download({ url: "https://example.com/a.jpg" }, {}));
 });

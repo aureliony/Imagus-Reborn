@@ -2777,6 +2777,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         init: function (e, deinit) {
             if (deinit) {
                 PVI.reset();
+                timers.clearAll();
                 PVI.setState(0, true);
                 if (PVI.ROOT) {
                     doc.documentElement.removeChild(PVI.ROOT);
@@ -2923,10 +2924,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
         PVI,
         win,
         doc,
-        { _ }
+        { _, cache: mediaCache, timers }
     ));
     setResizeMode = createSetResizeMode(PVI, { transitionOnce });
     shortcutActions = createShortcutActions(PVI, win, {
+        cache: mediaCache,
         seekMediaBy,
         changeMediaVolume,
         changeMediaSpeed,
@@ -2943,10 +2945,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
     Object.assign(
         PVI,
-        createCaptionMethods(PVI, win, doc),
-        createGalleryMethods(PVI),
+        createCaptionMethods(PVI, win, doc, { cache: mediaCache, timers }),
+        createGalleryMethods(PVI, { cache: mediaCache, timers }),
         createVideoMethods(PVI, { injectCss, injectJs }),
         createFullzoomMethods(PVI, win, doc, {
+            cache: mediaCache,
             transitionOnce,
             getMdownstart: () => mdownstart,
             setMdownstart: (v) => {
@@ -2956,6 +2959,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             getWinSize: () => [winW, winH]
         }),
         createResolverMethods(PVI, win, doc, {
+            cache: mediaCache,
+            timers,
             isDisabled,
             isUrlIgnored,
             getElementsFromPoint,

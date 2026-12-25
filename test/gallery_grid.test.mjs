@@ -12,7 +12,9 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
         setCfg({ hz: { galleryGridSize: 150 } });
         const { createGalleryMethods } = await import("../src/content/gallery.mjs");
         const { createMediaCache } = await import("../src/content/cache.mjs");
+        const { createTimerRegistry } = await import("../src/content/timers.mjs");
         const cache = createMediaCache();
+        const timers = createTimerRegistry();
         cache.setAlbum("a1", [
             1,
             ["https://example.com/1.jpg"],
@@ -29,7 +31,7 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
             resetNode() {},
             set() {}
         };
-        const { gallery } = createGalleryMethods(PVI);
+        const { gallery } = createGalleryMethods(PVI, { cache, timers });
         gallery(2);
 
         assert.ok(Number.isFinite(PVI.GLR._width) && PVI.GLR._width > 0);

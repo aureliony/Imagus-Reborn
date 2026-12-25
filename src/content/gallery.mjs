@@ -3,15 +3,19 @@
 import { buildNodes, cfg } from "../common/app.mjs";
 import { isVideoUrl } from "./video.mjs";
 
-export function createGalleryMethods(PVI) {
+/**
+ * @param {object} PVI
+ * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry> }} deps
+ */
+export function createGalleryMethods(PVI, { cache, timers }) {
     return {
         album: function (idx, manual) {
             var s, i;
             if (!PVI.TRG || !PVI.TRG.IMGS_album) return;
-            var album = PVI.cache.getAlbum(PVI.TRG.IMGS_album);
+            var album = cache.getAlbum(PVI.TRG.IMGS_album);
             if (!album || album.length < 2) return;
-            if (!PVI.fullZm && PVI.timers.has("no_anim_in_album")) {
-                PVI.timers.clear("no_anim_in_album");
+            if (!PVI.fullZm && timers.has("no_anim_in_album")) {
+                timers.clear("no_anim_in_album");
                 PVI.DIV.style.transition = "all 0s";
             }
             switch (typeof idx) {
@@ -78,7 +82,7 @@ export function createGalleryMethods(PVI) {
         },
 
         gallery: function (state) {
-            let album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+            let album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
             if (album.length < 2) return;
 
             PVI.galleryState = state ?? (PVI.galleryState === 2 ? 1 : 2);

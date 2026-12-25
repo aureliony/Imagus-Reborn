@@ -8,6 +8,9 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
     app.setCfg({ hz: { capWH: true, capText: false, capFlashCount: 0 } });
     const { createCaptionMethods } = await import("../src/content/caption.mjs");
     const { createMediaCache } = await import("../src/content/cache.mjs");
+    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const cache = createMediaCache();
+    const timers = createTimerRegistry();
 
     const sizeEl = { style: {}, textContent: "" };
     const textEl = { style: {}, textContent: "" };
@@ -33,7 +36,7 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
         popupRotation: () => 0
     };
 
-    const methods = createCaptionMethods(PVI, {}, {});
+    const methods = createCaptionMethods(PVI, {}, {}, { cache, timers });
     assert.doesNotThrow(() => methods.updateCaption());
     assert.equal(sizeEl.textContent, "320×240");
 });
@@ -44,9 +47,12 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     const app = await import("../src/common/app.mjs");
     app.setCfg({ hz: { capWH: true, capText: true, capFlashCount: 0 } });
     const { createCaptionMethods } = await import("../src/content/caption.mjs");
+    const { createMediaCache } = await import("../src/content/cache.mjs");
+    const { createTimerRegistry } = await import("../src/content/timers.mjs");
+    const deps = { cache: createMediaCache(), timers: createTimerRegistry() };
 
     const nullPVI = { CAP: null, CAP_TIME: null };
-    const nullMethods = createCaptionMethods(nullPVI, {}, {});
+    const nullMethods = createCaptionMethods(nullPVI, {}, {}, deps);
     assert.doesNotThrow(() => nullMethods.hideCaption({ resetBadge: true, resetTime: true }));
     assert.doesNotThrow(() => nullMethods.toggleCaptionWrap());
     assert.equal(nullMethods.cycleCaptionState(), false);
@@ -66,7 +72,7 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
             shown++;
         }
     };
-    const methods = createCaptionMethods(PVI, {}, {});
+    const methods = createCaptionMethods(PVI, {}, {}, deps);
     PVI.hideCaption = methods.hideCaption;
 
     methods.hideCaption({ resetBadge: true, resetTime: true });

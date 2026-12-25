@@ -109,7 +109,13 @@ export function imageSendTo(sf, translate) {
     Port.send({ cmd: "open", url: urls, active: sf.active });
 }
 
-export function createMediaActionHelpers(PVI, win, doc, { _ }) {
+/**
+ * @param {object} PVI
+ * @param {Window} win
+ * @param {Document} doc
+ * @param {{ _: Function, cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry> }} deps
+ */
+export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
     var flip = function (ori) {
         const el = PVI.CNT === PVI.VIDEOJS ? PVI.VID : PVI.CNT;
         if (!el.scale) el.scale = { h: 1, v: 1 };
@@ -171,15 +177,15 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
     };
 
     var copyToClipboard = function (text, msg) {
-        PVI.timers.clear("copy");
+        timers.clear("copy");
         if (!text) return;
         copyTextToClipboard(text, doc);
         PVI.showMsg(_(msg));
     };
 
     var copyUrls = function (e, caption) {
-        let isDouble = PVI.timers.has("copy");
-        PVI.timers.clear("copy");
+        let isDouble = timers.has("copy");
+        timers.clear("copy");
         let text = "";
         let msg = "COPY_URL_DONE";
 
@@ -195,7 +201,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
             text = getSrc() || "";
         }
 
-        PVI.timers.setTimeout("copy", copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
+        timers.setTimeout("copy", copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
     };
 
     var getSrc = function () {
@@ -204,7 +210,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
     };
 
     var getAlbumClean = function () {
-        const album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+        const album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
         if (album.length === 0) return [];
 
         const urls = [];
@@ -276,7 +282,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
         let src = msg?.url || getSrc();
 
         if (PVI.galleryState === 2) {
-            let album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+            let album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
             if (album.length) {
                 src = album[album[0]]?.[0] || src;
                 if (Array.isArray(src)) src = src[0];
@@ -309,7 +315,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
                 PVI.showMsg(_("DOWNLOAD_FAILED") + ": " + (e.message || e));
             }
         } else {
-            const album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+            const album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
             const filename = album.length
                 ? album[album[0]]?.[3]
                 : PVI.TRG?.IMGS_filename ||

@@ -3,11 +3,17 @@
 import { Port, cfg } from "../common/app.mjs";
 import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.mjs";
 
+/**
+ * @param {object} PVI
+ * @param {Window} win
+ * @param {Document} doc
+ * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry>, isDisabled: Function, isUrlIgnored: Function, getElementsFromPoint: Function, getTopWinSize: Function }} deps
+ */
 export function createResolverMethods(
     PVI,
     win,
     doc,
-    { isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }
+    { cache, timers, isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }
 ) {
     return {
         attrObserver: function (target, isStyle, oldValue) {
@@ -277,9 +283,9 @@ export function createResolverMethods(
             if (!trg || trg.IMGS_c) return false;
             if (trg.IMGS_c_resolved && typeof trg.IMGS_c_resolved.URL !== "string") return false;
             URL = URL.replace(rgxHash, "");
-            if (PVI.cache.hasAlbum(URL)) {
+            if (cache.hasAlbum(URL)) {
                 trg.IMGS_album = URL;
-                URL = PVI.cache.getAlbum(URL);
+                URL = cache.getAlbum(URL);
                 return URL[URL[0]][0];
             }
             var params, i;
@@ -313,9 +319,9 @@ export function createResolverMethods(
                     (PVI.hideTime && Date.now() - PVI.hideTime < 200))
             )
                 nowait = true;
-            if (!PVI.resolve_delay) PVI.timers.clear("resolver");
+            if (!PVI.resolve_delay) timers.clear("resolver");
             trg.IMGS_c_resolved = { URL: URL, params: params };
-            PVI.timers.setTimeout(
+            timers.setTimeout(
                 "resolver",
                 function () {
                     Port.send({

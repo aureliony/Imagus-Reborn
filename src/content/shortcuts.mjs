@@ -181,10 +181,16 @@ export function createShortcutMethods(
     };
 }
 
+/**
+ * @param {object} PVI
+ * @param {Window} win
+ * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, seekMediaBy: Function, changeMediaVolume: Function, changeMediaSpeed: Function, stepMediaFrame: Function, flip: Function, rotate: Function, copyImg: Function, copyUrls: Function, openTab: Function, download: Function, imageSendTo: Function, setResizeMode: Function }} deps
+ */
 export function createShortcutActions(
     PVI,
     win,
     {
+        cache,
         seekMediaBy,
         changeMediaVolume,
         changeMediaSpeed,
@@ -312,7 +318,7 @@ export function createShortcutActions(
             PVI.album(false, true);
         },
         "album.jump": function () {
-            const album = PVI.cache.getAlbum(PVI.TRG.IMGS_album);
+            const album = cache.getAlbum(PVI.TRG.IMGS_album);
             if (!album) return;
             const search = prompt("#", album.search || "") || null;
             if (search) {
