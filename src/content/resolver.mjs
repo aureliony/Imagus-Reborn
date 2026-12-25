@@ -103,7 +103,7 @@ export function createResolverMethods(
                         el = imgs;
                 } else if (
                     !el.childElementCount &&
-                    el.parentNode.childElementCount <= 5 &&
+                    el.parentNode?.childElementCount <= 5 &&
                     (el.localName === "img"
                         ? el.src.lastIndexOf("data:", 0) === 0 ||
                           el.naturalWidth < 3 ||

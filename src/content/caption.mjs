@@ -97,7 +97,10 @@ export function createCaptionMethods(PVI, win, doc) {
             if (e?.type === "timeupdate" || e?.type === "loadedmetadata") {
                 // display video remaining time
                 if (PVI.PLAYER.duration()) {
-                    let remain = Math.floor(PVI.PLAYER.duration() - PVI.PLAYER.currentTime());
+                    let remain = Math.max(
+                        0,
+                        Math.floor(PVI.PLAYER.duration() - PVI.PLAYER.currentTime())
+                    );
                     if (
                         Number.isFinite(remain) &&
                         (PVI.PLAYER._remain !== remain || e.type === "loadedmetadata")

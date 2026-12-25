@@ -142,6 +142,8 @@ export const Port = {
         }
     },
 
+    // Note: when Port.listener (content scripts) or callback is provided, Chrome MV3
+    // routes the response to that callback and sendMessage returns undefined instead of a Promise.
     send: async function (message, callback) {
         if (Port.listener || callback) {
             return chrome.runtime.sendMessage(message, callback || Port.listener);

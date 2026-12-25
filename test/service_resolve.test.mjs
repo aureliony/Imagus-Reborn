@@ -263,3 +263,53 @@ test("resolve() preserves origin when base URL has no trailing slash", async () 
     assert.equal(replies.length, 1);
     assert.equal(replies[0].m, "https://example.com/foo/bar.jpg");
 });
+
+test("onMessage returns false for fire-and-forget commands and handles get_file fetch errors", async () => {
+    const { sw } = await loadServiceWorker({
+        fetchImpl: async (url) => {
+            if (url.endsWith("/missing.txt")) {
+                throw new Error("missing file");
+            }
+            if (url.endsWith("/defaults.json")) {
+                return {
+                    ok: true,
+                    json: async () => plain(defaults),
+                    text: async () => JSON.stringify(defaults),
+                    headers: { get: () => "application/json" }
+                };
+            }
+            return {
+                ok: true,
+                text: async () => "",
+                json: async () => ({}),
+                headers: { get: () => "text/plain" }
+            };
+        }
+    });
+
+    assert.equal(
+        sw.onMessage({ cmd: "options" }, { url: "https://example.com", tab: { id: 1 } }, () => {}),
+        false
+    );
+    assert.equal(
+        sw.onMessage(
+            { cmd: "cfg_del", keys: ["hz"] },
+            { url: "https://example.com", tab: { id: 1 } },
+            () => {}
+        ),
+        false
+    );
+
+    const replies = [];
+    let ret;
+    const rejections = await captureUnhandledRejections(async () => {
+        ret = sw.onMessage(
+            { cmd: "get_file", file: "missing.txt" },
+            { url: "https://example.com", tab: { id: 1 } },
+            (resp) => replies.push(resp)
+        );
+    });
+    assert.equal(ret, true);
+    assert.equal(rejections.length, 0);
+    assert.deepEqual(replies, [null]);
+});

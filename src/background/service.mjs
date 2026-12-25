@@ -428,7 +428,7 @@ function onMessage(message, sender, sendResponse) {
     switch (msg.cmd) {
         case "hello": {
             initTab(sender, sendResponse);
-            break;
+            return true;
         }
         case "toggle":
             toggleTab(sender.tab);
@@ -436,7 +436,7 @@ function onMessage(message, sender, sendResponse) {
 
         case "get_status":
             sendStatus(sender, sendResponse);
-            break;
+            return true;
 
         case "ignore_url":
             grantUrlAdd(msg.grantString);
@@ -453,7 +453,7 @@ function onMessage(message, sender, sendResponse) {
             cfg.get(msg.keys, function (data) {
                 context.postMessage({ cfg: data });
             });
-            break;
+            return true;
         case "cfg_del":
             if (!Array.isArray(msg.keys)) {
                 msg.keys = [msg.keys];
@@ -466,23 +466,23 @@ function onMessage(message, sender, sendResponse) {
                 .then(function (resp) {
                     context.postMessage(resp);
                 });
-            break;
+            return true;
         case "savePrefs":
             updatePrefs(msg.prefs)
                 .then(context.postMessage)
                 .catch((error) =>
                     context.postMessage({ error: error.message || error.toString() })
                 );
-            break;
+            return true;
         case "update_sieve":
             updateSieve(msg.local).then(context.postMessage);
-            break;
+            return true;
         case "loadScripts":
             registerContentScripts();
             break;
         case "download":
             download(msg, sender.tab, sendResponse);
-            break;
+            return true;
         case "history":
             if (chrome.extension?.inIncognitoContext || sender.tab?.incognito) break;
             if (msg.manual) {
@@ -503,8 +503,9 @@ function onMessage(message, sender, sendResponse) {
         case "get_file":
             fetch(`${chrome.runtime.getURL(message.file)}`)
                 .then((r) => r.text())
-                .then((text) => sendResponse(text));
-            break;
+                .then((text) => sendResponse(text))
+                .catch(() => sendResponse(null));
+            return true;
 
         case "transform_to_async":
             try {
@@ -663,10 +664,10 @@ function onMessage(message, sender, sendResponse) {
                     );
                     context.postMessage(data);
                 });
-            break;
+            return true;
         }
     }
-    return true;
+    return false;
 }
 
 async function deinitTabs() {

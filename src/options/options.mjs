@@ -133,6 +133,8 @@ export var ImprtHandler = function (caption, data_handler, hide_opts) {
         x[0].parentNode.style.display = hide_opts.clear ? "none" : "";
         x[1].parentNode.style.display = hide_opts.overwrite ? "none" : "";
         x[0].checked = x[1].checked = false;
+        x[1].disabled = false;
+        x[1].parentNode.lastElementChild.style.color = "";
     }
     var imprt_file = $("imprt_file");
     if (imprt_file.onchange) {
@@ -654,7 +656,7 @@ function clearOptionsSearch() {
         .forEach((a) => a.classList.remove("active"));
     $("nav_menu")
         .querySelector("a[href='#" + hash + "']")
-        .classList.add("active");
+        ?.classList.add("active");
 }
 
 window.onhashchange = function () {

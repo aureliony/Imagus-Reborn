@@ -224,13 +224,12 @@ export function createFullzoomMethods(
                     let k = [parseInt(PVI.DIV.style.width, 10), 0];
                     k[1] = (k[0] * s[rot ? 0 : 1]) / s[rot ? 1 : 0];
                     if (xy_img) {
-                        if (PVI.fullZm > 1 && xy_img.length) {
+                        if (xy_img[1] === undefined) {
+                            xy_img[0] = k[rot ? 1 : 0] / 2;
+                            xy_img[1] = k[rot ? 0 : 1] / 2;
+                        } else if (PVI.fullZm > 1 && xy_img.length) {
                             xy_img[0] -= parseFloat(PVI.BOX.style.left) || 0;
                             xy_img[1] -= parseFloat(PVI.BOX.style.top) || 0;
-                        }
-                        if (xy_img[1] === undefined) {
-                            xy_img[0] = k[0] / 2;
-                            xy_img[1] = k[1] / 2;
                         }
                         xy_img[0] /= k[rot ? 1 : 0];
                         xy_img[1] /= k[rot ? 0 : 1];

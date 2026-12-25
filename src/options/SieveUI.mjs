@@ -280,7 +280,10 @@ export var sieve_sec,
                 sieve_container = $("sieve_container");
                 if (local_sieve) ignored_rules = [];
                 else local_sieve = cfg.sieve || {};
-                if (options && options.clear) sieve_container.textContent = "";
+                if (options && options.clear) {
+                    sieve_container.textContent = "";
+                    SieveUI.sieve = {};
+                }
                 if (Object.keys(local_sieve).length) {
                     sfrag = document.createDocumentFragment();
                     visible_rules = {};
@@ -409,7 +412,7 @@ export var sieve_sec,
                     const missing = [];
                     if (!existing || !(existing.link || existing.img)) missing.push("Link or Img");
                     if (existing && (!missing.length || ignore_dupes)) {
-                        rule = existing;
+                        rule = { ...existing };
                         if (rules[i].classList.contains("disabled")) rule.off = 1;
                         else delete rule.off;
                         output[opt_name] = rule;
@@ -1673,11 +1676,16 @@ export var sieve_sec,
             const lastCheck = new Date(Number(conf.sieveUpdateLast));
 
             // get date of last commit
-            const res = await fetch(
-                `https://api.github.com/repos/${user}/${repo}/commits?per_page=1`
-            );
-            if (!res.ok) return;
-            const data = await res.json();
+            let data;
+            try {
+                const res = await fetch(
+                    `https://api.github.com/repos/${user}/${repo}/commits?per_page=1`
+                );
+                if (!res.ok) return;
+                data = await res.json();
+            } catch {
+                return;
+            }
             const commitDate = new Date(data[0]?.commit?.committer?.date);
 
             const updBtn = sieve_sec.querySelector("[data-action='update-rules']");

@@ -971,7 +971,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                                 if (fs < 0.1)
                                     top =
                                         y < bSide
-                                            ? Math.min(top, PVI.TBOX.top)
+                                            ? Math.max(top, PVI.TBOX.top)
                                             : Math.min(top, PVI.TBOX.bottom - hImageWinMin);
                             }
                         }
@@ -1258,9 +1258,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
             manual = manual !== undefined;
             if (!manual && PVI.TRG.IMGS_nohistory) return;
             if (PVI.TRG.IMGS_album) {
-                url = PVI.stack[PVI.TRG.IMGS_album] || "";
-                if (!manual && (url.in_history || (url.length > 4 && url[0] === 1))) return;
-                url.in_history = !url.in_history;
+                url = PVI.stack[PVI.TRG.IMGS_album];
+                if (url) {
+                    if (!manual && (url.in_history || (url.length > 4 && url[0] === 1))) return;
+                    url.in_history = !url.in_history;
+                }
             }
             n = PVI.TRG;
             i = 0;

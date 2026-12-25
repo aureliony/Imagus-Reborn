@@ -71,6 +71,9 @@ class XMLHttpRequest {
     get responseType() {
         return this.#xhr.responseType;
     }
+    set responseType(value) {
+        this.#xhr.responseType = value;
+    }
     get responseText() {
         return this.#xhr.responseText;
     }
