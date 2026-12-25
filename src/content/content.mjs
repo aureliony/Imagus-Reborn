@@ -27,6 +27,7 @@ import { createFullzoomMethods, createSetResizeMode, computeFullZoomBox } from "
 import { createResolverMethods } from "./resolver.mjs";
 import { createShortcutMethods, createShortcutActions } from "./shortcuts.mjs";
 import { createMediaCache } from "./cache.mjs";
+import { createTimerRegistry } from "./timers.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -133,9 +134,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
     function transitionOnce() {
         if (!PVI.DIV) return;
-        clearTimeout(PVI.timers.transitionOnce);
         PVI.DIV.classList.add("transition-all");
-        PVI.timers.transitionOnce = setTimeout(
+        PVI.timers.setTimeout(
+            "transitionOnce",
             () => PVI.DIV.classList.remove("transition-all"),
             100
         );
@@ -363,15 +364,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
 
         if (PVI.state > 2 && (cfg.hz.fzOnPress === 1 || cfg.hz.fzOnPress === 2) && !PVI.fullZm) {
-            clearTimeout(PVI.timers.cursor_hide);
-            clearTimeout(PVI.timers.cursor_wait);
+            PVI.timers.clear("cursor_hide");
+            PVI.timers.clear("cursor_wait");
             if (target) {
                 const oldCursor = target.style.cursor;
                 const oldTarget = target;
                 oldTarget.style.cursor = "progress";
-                PVI.timers.cursor_wait = setTimeout(() => {
-                    oldTarget.style.cursor = oldCursor;
-                }, 300);
+                PVI.timers.setTimeout(
+                    "cursor_wait",
+                    () => {
+                        oldTarget.style.cursor = oldCursor;
+                    },
+                    300
+                );
             }
         }
     };
@@ -468,6 +473,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     let flip, rotate, copyImg, copyUrls, openTab, download, setResizeMode, shortcutActions;
 
     const mediaCache = createMediaCache();
+    const timers = createTimerRegistry(win);
 
     var PVI = {
         TRG: null,
@@ -482,7 +488,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         anim: {},
         cache: mediaCache,
         stack: mediaCache.asLegacyStack(),
-        timers: {},
+        timers,
         resolving: [],
         lastTRGStyle: { cursor: null, outline: null },
         wh: {
@@ -606,7 +612,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 PVI.DIV.cursor_hide = function () {
                     PVI.CNT.style.cursor = "none";
                     PVI.setCursorHint(false);
-                    PVI.timers.cursor_hide = null;
+                    PVI.timers.clear("cursor_hide");
                 };
                 PVI.DIV.addEventListener("mousemove", function (e) {
                     if (
@@ -614,18 +620,17 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         (PVI.isVideo() &&
                             PVI.VIDEOJS.clientHeight - 35 < (e.offsetY || e.layerY || 0))
                     ) {
-                        clearTimeout(PVI.timers.cursor_hide);
+                        PVI.timers.clear("cursor_hide");
                         return;
                     }
-                    if (PVI.timers.cursor_hide) clearTimeout(PVI.timers.cursor_hide);
                     PVI.CNT.style.cursor = "";
-                    PVI.timers.cursor_hide = setTimeout(PVI.DIV.cursor_hide, cfg.hz.hideIdleCursor);
+                    PVI.timers.setTimeout("cursor_hide", PVI.DIV.cursor_hide, cfg.hz.hideIdleCursor);
                 });
                 PVI.DIV.addEventListener(
                     "mouseout",
                     function (e) {
                         if (e.target !== PVI.CNT) return;
-                        clearTimeout(PVI.timers.cursor_hide);
+                        PVI.timers.clear("cursor_hide");
                         PVI.CNT.style.cursor = "";
                     },
                     false
@@ -1066,7 +1071,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 });
                 return;
             }
-            clearInterval(PVI.timers.onReady);
+            PVI.timers.clear("onReady");
             PVI.create();
             PVI.DIV.classList.remove("video1", "video2");
             let videoSources = [];
@@ -1152,27 +1157,31 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     ""
                 ].join(" !important;");
                 svg.onerror = function (e) {
-                    clearInterval(PVI.timers.onReady);
+                    PVI.timers.clear("onReady");
                     if (svg?.parentNode) svg.parentNode.removeChild(svg);
                     svg = null;
                     if (PVI.IMG) PVI.content_onerror.call(PVI.IMG, e);
                 };
                 svg.src = src;
                 svg.counter = 0;
-                PVI.timers.onReady = setInterval(function () {
-                    if (svg.width || svg.counter++ > 300) {
-                        var hasDims = svg.naturalWidth > 0 && svg.naturalHeight > 0;
-                        clearInterval(PVI.timers.onReady);
-                        if (svg.parentNode) svg.parentNode.removeChild(svg);
-                        if (hasDims) {
-                            // PVI.cache.setSvgSize(src, [win.screen.width, Math.round(win.screen.width / ratio)]);
-                            PVI.cache.setSvgSize(src, [svg.naturalWidth, svg.naturalHeight]);
-                            PVI.IMG.src = src;
-                            PVI.assign_src();
-                        } else PVI.show("R_load");
-                        svg = null;
-                    }
-                }, 100);
+                PVI.timers.setInterval(
+                    "onReady",
+                    function () {
+                        if (svg.width || svg.counter++ > 300) {
+                            var hasDims = svg.naturalWidth > 0 && svg.naturalHeight > 0;
+                            PVI.timers.clear("onReady");
+                            if (svg.parentNode) svg.parentNode.removeChild(svg);
+                            if (hasDims) {
+                                // PVI.cache.setSvgSize(src, [win.screen.width, Math.round(win.screen.width / ratio)]);
+                                PVI.cache.setSvgSize(src, [svg.naturalWidth, svg.naturalHeight]);
+                                PVI.IMG.src = src;
+                                PVI.assign_src();
+                            } else PVI.show("R_load");
+                            svg = null;
+                        }
+                    },
+                    100
+                );
                 doc.body.appendChild(svg);
                 PVI.show("load");
                 return;
@@ -1186,12 +1195,16 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 return;
             }
             if (showLoader) PVI.show("load");
-            PVI.timers.onReady = setInterval(PVI.content_onready, PVI.CNT === PVI.IMG ? 100 : 300);
+            PVI.timers.setInterval(
+                "onReady",
+                PVI.content_onready,
+                PVI.CNT === PVI.IMG ? 100 : 300
+            );
         },
 
         content_onready: function () {
             if (!PVI.CNT || !PVI.fireHide) {
-                clearInterval(PVI.timers.onReady);
+                PVI.timers.clear("onReady");
                 if (!PVI.fireHide) PVI.reset();
                 return;
             }
@@ -1204,7 +1217,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     PVI.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1"
                 );
             } else if (!PVI.IMG.naturalWidth) return;
-            clearInterval(PVI.timers.onReady);
+            PVI.timers.clear("onReady");
             PVI.POSTVIEW.classList.remove("show");
             // an album step can switch between an image and a video, which turn differently
             rotate(0);
@@ -1212,7 +1225,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         },
 
         content_onerror: function (e) {
-            clearInterval(PVI.timers.onReady);
+            PVI.timers.clear("onReady");
             if (!PVI.TRG || (this !== PVI.CNT && this !== PVI.PLAYER)) return;
             PVI.POSTVIEW.classList.remove("show");
             var src_left;
@@ -1420,9 +1433,13 @@ globalThis.getMainWorldVar = getMainWorldVar;
             PVI.HD_cursor(PVI.TRG.IMGS_HD !== false);
             if (cfg.hz.history) PVI.history();
             if (!PVI.fullZm && PVI.anim.maxDelay && PVI.TRG.IMGS_album)
-                PVI.timers.no_anim_in_album = setTimeout(function () {
-                    PVI.DIV.style.transition = PVI.anim.css;
-                }, 100);
+                PVI.timers.setTimeout(
+                    "no_anim_in_album",
+                    function () {
+                        PVI.DIV.style.transition = PVI.anim.css;
+                    },
+                    100
+                );
         },
 
         hide: function (e) {
@@ -1445,7 +1462,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             PVI.LDR.classList.remove("show");
             PVI.CUR.classList.remove("show");
             PVI.DIV.classList.remove("show");
-            PVI.timers.anim_end = setTimeout(PVI.reset, PVI.anim.maxDelay, null, e.relatedTarget);
+            PVI.timers.setTimeout("anim_end", PVI.reset, PVI.anim.maxDelay, null, e.relatedTarget);
         },
 
         reset: function (preventImmediateHover, target, buble = true) {
@@ -1929,12 +1946,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     PVI.CAP.children[0].style.display = "none";
                     PVI.CAP_TIME.style.display = "none";
                 }
-                clearTimeout(PVI.timers.preview);
-                clearInterval(PVI.timers.onReady);
-                if (PVI.timers.resolver) {
-                    clearTimeout(PVI.timers.resolver);
-                    PVI.timers.resolver = null;
-                }
+                PVI.timers.clear("preview");
+                PVI.timers.clear("onReady");
+                PVI.timers.clear("resolver");
                 if (e.relatedTarget) {
                     PVI.showHVR(false, e.relatedTarget);
                     PVI.setCursorHint(false);
@@ -1957,8 +1971,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 }
                 if (PVI.TRG) {
                     if (PVI.DIV)
-                        if (PVI.timers.no_anim_in_album) {
-                            PVI.timers.no_anim_in_album = null;
+                        if (PVI.timers.has("no_anim_in_album")) {
+                            PVI.timers.clear("no_anim_in_album");
                             PVI.DIV.style.transition = PVI.anim.css;
                         }
                     if (PVI.TRG?.IMGS_title) {
@@ -1997,8 +2011,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 else PVI.TRG = trg;
             if (cache || src || (src = PVI.find(trg, e.clientX, e.clientY)) || src === null) {
                 if (src === 1) src = false;
-                clearTimeout(PVI.timers.preview);
-                if (!cfg.hz.waitHide) clearTimeout(PVI.timers.anim_end);
+                PVI.timers.clear("preview");
+                if (!cfg.hz.waitHide) PVI.timers.clear("anim_end");
                 if (!PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
                 if (!cache && src && !trg.IMGS_c_resolved) {
                     if (cfg.hz.preload === 2 && !PVI.cache.hasLoaded(src)) PVI._preload(src);
@@ -2040,7 +2054,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     }
                 }
                 if (isFrozen) {
-                    clearTimeout(PVI.timers.resolver);
+                    PVI.timers.clear("resolver");
                     return;
                 }
                 enableUntilPageReload();
@@ -2048,7 +2062,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     (PVI.state === 2 || PVI.hideTime) && cfg.hz.waitHide
                         ? Math.max(PVI.anim.maxDelay, cfg.hz.delay)
                         : cfg.hz.delay;
-                if (delay) PVI.timers.preview = setTimeout(PVI.load, delay);
+                if (delay) PVI.timers.setTimeout("preview", PVI.load, delay);
                 else PVI.load(PVI.SRC);
             } else if (trg.shadowRoot) {
                 if (!trg.IMGS_m_over) {
@@ -2066,15 +2080,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
         showHVR: function (visible = true, target) {
             PVI.create();
             if (!PVI.HVR) return;
-            clearTimeout(PVI.timers.hvr_hide);
+            PVI.timers.clear("hvr_hide");
             if (!visible) {
                 if (
                     PVI.HVR?.style.opacity !== "0" &&
                     (!target || !PVI.TRG || target === PVI.TRG || PVI.ROOT.contains(target))
                 ) {
-                    PVI.timers.hvr_hide = setTimeout(() => {
-                        PVI.HVR.style.opacity = "0";
-                    }, 0);
+                    PVI.timers.setTimeout(
+                        "hvr_hide",
+                        () => {
+                            PVI.HVR.style.opacity = "0";
+                        },
+                        0
+                    );
                 }
                 return;
             }
@@ -2316,9 +2334,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (PVI.freeze && !isDisabled() && !e[cfg._freezeTriggerEventKey]) return;
             if (PVI.state < 3) {
                 if (cfg.hz.delayOnIdle && PVI.fireHide !== 1 && PVI.state < 2) {
-                    if (PVI.timers.resolver) clearTimeout(PVI.timers.resolver);
-                    clearTimeout(PVI.timers.preview);
-                    PVI.timers.preview = setTimeout(PVI.load, cfg.hz.delay);
+                    PVI.timers.clear("resolver");
+                    PVI.timers.setTimeout("preview", PVI.load, cfg.hz.delay);
                 }
             } else if (
                 ((trg?.IMGS_ || trg === PVI.ROOT || PVI.DIV.contains(trg)) &&
@@ -2333,15 +2350,15 @@ globalThis.getMainWorldVar = getMainWorldVar;
             else if (
                 cfg.hz.move &&
                 PVI.state > 2 &&
-                !PVI.timers.m_move &&
+                !PVI.timers.has("m_move") &&
                 (PVI.state === 3 || cfg.hz.placement < 2 || cfg.hz.placement > 3)
             )
-                PVI.timers.m_move = win.requestAnimationFrame(PVI.m_move_show);
+                PVI.timers.requestFrame("m_move", PVI.m_move_show, win.requestAnimationFrame);
         },
 
         m_move_show: function () {
             if (PVI.state > 2) PVI.show();
-            PVI.timers.m_move = null;
+            PVI.timers.clear("m_move");
         },
 
         _preload: function (srcs) {
@@ -2435,12 +2452,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if (src === null || process_amount-- < 1) break;
                 }
                 PVI.resolve_delay = 0;
-                if (PVI.preloading.length) PVI.timers.preload = setTimeout(nodes, 300);
-                else delete PVI.timers.preload;
+                if (PVI.preloading.length) PVI.timers.setTimeout("preload", nodes, 300);
+                else PVI.timers.clear("preload");
             };
-            if (PVI.timers.preload) {
-                clearTimeout(PVI.timers.preload);
-                PVI.timers.preload = setTimeout(nodes, 300);
+            if (PVI.timers.has("preload")) {
+                PVI.timers.setTimeout("preload", nodes, 300);
             } else nodes();
         },
 

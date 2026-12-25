@@ -10,9 +10,8 @@ export function createGalleryMethods(PVI) {
             if (!PVI.TRG || !PVI.TRG.IMGS_album) return;
             var album = PVI.cache.getAlbum(PVI.TRG.IMGS_album);
             if (!album || album.length < 2) return;
-            if (!PVI.fullZm && PVI.timers.no_anim_in_album) {
-                clearInterval(PVI.timers.no_anim_in_album);
-                PVI.timers.no_anim_in_album = null;
+            if (!PVI.fullZm && PVI.timers.has("no_anim_in_album")) {
+                PVI.timers.clear("no_anim_in_album");
                 PVI.DIV.style.transition = "all 0s";
             }
             switch (typeof idx) {

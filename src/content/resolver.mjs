@@ -313,11 +313,11 @@ export function createResolverMethods(
                     (PVI.hideTime && Date.now() - PVI.hideTime < 200))
             )
                 nowait = true;
-            if (!PVI.resolve_delay) clearTimeout(PVI.timers.resolver);
+            if (!PVI.resolve_delay) PVI.timers.clear("resolver");
             trg.IMGS_c_resolved = { URL: URL, params: params };
-            PVI.timers.resolver = setTimeout(
+            PVI.timers.setTimeout(
+                "resolver",
                 function () {
-                    PVI.timers.resolver = null;
                     Port.send({
                         cmd: "resolve",
                         url: URL,

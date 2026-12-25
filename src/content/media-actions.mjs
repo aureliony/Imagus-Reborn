@@ -171,15 +171,15 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
     };
 
     var copyToClipboard = function (text, msg) {
-        PVI.timers.copy = undefined;
+        PVI.timers.clear("copy");
         if (!text) return;
         copyTextToClipboard(text, doc);
         PVI.showMsg(_(msg));
     };
 
     var copyUrls = function (e, caption) {
-        if (PVI.timers.copy) clearTimeout(PVI.timers.copy);
-        let isDouble = !!PVI.timers.copy;
+        let isDouble = PVI.timers.has("copy");
+        PVI.timers.clear("copy");
         let text = "";
         let msg = "COPY_URL_DONE";
 
@@ -195,7 +195,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
             text = getSrc() || "";
         }
 
-        PVI.timers.copy = setTimeout(copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
+        PVI.timers.setTimeout("copy", copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
     };
 
     var getSrc = function () {

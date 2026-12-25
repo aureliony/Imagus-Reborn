@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createMediaCache } from "../src/content/cache.mjs";
+import { createTimerRegistry } from "../src/content/timers.mjs";
 
 test("media-actions.download() handles missing href and boolean IMGS_c", async () => {
     globalThis.window ??= globalThis;
@@ -87,10 +88,11 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
     globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const timers = createTimerRegistry();
     const PVI = {
         TRG: null,
         cache: createMediaCache(),
-        timers: {},
+        timers,
         CNT: { src: "" },
         VID: {},
         IMG: {},
@@ -105,7 +107,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
     );
     assert.deepEqual(getAlbumClean(), []);
     assert.doesNotThrow(() => copyUrls(undefined, true));
-    clearTimeout(PVI.timers.copy);
+    timers.clear("copy");
 });
 
 test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null", async () => {
