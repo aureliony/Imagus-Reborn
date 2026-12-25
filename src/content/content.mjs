@@ -1,5 +1,5 @@
 "use strict";
-import { buildNodes, Port, cfg, setCfg, getMainWorldVar } from "../common/app.mjs";
+import { Port, cfg, setCfg, getMainWorldVar } from "../common/app.mjs";
 import { Grants } from "../common/grants.mjs";
 import {
     rgxIsSVG,
@@ -33,6 +33,7 @@ import { createCursorMethods } from "./cursor.mjs";
 import { createHoverMarkMethods } from "./hover-mark.mjs";
 import { createPreloadMethods } from "./preload.mjs";
 import { createIframeBridge } from "./iframe-bridge.mjs";
+import { createDomShell } from "./dom-shell.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -107,102 +108,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         wheelDeltaAccum = 0;
         if (delta === 0 || !viewer.fullZm) return;
         viewer.resize(delta, wheelLastXY);
-    }
-
-    async function injectCss(file, text, inHead) {
-        let css = "";
-        if (file) {
-            css = await chrome.runtime.sendMessage({ cmd: "get_file", file });
-        }
-        if (text) {
-            css += text;
-        }
-
-        let style = doc.createElement("style");
-        style.textContent = css;
-        if (inHead) {
-            doc.head.appendChild(style);
-        } else {
-            viewer.ROOT?.shadowRoot?.appendChild(style);
-        }
-    }
-
-    async function injectJs(file) {
-        const code = await chrome.runtime.sendMessage({ cmd: "get_file", file });
-        Function(code)();
-    }
-
-    function transitionOnce() {
-        if (!viewer.DIV) return;
-        viewer.DIV.classList.add("transition-all");
-        viewer.timers.setTimeout(
-            "transitionOnce",
-            () => viewer.DIV.classList.remove("transition-all"),
-            100
-        );
-    }
-
-    function computeStyles() {
-        viewer.DBOX = {};
-        viewer.DIV.style.border = "";
-        viewer.DIV.style.boxShadow = "";
-
-        const x = win.getComputedStyle(viewer.DIV);
-
-        // temporarely until EXT rule is updated
-        viewer.DIV.style.border = x.border;
-        viewer.DIV.style.boxShadow = x.boxShadow;
-
-        let y = {
-            mt: "marginTop",
-            mr: "marginRight",
-            mb: "marginBottom",
-            ml: "marginLeft",
-            bt: "borderTopWidth",
-            br: "borderRightWidth",
-            bb: "borderBottomWidth",
-            bl: "borderLeftWidth",
-            pt: "paddingTop",
-            pr: "paddingRight",
-            pb: "paddingBottom",
-            pl: "paddingLeft"
-        };
-        let p;
-        for (const z in y) {
-            if (z[0] === "m") viewer.DBOX[z] = parseInt(x[y[z]], 10);
-            if (z[1] === "t" || z[1] === "b") {
-                p = z[1] + (z[0] === "p" ? "p" : "bm");
-                viewer.DBOX[p] = (viewer.DBOX[p] || 0) + parseInt(x[y[z]], 10);
-            }
-            p = (z[1] === "l" || z[1] === "r" ? "w" : "h") + (z[0] === "m" ? "m" : "pb");
-            viewer.DBOX[p] = (viewer.DBOX[p] || 0) + parseInt(x[y[z]], 10);
-        }
-        viewer.anim = {
-            maxDelay: 0
-        };
-        y = "transition";
-        if (x[y + "Property"]) {
-            p = /,\s*/;
-            p = [x[y + "Property"].split(p), x[y + "Duration"].replace(/initial/g, "0s").split(p)];
-            viewer.anim.css = x[y] || viewer.DIV.style[y];
-            ["opacity", "left", "top", "width", "height"].forEach(function (el) {
-                var idx = p[0].indexOf(el),
-                    val = parseFloat(p[1][idx]) * 1e3;
-                if (val > 0 && idx > -1) {
-                    viewer.anim[el] = val;
-                    if (val > viewer.anim.maxDelay) viewer.anim.maxDelay = val;
-                    if (el === "opacity" && x.opacity)
-                        viewer.DIV.opacity = "" + Math.max(0.01, x.opacity);
-                }
-            });
-        }
-
-        let s = win.getComputedStyle(viewer.CUR);
-        viewer.wh.curW = parseInt(s.width, 10) || viewer.wh.curW;
-        viewer.wh.curH = parseInt(s.height, 10) || viewer.wh.curH;
-        s = win.getComputedStyle(viewer.LDR);
-        viewer.wh.ldrW = parseInt(s.width, 10) || viewer.wh.ldrW;
-        viewer.wh.ldrH = parseInt(s.height, 10) || viewer.wh.ldrH;
     }
 
     // Mirrors the picture; a video mirrors inside its player, so the controls stay readable.
@@ -549,242 +454,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 if (s[i].link) s[i].link = RegExp(s[i].link, "i");
                 if (s[i].img) s[i].img = RegExp(s[i].img, "i");
             }
-        },
-
-        create: function () {
-            if (viewer.DIV || viewer.state < 0) return;
-
-            viewer.ROOT = doc.createElement("div");
-            viewer.ROOT.classList.add("imagus");
-            viewer.ROOT.attachShadow({ mode: "open" });
-            viewer.ROOT.style.display = "none";
-            doc.documentElement.appendChild(viewer.ROOT);
-
-            viewer.HLP = doc.createElement("a");
-            viewer.DIV = doc.createElement("div");
-            viewer.VID = doc.createElement("video");
-            viewer.IMG = doc.createElement("img");
-            viewer.CNT = viewer.IMG;
-            viewer.LDR = viewer.IMG.cloneNode(false);
-            viewer.CUR = doc.createElement("div");
-            viewer.HVR = doc.createElement("div");
-            viewer.GLR = doc.createElement("div");
-            viewer.MSG = doc.createElement("div");
-            viewer.PREVIEW = doc.createElement("div");
-            viewer.POSTVIEW = doc.createElement("div");
-            viewer.DIV.IMGS_ =
-                viewer.DIV.IMGS_c =
-                viewer.VID.IMGS_ =
-                viewer.VID.IMGS_c =
-                viewer.IMG.IMGS_ =
-                viewer.IMG.IMGS_c =
-                    true;
-
-            viewer.DIV.id = "imagus-popup";
-            if (!cfg.hz.displayMessages) viewer.DIV.classList.add("no-messages");
-            if (!cfg.hz.useAnimations) viewer.DIV.classList.add("no-animations");
-            viewer.DIV.curdeg = 0;
-
-            viewer.LDR.alt = "";
-            viewer.LDR.id = "imagus-loader";
-            viewer.LDR.draggable = false;
-            viewer.LDR.src =
-                "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOng9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWluWU1pbiBub25lIj48Zz48cGF0aCBpZD0icCIgZD0iTTMzIDQyYTEgMSAwIDAgMSA1NS0yMCAzNiAzNiAwIDAgMC01NSAyMCIvPjx1c2UgeDpocmVmPSIjcCIgdHJhbnNmb3JtPSJyb3RhdGUoNzIgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgxNDQgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgyMTYgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgyODggNTAgNTApIi8+PGFuaW1hdGVUcmFuc2Zvcm0gYXR0cmlidXRlTmFtZT0idHJhbnNmb3JtIiB0eXBlPSJyb3RhdGUiIHZhbHVlcz0iMzYwIDUwIDUwOzAgNTAgNTAiIGR1cj0iMS44cyIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiLz48L2c+PC9zdmc+";
-
-            viewer.CUR.id = "imagus-cursor";
-
-            viewer.IMG.alt = "";
-            viewer.IMG.id = "imagus-img";
-            viewer.IMG.addEventListener("error", viewer.content_onerror);
-            viewer.IMG.addEventListener("load", viewer.content_onload);
-            viewer.PREVIEW.id = "imagus-preview";
-            viewer.POSTVIEW.id = "imagus-postview";
-            viewer.DIV.appendChild(viewer.POSTVIEW);
-            viewer.DIV.appendChild(viewer.PREVIEW);
-            viewer.DIV.appendChild(viewer.IMG);
-
-            viewer.VID.style.display = "none";
-            viewer.VID.id = "imagus-videojs";
-            viewer.VID.classList.add("video-js");
-            viewer.DIV.appendChild(viewer.VID);
-
-            if (cfg.hz.hideIdleCursor >= 50) {
-                viewer.DIV.cursor_hide = function () {
-                    viewer.CNT.style.cursor = "none";
-                    viewer.setCursorHint(false);
-                    viewer.timers.clear("cursor_hide");
-                };
-                viewer.DIV.addEventListener("mousemove", function (e) {
-                    if (
-                        !viewer.CNT.contains(e.target) ||
-                        (viewer.isVideo() &&
-                            viewer.VIDEOJS.clientHeight - 35 < (e.offsetY || e.layerY || 0))
-                    ) {
-                        viewer.timers.clear("cursor_hide");
-                        return;
-                    }
-                    viewer.CNT.style.cursor = "";
-                    viewer.timers.setTimeout("cursor_hide", viewer.DIV.cursor_hide, cfg.hz.hideIdleCursor);
-                });
-                viewer.DIV.addEventListener(
-                    "mouseout",
-                    function (e) {
-                        if (e.target !== viewer.CNT) return;
-                        viewer.timers.clear("cursor_hide");
-                        viewer.CNT.style.cursor = "";
-                    },
-                    false
-                );
-            } else if (cfg.hz.hideIdleCursor >= 0) viewer.IMG.style.cursor = "none";
-
-            viewer.DIV.addEventListener("dragstart", (e) => pdsp(e, false), true);
-            viewer.ROOT.addEventListener("fullscreenchange", () => {
-                viewer.DIV.classList.toggle("fs", doc.fullscreenElement === viewer.ROOT);
-                computeStyles();
-                viewer.resize(viewer.resizeMode || false);
-            });
-
-            let docEl = viewer.ROOT.shadowRoot;
-            docEl.appendChild(viewer.LDR);
-            docEl.appendChild(viewer.DIV);
-            docEl.appendChild(viewer.CUR);
-
-            injectCss("content/styles.css")
-                .then(() => {
-                    injectCss("", cfg.hz.customCss);
-                    computeStyles();
-                    viewer.createCAP();
-                    viewer.ROOT.style.display = "";
-                })
-                .catch((e) => console.error(e));
-
-            if (doc.querySelector("embed, object")) {
-                viewer.DIV.insertBefore(doc.createElement("iframe"), viewer.DIV.firstElementChild);
-                viewer.DIV.firstChild.style.cssText =
-                    "z-index: -1; width: 100%; height: 100%; position: absolute; left: 0; top: 0; border: 0";
-            }
-
-            // mark over the hovered object
-            viewer.HVR.id = "imagus-hover";
-            viewer.HVR.style.cssText = `display: none;`;
-            docEl.appendChild(viewer.HVR);
-
-            // gallery container
-            viewer.GLR.id = "imagus-gallery";
-            viewer.GLR.style.display = "none";
-            viewer.DIV.appendChild(viewer.GLR);
-            viewer.GLR.addEventListener("mousedown", pdsp, true);
-            viewer.GLR.addEventListener("click", viewer.galleryClick, true);
-
-            // create popup toolbar
-            const BUTTONS = {
-                X: {
-                    tag: "button",
-                    attrs: { "data-action": "hide", title: _("HIDE_TOOLBAR") },
-                    nodes: [
-                        { tag: "span", attrs: { class: "icon-menu" } },
-                        { tag: "span", attrs: { class: "icon-close" } }
-                    ]
-                },
-                S: {
-                    tag: "button",
-                    attrs: { class: "icon-download", "data-action": "download", title: _("SAVE") }
-                },
-                O: {
-                    tag: "button",
-                    attrs: {
-                        class: "icon-open",
-                        "data-action": "open",
-                        title: _("OPEN_IN_NEW_TAB")
-                    }
-                },
-                C: {
-                    tag: "button",
-                    attrs: { class: "icon-copy", "data-action": "copy", title: _("COPY_URL") }
-                },
-                T: {
-                    tag: "button",
-                    attrs: {
-                        class: "icon-copy-caption",
-                        "data-action": "copy_caption",
-                        title: _("COPY_CAPTION")
-                    }
-                },
-                I: {
-                    tag: "button",
-                    attrs: {
-                        class: "icon-copy-image",
-                        "data-action": "copy_image",
-                        title: _("COPY_IMG")
-                    }
-                },
-                G: {
-                    tag: "button",
-                    attrs: { class: "icon-gallery", "data-action": "gallery", title: _("GALLERY") }
-                },
-                "#": {
-                    tag: "button",
-                    attrs: { class: "icon-goto", "data-action": "goto", title: _("GOTO_SEARCH") }
-                },
-                R: {
-                    tag: "button",
-                    attrs: {
-                        class: "icon-rotate",
-                        "data-action": "rotate",
-                        title: _("ROTATE_RIGHT")
-                    }
-                },
-                F: {
-                    tag: "button",
-                    attrs: {
-                        class: "icon-fullscreen",
-                        "data-action": "fullscreen",
-                        title: _("FULLSCREEN")
-                    }
-                },
-                P: {
-                    tag: "button",
-                    attrs: {
-                        class: "icon-preferences",
-                        "data-action": "preferences",
-                        title: _("PREFERENCES")
-                    }
-                }
-            };
-            const btns = cfg.hz.toolbarButtons
-                .toUpperCase()
-                .split("")
-                .map((b) => BUTTONS[b] || null)
-                .filter(Boolean);
-            buildNodes(viewer.DIV, [
-                {
-                    tag: "div",
-                    attrs: { id: "imagus-toolbar", "data-mode": cfg.hz.toolbar },
-                    nodes: btns
-                }
-            ]);
-            viewer.TBAR = viewer.DIV.querySelector("#imagus-toolbar");
-            viewer.TBAR.addEventListener("click", viewer.tbarClick);
-            viewer.TBAR.addEventListener("mousedown", viewer.tbarClick);
-
-            // append message container
-            viewer.MSG.id = "imagus-message-area";
-            docEl.appendChild(viewer.MSG);
-
-            if (!viewer.iFrame) viewer.reset();
-        },
-
-        showMsg: function (text) {
-            if (viewer.iFrame) {
-                chrome.runtime.sendMessage({ cmd: "from_frame", message: text });
-                return;
-            }
-            if (!viewer.MSG) return;
-            const msg = doc.createElement("p");
-            msg.classList.add("imagus-message");
-            msg.textContent = text;
-            viewer.MSG.appendChild(msg);
-            setTimeout(() => msg.remove(), 10_000);
         },
 
         show: function (msg) {
@@ -1419,55 +1088,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         // trigger can't be tapped this way, since holding it already means something.  In an
         // iframe, the tap is tracked in the frame (where its clicks and wheel input happen), and
         // only a completed tap's release is forwarded to the top frame, which runs the action.
-        tbarClick: function (e) {
-            const action = e.target.closest("[data-action]")?.dataset?.action;
-            if (e.type === "mousedown") {
-                if (e.button === 1 && action === "open") {
-                    openTab(e);
-                }
-                return pdsp(e);
-            }
-
-            switch (action) {
-                case "hide":
-                    viewer.TBAR.style.display = "none";
-                    break;
-                case "gallery":
-                    viewer.gallery();
-                    break;
-                case "download":
-                    download();
-                    break;
-                case "goto":
-                    viewer.runShortcutAction("album.jump");
-                    break;
-                case "preferences":
-                    Port.send({ cmd: "options" });
-                    break;
-                case "rotate":
-                    rotate(true);
-                    break;
-                case "fullscreen":
-                    viewer.toggleFullscreen();
-                    break;
-                case "open":
-                    openTab(e);
-                    break;
-                case "copy":
-                    copyUrls(e);
-                    break;
-                case "copy_caption":
-                    copyUrls(e, true);
-                    break;
-                case "copy_image":
-                    copyImg();
-                    break;
-                default:
-                    break;
-            }
-            pdsp(e);
-        },
-
         onPageScroll: function (e) {
             if (e) {
                 if (viewer.fullZm) return;
@@ -2420,6 +2040,16 @@ globalThis.getMainWorldVar = getMainWorldVar;
         doc,
         { _, cache: mediaCache, timers }
     ));
+    const domShell = createDomShell(viewer, win, doc, {
+        _,
+        timers,
+        rotate,
+        copyImg,
+        copyUrls,
+        openTab,
+        download
+    });
+    const { injectCss, injectJs, transitionOnce } = domShell;
     setResizeMode = createSetResizeMode(viewer, { transitionOnce });
     shortcutActions = createShortcutActions(viewer, win, {
         cache: mediaCache,
@@ -2439,6 +2069,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
     Object.assign(
         viewer,
+        domShell,
         createCaptionMethods(viewer, win, doc, { cache: mediaCache, timers }),
         createCursorMethods(viewer, win, doc, {
             isDisabled,
