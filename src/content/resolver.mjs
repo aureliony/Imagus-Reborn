@@ -7,13 +7,13 @@ import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.mjs";
  * @param {object} viewer
  * @param {Window} win
  * @param {Document} doc
- * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry>, isDisabled: Function, isUrlIgnored: Function, getElementsFromPoint: Function, getTopWinSize: Function }} deps
+ * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry>, ruleHost?: object, isDisabled: Function, isUrlIgnored: Function, getElementsFromPoint: Function, getTopWinSize: Function }} deps
  */
 export function createResolverMethods(
     viewer,
     win,
     doc,
-    { cache, timers, isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }
+    { cache, timers, ruleHost = viewer, isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }
 ) {
     return {
         attrObserver: function (target, isStyle, oldValue) {
@@ -250,7 +250,7 @@ export function createResolverMethods(
                             "var $ = arguments; " +
                             (inline ? "return " : "") +
                             rule[param].slice(1)
-                    ).bind(viewer);
+                    ).bind(ruleHost);
                 } catch (ex) {
                     console.error(cfg.app?.name + ": " + param + " - " + ex.message);
                     if (cfg.hz.debugRules) viewer.showMsg("❌ " + ex.message);

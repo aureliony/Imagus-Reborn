@@ -29,6 +29,7 @@ import { createIframeBridge } from "./iframe-bridge.mjs";
 import { createDomShell } from "./dom-shell.mjs";
 import { createMediaLoader } from "./media-loader.mjs";
 import { createEventController } from "./events.mjs";
+import { createRuleHost } from "./rule-host.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -123,7 +124,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const mediaCache = createMediaCache();
     const timers = createTimerRegistry(win);
 
-    var viewer = {
+    const viewer = {
         TRG: null,
         DIV: null,
         IMG: null,
@@ -135,7 +136,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         HLP: doc.createElement("a"),
         anim: {},
         cache: mediaCache,
-        stack: mediaCache.asLegacyStack(),
         timers,
         resolving: [],
         lastTRGStyle: { cursor: null, outline: null },
@@ -361,7 +361,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                             }
                         }
                         viewer.node = trg;
-                        d.m = await rule.res.call(viewer, d.params);
+                        d.m = await rule.res.call(ruleHost.host, d.params);
 
                         if (trg !== viewer.TRG) return;
 
@@ -500,6 +500,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 viewer.reset();
                 viewer.resetAllNodes();
                 viewer.resetExtension();
+                ruleHost.clearScratch();
                 viewer.cache.clear();
                 viewer.init(null, true);
                 window.addEventListener("mousemove", viewer.onInitMouseMove, true);
@@ -543,17 +544,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         },
 
         resetExtension: function () {
-            if (!viewer.EXTENSION) return;
-            viewer.EXTENSION = undefined;
-            for (const k of Object.keys(viewer)) {
-                if (k.endsWith("_original") && typeof viewer[k] === "function") {
-                    const originalKey = k.slice(0, -9);
-                    if (typeof viewer[originalKey] === "function") {
-                        viewer[originalKey] = viewer[k];
-                        delete viewer[k];
-                    }
-                }
-            }
+            ruleHost.resetExtension();
         },
 
         init: function (e, deinit) {
@@ -747,6 +738,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         setResizeMode
     });
 
+    const ruleHost = createRuleHost(viewer);
+
     Object.assign(
         viewer,
         domShell,
@@ -780,6 +773,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         createResolverMethods(viewer, win, doc, {
             cache: mediaCache,
             timers,
+            ruleHost: ruleHost.host,
             isDisabled,
             isUrlIgnored,
             getElementsFromPoint,
