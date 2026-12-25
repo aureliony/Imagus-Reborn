@@ -3,6 +3,17 @@
 import { Port, cfg } from "../common/app.js";
 import { RESIZE_MODE, pdsp } from "./utils.js";
 
+export function computeFullZoomBox({ contentW, contentH, dbox, rot }) {
+    let w = contentW + dbox["wpb"];
+    let h = contentH + dbox["hpb"];
+    let shift = 0;
+    if (rot) {
+        [w, h] = [h, w];
+        shift = (w - h) / 2;
+    }
+    return { w, h, shift };
+}
+
 export function createSetResizeMode(PVI, { transitionOnce }) {
     function setResizeMode(mode, e) {
         PVI.resizeMode = cfg.hz.resizeMode = mode;

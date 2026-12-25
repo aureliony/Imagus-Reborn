@@ -1,20 +1,13 @@
 "use strict";
 
 import { app, Port, cfg } from "../common/app.js";
-import { rgxHash, rgxIsSVG } from "./utils.js";
+import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.js";
 
 export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }) {
     return {
         attrObserver: function (target, isStyle, oldValue) {
-            if (isStyle) {
-                var bgImage = target.style.backgroundImage;
-                if (
-                    (!bgImage || (oldValue && oldValue.indexOf(bgImage.slice(5, -2)) !== -1)) &&
-                    oldValue &&
-                    oldValue.indexOf("opacity") === -1 &&
-                    target.style.cssText.indexOf("opacity") === -1
-                )
-                    return;
+            if (isStyle && !shouldResetForStyleChange(oldValue, target.style.backgroundImage, target.style.cssText)) {
+                return;
             }
             PVI.resetNode(target);
         },

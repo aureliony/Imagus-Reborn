@@ -12,6 +12,16 @@ export const RESIZE_MODE = {
 export const rgxHash = /#(?![?!].).*/;
 export const rgxIsSVG = /\.svgz?$/i;
 
+export function shouldResetForStyleChange(oldValue, bgImage, currentCssText = "") {
+    if (bgImage && !(oldValue && oldValue.indexOf(bgImage.slice(5, -2)) !== -1)) {
+        return true;
+    }
+    if (oldValue && oldValue.indexOf("opacity") !== -1) {
+        return true;
+    }
+    return currentCssText.indexOf("opacity") !== -1;
+}
+
 export function serializeEvent(e) {
     return {
         type: e.type,

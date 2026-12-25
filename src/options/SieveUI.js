@@ -13,6 +13,7 @@ import "./ace-mode-regex.js";
 import beautify from "js-beautify";
 import { app, cfg, buildNodes, Port, readCfg } from "../common/app.js";
 import { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert } from "./options.js";
+import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.js";
 
 const js_beautify = beautify.js;
 
@@ -416,10 +417,7 @@ export var sieve_sec,
                         case "link_loop":
                         case "img_loop": {
                             const [target, flag] = name.split("_");
-                            if (rule[target] && params[j].checked) {
-                                const bit = (rule[flag] || 0) | (target === "link" ? 1 : 2);
-                                if (bit) rule[flag] = bit;
-                            }
+                            setRuleFlagBit(rule, target, flag, params[j].checked);
                             break;
                         }
                     }
@@ -685,8 +683,7 @@ export var sieve_sec,
                                 expected = !!savedRule.useimg;
                             } else if (dname.includes("_")) {
                                 const [prefix, flag] = dname.split("_");
-                                const bit = prefix === "img" ? 2 : 1;
-                                expected = !!(savedRule[flag] && (savedRule[flag] & bit) && (prefix === "link" ? savedRule.link : savedRule.img));
+                                expected = hasRuleFlag(savedRule, prefix, flag);
                             }
                         }
                         if (!!el.checked !== expected) {

@@ -3,6 +3,7 @@ import { app, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from ".
 import { Grants } from "../common/grants.js";
 import {
     rgxIsSVG,
+    shouldResetForStyleChange,
     serializeEvent,
     pdsp,
     checkBG,
@@ -25,7 +26,7 @@ import {
 } from "./media-actions.js";
 import { createCaptionMethods } from "./caption.js";
 import { createGalleryMethods } from "./gallery.js";
-import { createFullzoomMethods, createSetResizeMode } from "./fullzoom.js";
+import { createFullzoomMethods, createSetResizeMode, computeFullZoomBox } from "./fullzoom.js";
 import { createResolverMethods } from "./resolver.js";
 import { createShortcutMethods, createShortcutActions } from "./shortcuts.js";
 
@@ -1982,17 +1983,13 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         }
                         w = e[2] || parseInt(PVI.DIV.style.width, 10);
                         h = parseInt(w * (h || PVI.CNT.naturalHeight / PVI.CNT.naturalWidth), 10);
-                        w += PVI.DBOX["wpb"];
-                        h += PVI.DBOX["hpb"];
+                        ({ w, h } = computeFullZoomBox({ contentW: w, contentH: h, dbox: PVI.DBOX, rot }));
                     } else {
                         w = PVI.wh.ldrW;
                         h = PVI.wh.ldrH;
+                        if (rot) [w, h] = [h, w];
                     }
-                    let shift = 0;
-                    if (rot) {
-                        [w, h] = [h, w];
-                        shift = (w - h) / 2;
-                    }
+                    const shift = rot ? (w - h) / 2 : 0;
                     x = (w - PVI.DBOX["wpb"] > winW ? -((PVI.x * (w - winW + 80)) / winW) + 40 : (winW - w) / 2) + shift - PVI.DBOX["ml"];
                     y = (h - PVI.DBOX["hpb"] > winH ? -((PVI.y * (h - winH + 80)) / winH) + 40 : (winH - h) / 2) - shift - PVI.DBOX["mt"] + (PVI.getCapHeight() / 2);
                 }
@@ -2543,7 +2540,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     } else if (attr === "style") {
                         var bgImg = trg.style.backgroundImage;
                         if (!bgImg) continue;
-                        if (m.oldValue && m.oldValue.indexOf(bgImg) !== -1) continue;
+                        if (!shouldResetForStyleChange(m.oldValue, bgImg)) continue;
                     }
                     PVI.nodeToReset = trg;
                 }
