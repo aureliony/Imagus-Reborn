@@ -346,6 +346,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 delete viewer.resolving[d.id];
                 if (!d.return_url) viewer.create();
                 if (!d.cache && (d.m === true || d.params.rule.skip_resolve)) {
+                    if (!trg || trg !== viewer.TRG) return;
                     try {
                         if (rule.res === 1 && typeof d.params.rule.req_res === "string") {
                             const AsyncFunction = async function () {}.constructor;
@@ -359,6 +360,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                                 if (cfg.hz.debugRules) viewer.showMsg("❓ " + ex.message);
                                 rule.res = AsyncFunction("$", `${debug}${d.params.rule.req_res}`);
                             }
+                            if (trg !== viewer.TRG) return;
                         }
                         viewer.node = trg;
                         d.m = await rule.res.call(ruleHost.host, d.params);
@@ -369,6 +371,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                             trg.IMGS_filename = viewer.CNT.filename;
                         }
                     } catch (ex) {
+                        if (trg !== viewer.TRG) return;
                         if (cfg.hz.debugRules) viewer.showMsg("❌ " + ex.message);
                         console.error(
                             cfg.app?.name + ": [rule " + d.params.rule.id + "] " + ex.message
