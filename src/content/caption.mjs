@@ -1,6 +1,6 @@
 "use strict";
 
-import { buildNodes, cfg } from "../common/app.js";
+import { buildNodes, cfg } from "../common/app.mjs";
 
 export function createCaptionMethods(PVI, win, doc) {
     return {

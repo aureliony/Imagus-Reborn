@@ -1,7 +1,7 @@
 "use strict";
 
-import { app, Port, cfg } from "../common/app.js";
-import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.js";
+import { app, Port, cfg } from "../common/app.mjs";
+import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.mjs";
 
 export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }) {
     return {

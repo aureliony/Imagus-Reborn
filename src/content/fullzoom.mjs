@@ -1,7 +1,7 @@
 "use strict";
 
-import { Port, cfg } from "../common/app.js";
-import { RESIZE_MODE, pdsp } from "./utils.js";
+import { Port, cfg } from "../common/app.mjs";
+import { RESIZE_MODE, pdsp } from "./utils.mjs";
 
 export function computeFullZoomBox({ contentW, contentH, dbox, rot }) {
     let w = contentW + dbox["wpb"];

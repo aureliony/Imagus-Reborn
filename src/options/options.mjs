@@ -1,9 +1,9 @@
 "use strict";
 
-import { app, cfg, buildNodes, readCfg, shortcut, platform } from "../common/app.js";
-import { ShortcutEditor } from "./shortcuts.js";
-import { SieveUI } from "./SieveUI.js";
-import { parseNumericField } from "./numeric.js";
+import { app, cfg, buildNodes, readCfg, shortcut, platform } from "../common/app.mjs";
+import { ShortcutEditor } from "./shortcuts.mjs";
+import { SieveUI } from "./SieveUI.mjs";
+import { parseNumericField } from "./numeric.mjs";
 
 export var input_changes = {};
 export var $ = function (id) {

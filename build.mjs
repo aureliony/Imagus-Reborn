@@ -32,9 +32,9 @@ const SHARED_ESBUILD_OPTIONS = {
 };
 
 const APP_ENTRIES = [
-  { in: path.join(SRC, 'background', 'service.js'), out: path.join('background', 'service.js') },
-  { in: path.join(SRC, 'content', 'content.js'), out: path.join('content', 'content.js') },
-  { in: path.join(SRC, 'options', 'options.js'), out: path.join('options', 'options.js') },
+  { in: path.join(SRC, 'background', 'service.mjs'), out: path.join('background', 'service.js') },
+  { in: path.join(SRC, 'content', 'content.mjs'), out: path.join('content', 'content.js') },
+  { in: path.join(SRC, 'options', 'options.mjs'), out: path.join('options', 'options.js') },
 ];
 
 const PLAYER_BUNDLE = {

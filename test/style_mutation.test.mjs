@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shouldResetForStyleChange } from "../src/content/utils.js";
+import { shouldResetForStyleChange } from "../src/content/utils.mjs";
 
 test("shouldResetForStyleChange handles null oldValue without throwing", () => {
     assert.equal(shouldResetForStyleChange(null, 'url("https://example.com/a.jpg")', ""), true);

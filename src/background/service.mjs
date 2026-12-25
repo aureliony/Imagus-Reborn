@@ -1,9 +1,9 @@
 "use strict";
 
-import { Grants } from "../common/grants.js";
-import { Keybindings } from "../common/keybindings.js";
-import { LegacyKeys } from "../common/keybindings-legacy.js";
-import { transformToAsync } from "./async_transform.js";
+import { Grants } from "../common/grants.mjs";
+import { Keybindings } from "../common/keybindings.mjs";
+import { LegacyKeys } from "../common/keybindings-legacy.mjs";
+import { transformToAsync } from "./async_transform.mjs";
 
 var manifest = chrome.runtime.getManifest();
 var cachedSieveRes = [],

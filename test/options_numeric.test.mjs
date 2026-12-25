@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseNumericField } from "../src/options/numeric.js";
+import { parseNumericField } from "../src/options/numeric.mjs";
 
 test("select.number fields with undefined min/max keep their numeric value", () => {
     assert.equal(parseNumericField({ value: "2", defaultValue: undefined, min: undefined, max: undefined }), 2);

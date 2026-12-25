@@ -49,7 +49,7 @@ function createBridgeEnvironments(mainVars = {}) {
         location: { protocol: "https:" },
         chrome: { runtime: {} },
     });
-    const appPath = fileURLToPath(new URL("../src/common/app.js", import.meta.url));
+    const appPath = fileURLToPath(new URL("../src/common/app.mjs", import.meta.url));
     const appSource = fs.readFileSync(appPath, "utf8");
     const appBundle = buildSync({
         stdin: {
@@ -62,7 +62,7 @@ function createBridgeEnvironments(mainVars = {}) {
         format: "iife",
         target: ["es2020"],
     });
-    vm.runInContext(appBundle.outputFiles[0].text, userContext, { filename: "src/common/app.js" });
+    vm.runInContext(appBundle.outputFiles[0].text, userContext, { filename: "src/common/app.mjs" });
 
     return {
         attrs,

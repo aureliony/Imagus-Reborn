@@ -53,7 +53,7 @@ function createVideojsStub(initialSelectedIndex = 0) {
 test("stepMediaFrame seeks audio by 4s without pausing and video by 1/30s while pausing", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { stepMediaFrame } = await import("../src/content/video.js");
+    const { stepMediaFrame } = await import("../src/content/video.mjs");
     let time = 10;
     let paused = false;
     const player = {
@@ -85,8 +85,8 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
 
     try {
         // Re-import app.js setCfg so cfg inside video.js is populated
-        const { createVideoMethods } = await import("../src/content/video.js");
-        const { setCfg } = await import("../src/common/app.js");
+        const { createVideoMethods } = await import("../src/content/video.mjs");
+        const { setCfg } = await import("../src/common/app.mjs");
         setCfg(globalThis.cfg);
 
         const sizes = [];

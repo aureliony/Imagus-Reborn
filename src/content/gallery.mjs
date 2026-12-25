@@ -1,7 +1,7 @@
 "use strict";
 
-import { buildNodes, cfg } from "../common/app.js";
-import { isVideoUrl } from "./video.js";
+import { buildNodes, cfg } from "../common/app.mjs";
+import { isVideoUrl } from "./video.mjs";
 
 export function createGalleryMethods(PVI) {
     return {

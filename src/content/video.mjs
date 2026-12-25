@@ -1,6 +1,6 @@
 "use strict";
 
-import { cfg } from "../common/app.js";
+import { cfg } from "../common/app.mjs";
 
 export function isVideoUrl(src) {
     return (

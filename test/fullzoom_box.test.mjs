@@ -4,7 +4,7 @@ import test from "node:test";
 test("computeFullZoomBox adds wpb to width and hpb to height when unrotated", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { computeFullZoomBox } = await import("../src/content/fullzoom.js");
+    const { computeFullZoomBox } = await import("../src/content/fullzoom.mjs");
     const box = computeFullZoomBox({
         contentW: 800,
         contentH: 600,
@@ -17,7 +17,7 @@ test("computeFullZoomBox adds wpb to width and hpb to height when unrotated", as
 test("computeFullZoomBox swaps box dimensions and computes shift when rotated 90deg", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
-    const { computeFullZoomBox } = await import("../src/content/fullzoom.js");
+    const { computeFullZoomBox } = await import("../src/content/fullzoom.mjs");
     const box = computeFullZoomBox({
         contentW: 800,
         contentH: 600,

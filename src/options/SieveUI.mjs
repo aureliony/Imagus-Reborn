@@ -11,9 +11,9 @@ import "ace-builds/src-noconflict/theme-chrome";
 import "ace-builds/src-noconflict/keybinding-vscode";
 import "./ace-mode-regex.js";
 import beautify from "js-beautify";
-import { app, cfg, buildNodes, Port, readCfg } from "../common/app.js";
-import { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert } from "./options.js";
-import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.js";
+import { app, cfg, buildNodes, Port, readCfg } from "../common/app.mjs";
+import { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert } from "./options.mjs";
+import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.mjs";
 
 const js_beautify = beautify.js;
 

@@ -1,9 +1,9 @@
 "use strict";
 
-import { Port, shortcut, cfg } from "../common/app.js";
-import { Keybindings } from "../common/keybindings.js";
-import { LegacyKeys } from "../common/keybindings-legacy.js";
-import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.js";
+import { Port, shortcut, cfg } from "../common/app.mjs";
+import { Keybindings } from "../common/keybindings.mjs";
+import { LegacyKeys } from "../common/keybindings-legacy.mjs";
+import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.mjs";
 
 export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageReload, shortcutActions }) {
     return {

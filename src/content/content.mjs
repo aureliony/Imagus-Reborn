@@ -1,6 +1,6 @@
 "use strict";
-import { app, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.js";
-import { Grants } from "../common/grants.js";
+import { app, buildNodes, Port, shortcut, cfg, setCfg, getMainWorldVar } from "../common/app.mjs";
+import { Grants } from "../common/grants.mjs";
 import {
     rgxIsSVG,
     shouldResetForStyleChange,
@@ -9,7 +9,7 @@ import {
     checkBG,
     checkIMG as checkIMGHelper,
     getElementsFromPoint as getElementsFromPointHelper,
-} from "./utils.js";
+} from "./utils.mjs";
 import {
     isVideoUrl,
     normalizeVideoSourceEntry,
@@ -19,16 +19,16 @@ import {
     changeMediaSpeed as changeMediaSpeedHelper,
     stepMediaFrame as stepMediaFrameHelper,
     createVideoMethods,
-} from "./video.js";
+} from "./video.mjs";
 import {
     imageSendTo as imageSendToHelper,
     createMediaActionHelpers,
-} from "./media-actions.js";
-import { createCaptionMethods } from "./caption.js";
-import { createGalleryMethods } from "./gallery.js";
-import { createFullzoomMethods, createSetResizeMode, computeFullZoomBox } from "./fullzoom.js";
-import { createResolverMethods } from "./resolver.js";
-import { createShortcutMethods, createShortcutActions } from "./shortcuts.js";
+} from "./media-actions.mjs";
+import { createCaptionMethods } from "./caption.mjs";
+import { createGalleryMethods } from "./gallery.mjs";
+import { createFullzoomMethods, createSetResizeMode, computeFullZoomBox } from "./fullzoom.mjs";
+import { createResolverMethods } from "./resolver.mjs";
+import { createShortcutMethods, createShortcutActions } from "./shortcuts.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;

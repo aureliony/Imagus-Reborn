@@ -6,7 +6,7 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
     const sent = [];
     globalThis.chrome = { runtime: { sendMessage: async m => { sent.push(m); } } };
 
-    const { createMediaActionHelpers } = await import("../src/content/media-actions.js");
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
 
     for (const trg of [{}, { IMGS_c: true }, { href: "https://example.com/post/1" }]) {
         const PVI = {
