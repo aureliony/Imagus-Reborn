@@ -38,7 +38,7 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
 
     let moved;
     const cache = createMediaCache();
-    const PVI = {
+    const viewer = {
         state: 4,
         fullZm: 1,
         resizeMode: RESIZE_MODE.ZOOMLOCK,
@@ -53,7 +53,7 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
         }
     };
     const methods = createFullzoomMethods(
-        PVI,
+        viewer,
         {},
         {},
         {

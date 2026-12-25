@@ -4,19 +4,19 @@ import { buildNodes, cfg } from "../common/app.mjs";
 import { isVideoUrl } from "./video.mjs";
 
 /**
- * @param {object} PVI
+ * @param {object} viewer
  * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry> }} deps
  */
-export function createGalleryMethods(PVI, { cache, timers }) {
+export function createGalleryMethods(viewer, { cache, timers }) {
     return {
         album: function (idx, manual) {
             var s, i;
-            if (!PVI.TRG || !PVI.TRG.IMGS_album) return;
-            var album = cache.getAlbum(PVI.TRG.IMGS_album);
+            if (!viewer.TRG || !viewer.TRG.IMGS_album) return;
+            var album = cache.getAlbum(viewer.TRG.IMGS_album);
             if (!album || album.length < 2) return;
-            if (!PVI.fullZm && timers.has("no_anim_in_album")) {
+            if (!viewer.fullZm && timers.has("no_anim_in_album")) {
                 timers.clear("no_anim_in_album");
-                PVI.DIV.style.transition = "all 0s";
+                viewer.DIV.style.transition = "all 0s";
             }
             switch (typeof idx) {
                 case "boolean":
@@ -57,16 +57,16 @@ export function createGalleryMethods(PVI, { cache, timers }) {
                 idx = idx < 0 ? s + idx : idx;
             } else idx = Math.max(1, Math.min(idx, album.length - 1));
             s = album[0];
-            if (s === idx && manual && PVI.state > 3) return;
+            if (s === idx && manual && viewer.state > 3) return;
             album[0] = idx;
-            album[idx] = PVI.parseExtensionItem(album[idx]) || album[idx];
+            album[idx] = viewer.parseExtensionItem(album[idx]) || album[idx];
 
-            PVI.gallery(1);
-            PVI.resetNode(PVI.TRG, true);
-            PVI.hideCaption({ resetTime: true });
-            if (PVI.CAP) PVI.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
-            PVI.prepareCaption(PVI.TRG, album[idx][1]);
-            PVI.set(album[idx][0]);
+            viewer.gallery(1);
+            viewer.resetNode(viewer.TRG, true);
+            viewer.hideCaption({ resetTime: true });
+            if (viewer.CAP) viewer.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
+            viewer.prepareCaption(viewer.TRG, album[idx][1]);
+            viewer.set(album[idx][0]);
 
             s =
                 (s <= idx && !(s === 1 && idx === album.length - 1)) ||
@@ -77,31 +77,31 @@ export function createGalleryMethods(PVI, { cache, timers }) {
             var until = cfg.hz.preload < 3 ? 1 : 3;
             while (i++ <= until) {
                 if (!album[idx + i * s] || idx + i * s < 1) return;
-                PVI._preload(album[idx + i * s][0]);
+                viewer._preload(album[idx + i * s][0]);
             }
         },
 
         gallery: function (state) {
-            let album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+            let album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
             if (album.length < 2) return;
 
-            PVI.galleryState = state ?? (PVI.galleryState === 2 ? 1 : 2);
+            viewer.galleryState = state ?? (viewer.galleryState === 2 ? 1 : 2);
 
-            PVI.GLR.style.display = PVI.galleryState === 2 ? "" : "none";
+            viewer.GLR.style.display = viewer.galleryState === 2 ? "" : "none";
 
-            if (PVI.galleryState === 0) {
-                PVI.GLR.scrollTop = 0;
-                PVI.GLR.textContent = "";
-            } else if (PVI.galleryState === 1) {
+            if (viewer.galleryState === 0) {
+                viewer.GLR.scrollTop = 0;
+                viewer.GLR.textContent = "";
+            } else if (viewer.galleryState === 1) {
                 if (state === undefined) {
-                    PVI.album(0);
+                    viewer.album(0);
                 }
             } else {
-                PVI.fzEnable();
-                PVI.PLAYER?.pause();
-                PVI.resetNode(PVI.TRG, true);
+                viewer.fzEnable();
+                viewer.PLAYER?.pause();
+                viewer.resetNode(viewer.TRG, true);
 
-                if (!PVI.GLR.childElementCount) {
+                if (!viewer.GLR.childElementCount) {
                     let nodes = [];
                     for (let i = 1; i < album.length; i++) {
                         if (!album[i]?.[0]) continue;
@@ -109,7 +109,7 @@ export function createGalleryMethods(PVI, { cache, timers }) {
                         let preview = album[i][2];
                         if (Array.isArray(src)) src = src[0];
                         if (!src) continue;
-                        if (src[0] === "#") src = PVI.httpPrepend(src.slice(1));
+                        if (src[0] === "#") src = viewer.httpPrepend(src.slice(1));
                         let video = isVideoUrl(src) || album[i][1]?.includes(` type="videojs"`);
 
                         nodes.push({
@@ -128,14 +128,14 @@ export function createGalleryMethods(PVI, { cache, timers }) {
                             ]
                         });
                     }
-                    buildNodes(PVI.GLR, nodes);
+                    buildNodes(viewer.GLR, nodes);
                     setTimeout(() => {
-                        PVI.GLR.scrollTop = 0;
+                        viewer.GLR.scrollTop = 0;
                     }, 100);
                 } else if (state === undefined) {
                     setTimeout(
                         () =>
-                            PVI.GLR.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({
+                            viewer.GLR.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({
                                 block: "center"
                             }),
                         100
@@ -150,12 +150,12 @@ export function createGalleryMethods(PVI, { cache, timers }) {
                     Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio))
                 );
                 const h = Math.max(2, Math.ceil(album.length / w));
-                PVI.DIV.style.setProperty("--gallery-grid-size", `${cfg.hz.galleryGridSize}px`);
-                PVI.GLR._height =
+                viewer.DIV.style.setProperty("--gallery-grid-size", `${cfg.hz.galleryGridSize}px`);
+                viewer.GLR._height =
                     Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
-                PVI.GLR._width = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth / 1.2)) + 16;
-                PVI.set(
-                    `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`
+                viewer.GLR._width = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth / 1.2)) + 16;
+                viewer.set(
+                    `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${viewer.GLR._width}" height="${viewer.GLR._height}"></svg>`
                 );
             }
         },
@@ -166,17 +166,17 @@ export function createGalleryMethods(PVI, { cache, timers }) {
                 return;
             }
             let idx = ev.target.dataset.idx;
-            PVI.album("" + idx);
+            viewer.album("" + idx);
         },
 
         hiResToggle: function (e) {
-            if (PVI.TRG.IMGS_HD_stack) {
-                PVI.hideCaption();
-                PVI.TRG.IMGS_HD = !PVI.TRG.IMGS_HD;
-                const stack = PVI.TRG.IMGS_c || PVI.TRG.IMGS_c_resolved;
-                delete PVI.TRG.IMGS_c;
-                PVI.set(PVI.TRG.IMGS_HD_stack);
-                PVI.TRG.IMGS_HD_stack = stack;
+            if (viewer.TRG.IMGS_HD_stack) {
+                viewer.hideCaption();
+                viewer.TRG.IMGS_HD = !viewer.TRG.IMGS_HD;
+                const stack = viewer.TRG.IMGS_c || viewer.TRG.IMGS_c_resolved;
+                delete viewer.TRG.IMGS_c;
+                viewer.set(viewer.TRG.IMGS_HD_stack);
+                viewer.TRG.IMGS_HD_stack = stack;
             }
             if (e?.shiftKey) {
                 cfg.hz.hiRes = !cfg.hz.hiRes;
@@ -184,13 +184,13 @@ export function createGalleryMethods(PVI, { cache, timers }) {
         },
 
         switchToHiResInFZ: function () {
-            if (!PVI.fullZm || !PVI.TRG || cfg.hz.hiResOnFZ < 1) return false;
-            if (PVI.TRG.IMGS_HD !== false) return false;
-            if (PVI.IMG.naturalWidth < 800 && PVI.IMG.naturalHeight < 800) return false;
-            var ratio = PVI.IMG.naturalWidth / PVI.IMG.naturalHeight;
+            if (!viewer.fullZm || !viewer.TRG || cfg.hz.hiResOnFZ < 1) return false;
+            if (viewer.TRG.IMGS_HD !== false) return false;
+            if (viewer.IMG.naturalWidth < 800 && viewer.IMG.naturalHeight < 800) return false;
+            var ratio = viewer.IMG.naturalWidth / viewer.IMG.naturalHeight;
             if ((ratio < 1 ? 1 / ratio : ratio) < cfg.hz.hiResOnFZ) return false;
-            PVI.show("load");
-            PVI.hiResToggle();
+            viewer.show("load");
+            viewer.hiResToggle();
             return true;
         }
     };

@@ -4,13 +4,13 @@ import { Port, cfg } from "../common/app.mjs";
 import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.mjs";
 
 /**
- * @param {object} PVI
+ * @param {object} viewer
  * @param {Window} win
  * @param {Document} doc
  * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry>, isDisabled: Function, isUrlIgnored: Function, getElementsFromPoint: Function, getTopWinSize: Function }} deps
  */
 export function createResolverMethods(
-    PVI,
+    viewer,
     win,
     doc,
     { cache, timers, isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }
@@ -27,7 +27,7 @@ export function createResolverMethods(
             ) {
                 return;
             }
-            PVI.resetNode(target);
+            viewer.resetNode(target);
         },
 
         onAttrChange: function (e) {
@@ -47,14 +47,14 @@ export function createResolverMethods(
                 case "src":
                 case "title":
                 case "alt":
-                    if (target === PVI.TRG) PVI.nodeToReset = target;
-                    else PVI.resetNode(target);
+                    if (target === viewer.TRG) viewer.nodeToReset = target;
+                    else viewer.resetNode(target);
             }
             e.stopPropagation();
         },
 
         listen_attr_changes: function (node) {
-            PVI.mutObserver?.observe(node, PVI.mutObserverConf);
+            viewer.mutObserver?.observe(node, viewer.mutObserverConf);
         },
 
         resetAllNodes: function () {
@@ -63,7 +63,7 @@ export function createResolverMethods(
             );
             nodes.forEach(function (el) {
                 if (el.IMGS_c !== undefined || el.IMGS_c_resolved !== undefined) {
-                    PVI.resetNode(el);
+                    viewer.resetNode(el);
                 }
             });
         },
@@ -85,7 +85,7 @@ export function createResolverMethods(
             );
             if (childNodes.length)
                 [].forEach.call(childNodes, function (el) {
-                    if (el.IMGS_c) PVI.resetNode(el);
+                    if (el.IMGS_c) viewer.resetNode(el);
                 });
         },
 
@@ -116,7 +116,7 @@ export function createResolverMethods(
                           el.naturalHeight < 3 ||
                           el.style.opacity === "0"
                         : !/\S/.test(el.textContent)) &&
-                    !PVI.getBgUrl(el.style.backgroundImage)
+                    !viewer.getBgUrl(el.style.backgroundImage)
                 ) {
                     p = el.previousElementSibling;
                     [p && p.previousElementSibling, p, el.nextElementSibling].some(function (sib) {
@@ -139,23 +139,23 @@ export function createResolverMethods(
             imgs = { imgSRC_o: el.currentSrc || el.src || el.data || null };
             if (!imgs.imgSRC_o && el.localName === "image") {
                 imgs.imgSRC_o = el.getAttributeNS("http://www.w3.org/1999/xlink", "href");
-                if (imgs.imgSRC_o) imgs.imgSRC_o = PVI.normalizeURL(imgs.imgSRC_o);
+                if (imgs.imgSRC_o) imgs.imgSRC_o = viewer.normalizeURL(imgs.imgSRC_o);
                 else delete imgs.imgSRC_o;
             }
             if (imgs.imgSRC_o) {
-                if (!isHTMLElement) imgs.imgSRC_o = PVI.normalizeURL(imgs.imgSRC_o);
+                if (!isHTMLElement) imgs.imgSRC_o = viewer.normalizeURL(imgs.imgSRC_o);
                 else if (
                     (el.naturalWidth > 0 && el.naturalWidth < 3) ||
                     (el.naturalHeight > 0 && el.naturalHeight < 3)
                 )
                     imgs.imgSRC_o = null;
-                if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(PVI.rgxHTTPs, "");
+                if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(viewer.rgxHTTPs, "");
             }
             if (!isHTMLElement) return imgs.imgSRC ? imgs : null;
-            imgs.imgBG_o = PVI.getBgUrl(el.style.backgroundImage);
+            imgs.imgBG_o = viewer.getBgUrl(el.style.backgroundImage);
             if (!imgs.imgBG_o && el.parentNode) {
                 p = el.parentNode;
-                const bgUrl = PVI.getBgUrl(p.style?.backgroundImage);
+                const bgUrl = viewer.getBgUrl(p.style?.backgroundImage);
                 if (
                     p.offsetParent === el.offsetParent &&
                     bgUrl &&
@@ -173,14 +173,14 @@ export function createResolverMethods(
             );
             if (!imgs.imgBG_o || imgs.imgBG_o.length !== 1) return imgs.imgSRC ? imgs : null;
             el = imgs.imgBG_o[0];
-            imgs.imgBG_o = PVI.normalizeURL(el.slice(/'|"/.test(el[4]) ? 5 : 4));
-            imgs.imgBG = imgs.imgBG_o.replace(PVI.rgxHTTPs, "");
+            imgs.imgBG_o = viewer.normalizeURL(el.slice(/'|"/.test(el[4]) ? 5 : 4));
+            imgs.imgBG = imgs.imgBG_o.replace(viewer.rgxHTTPs, "");
             return imgs;
         },
 
         _replace: function (rule, addr, http, param, to, trg) {
             var ret, i;
-            if (typeof to === "function") PVI.node = trg;
+            if (typeof to === "function") viewer.node = trg;
             var r = to ? addr.replace(rule[param], to) : addr;
             if (typeof to === "function") {
                 if (r === "") return 2;
@@ -192,7 +192,7 @@ export function createResolverMethods(
                     for (i = 0; i < r.length; ++i) {
                         if (i > 0) r[i] = prefixSuffix[0] + r[i];
                         if (i !== r.length - 1) r[i] += prefixSuffix[1];
-                        r[i] = PVI._replace(rule, r[i], http, param, "", trg);
+                        r[i] = viewer._replace(rule, r[i], http, param, "", trg);
                         if (Array.isArray(r[i])) ret = ret.concat(r[i]);
                         else ret.push(r[i]);
                     }
@@ -205,7 +205,7 @@ export function createResolverMethods(
             )
                 r = decodeURIComponent(decodeURIComponent(r));
             if (to[0] === "#" && r[0] !== "#") r = "#" + r.replace("#", "");
-            r = PVI.httpPrepend(r, http);
+            r = viewer.httpPrepend(r, http);
             ret = r.indexOf("#", 1);
             if (ret > 1 && (ret = [ret, r.indexOf("#", ret + 1)])[1] > 1) {
                 ret = r.slice(ret[0], ret[1] + 1);
@@ -224,18 +224,18 @@ export function createResolverMethods(
         },
         replace: function (rule, addr, http, param, trg) {
             var ret, i, j;
-            if (PVI.toFunction(rule, "to") === false) return 1;
+            if (viewer.toFunction(rule, "to") === false) return 1;
             if (trg.IMGS_TRG) trg = trg.IMGS_TRG;
             http = http.slice(0, http.length - addr.length);
             if (Array.isArray(rule.to)) {
                 ret = [];
                 for (i = 0; i < rule.to.length; ++i) {
-                    j = PVI._replace(rule, addr, http, param, rule.to[i], trg);
+                    j = viewer._replace(rule, addr, http, param, rule.to[i], trg);
                     if (Array.isArray(j)) ret = ret.concat(j);
                     else ret.push(j);
                 }
-            } else if (rule.to) ret = PVI._replace(rule, addr, http, param, rule.to, trg);
-            else ret = PVI.httpPrepend(addr, http);
+            } else if (rule.to) ret = viewer._replace(rule, addr, http, param, rule.to, trg);
+            else ret = viewer.httpPrepend(addr, http);
             return ret;
         },
 
@@ -250,10 +250,10 @@ export function createResolverMethods(
                             "var $ = arguments; " +
                             (inline ? "return " : "") +
                             rule[param].slice(1)
-                    ).bind(PVI);
+                    ).bind(viewer);
                 } catch (ex) {
                     console.error(cfg.app?.name + ": " + param + " - " + ex.message);
-                    if (cfg.hz.debugRules) PVI.showMsg("❌ " + ex.message);
+                    if (cfg.hz.debugRules) viewer.showMsg("❌ " + ex.message);
                     return false;
                 }
             }
@@ -263,16 +263,16 @@ export function createResolverMethods(
             if (preDomain)
                 url = url.replace(/^(?!#?(?:https?:|\/\/|data:)|$)(#?)/, "$1" + preDomain);
             if (url[1] === "/")
-                if (url[0] === "/") url = PVI.pageProtocol + url;
+                if (url[0] === "/") url = viewer.pageProtocol + url;
                 else if (url[0] === "#" && url[2] === "/")
-                    url = "#" + PVI.pageProtocol + url.slice(1);
+                    url = "#" + viewer.pageProtocol + url.slice(1);
             return url;
         },
 
         normalizeURL: function (url) {
-            if (url[1] === "/" && url[0] === "/") url = PVI.pageProtocol + url;
-            PVI.HLP.href = url;
-            return PVI.HLP.href;
+            if (url[1] === "/" && url[0] === "/") url = viewer.pageProtocol + url;
+            viewer.HLP.href = url;
+            return viewer.HLP.href;
         },
 
         getBgUrl: function (str) {
@@ -304,7 +304,7 @@ export function createResolverMethods(
             else if (rule.skip_resolve)
                 if (typeof cfg.sieve[rule.id].res === "function") {
                     params.url = [URL];
-                    return PVI.onMessage({
+                    return viewer.onMessage({
                         cmd: "resolved",
                         id: -1,
                         m: false,
@@ -314,12 +314,12 @@ export function createResolverMethods(
                 } else delete rule.skip_resolve;
             if (
                 !cfg.hz.waitHide &&
-                ((PVI.fireHide && PVI.state > 2) ||
-                    PVI.state === 2 ||
-                    (PVI.hideTime && Date.now() - PVI.hideTime < 200))
+                ((viewer.fireHide && viewer.state > 2) ||
+                    viewer.state === 2 ||
+                    (viewer.hideTime && Date.now() - viewer.hideTime < 200))
             )
                 nowait = true;
-            if (!PVI.resolve_delay) timers.clear("resolver");
+            if (!viewer.resolve_delay) timers.clear("resolver");
             trg.IMGS_c_resolved = { URL: URL, params: params };
             timers.setTimeout(
                 "resolver",
@@ -328,10 +328,10 @@ export function createResolverMethods(
                         cmd: "resolve",
                         url: URL,
                         params: params,
-                        id: PVI.resolving.push(trg) - 1
+                        id: viewer.resolving.push(trg) - 1
                     });
                 },
-                PVI.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay))
+                viewer.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay))
             );
             return null;
         },
@@ -355,7 +355,7 @@ export function createResolverMethods(
                     }
                 }
                 if (!n.href && n.localName === "a") {
-                    if (n.href === "") PVI.listen_attr_changes(n);
+                    if (n.href === "") viewer.listen_attr_changes(n);
                     break;
                 }
                 n.href ||= "";
@@ -396,9 +396,9 @@ export function createResolverMethods(
                                     trgRect.top - 10 <= elRect.top &&
                                     trgRect.bottom + 10 >= elRect.bottom
                                 )
-                                    imgs = PVI.getImages(tmp_el[i], true);
+                                    imgs = viewer.getImages(tmp_el[i], true);
                             }
-                            if (PVI.TRG) PVI.TRG.IMGS_MEDIA = tmp_el[i];
+                            if (viewer.TRG) viewer.TRG.IMGS_MEDIA = tmp_el[i];
                             break;
                         }
                     }
@@ -410,9 +410,9 @@ export function createResolverMethods(
                         if (!tmp_el) continue;
                         n = { href: tmp_el };
                     }
-                    n.href = PVI.normalizeURL(n.href);
+                    n.href = viewer.normalizeURL(n.href);
                 }
-                URL = n.href.replace(PVI.rgxHTTPs, "");
+                URL = n.href.replace(viewer.rgxHTTPs, "");
                 if (imgs && (URL === imgs.imgSRC || URL === imgs.imgBG)) break;
                 for (i = 0; (rule = cfg.sieve[i]); ++i) {
                     if (!(rule.link && rule.link.test(URL))) {
@@ -422,7 +422,7 @@ export function createResolverMethods(
                         else continue;
                     }
                     if (rule.useimg && rule.img) {
-                        if (!imgs) imgs = PVI.getImages(trg);
+                        if (!imgs) imgs = viewer.getImages(trg);
                         if (imgs) {
                             if (imgs.imgSRC && rule.img.test(imgs.imgSRC)) {
                                 use_img = [i, false];
@@ -453,11 +453,11 @@ export function createResolverMethods(
                     if (rule.res && (!tmp_el || (!rule.to && rule.url))) {
                         if (win.location.href.replace(rgxHash, "") === n.href.replace(rgxHash, ""))
                             break;
-                        if (PVI.toFunction(rule, "url", true) === false) return 1;
-                        if (typeof rule.url === "function") PVI.node = trg;
+                        if (viewer.toFunction(rule, "url", true) === false) return 1;
+                        if (typeof rule.url === "function") viewer.node = trg;
                         ret = rule.url ? URL.replace(rule[tmp_el ? "img" : "link"], rule.url) : URL;
-                        ret = PVI.resolve(
-                            PVI.httpPrepend(
+                        ret = viewer.resolve(
+                            viewer.httpPrepend(
                                 ret || URL,
                                 n.href.slice(0, n.href.length - URL.length)
                             ),
@@ -471,7 +471,7 @@ export function createResolverMethods(
                             },
                             trg.IMGS_TRG || trg
                         );
-                    } else ret = PVI.replace(rule, URL, n.href, tmp_el ? "img" : "link", trg);
+                    } else ret = viewer.replace(rule, URL, n.href, tmp_el ? "img" : "link", trg);
                     if (ret === 1) return 1;
                     else if (ret === 2) ret = false;
                     if (
@@ -489,7 +489,7 @@ export function createResolverMethods(
                 break;
             } while (++i < 5 && (n = n.parentNode));
             if (!ret && ret !== null) {
-                imgs = PVI.getImages(trg) || imgs;
+                imgs = viewer.getImages(trg) || imgs;
                 if (imgs && (imgs.imgSRC || imgs.imgBG)) {
                     if (typeof use_img === "object") {
                         i = use_img[0];
@@ -523,11 +523,11 @@ export function createResolverMethods(
                                 imgs = imgs.imgBG_o;
                             }
                             if (!rule.to && rule.res && rule.url) {
-                                if (PVI.toFunction(rule, "url", true) === false) return 1;
-                                if (typeof rule.url === "function") PVI.node = trg;
+                                if (viewer.toFunction(rule, "url", true) === false) return 1;
+                                if (typeof rule.url === "function") viewer.node = trg;
                                 ret = URL.replace(rule.img, rule.url);
-                                ret = PVI.resolve(
-                                    PVI.httpPrepend(ret, imgs.slice(0, imgs.length - URL.length)),
+                                ret = viewer.resolve(
+                                    viewer.httpPrepend(ret, imgs.slice(0, imgs.length - URL.length)),
                                     {
                                         id: i,
                                         $: [imgs].concat((URL.match(rule.img) || []).slice(1)),
@@ -536,7 +536,7 @@ export function createResolverMethods(
                                     },
                                     trg.IMGS_TRG || trg
                                 );
-                            } else ret = PVI.replace(rule, URL, imgs, "img", trg);
+                            } else ret = viewer.replace(rule, URL, imgs, "img", trg);
                             if (ret === 1) return 1;
                             else if (ret === 2) return false;
                             if (trg.nodeType === 1) {
@@ -557,7 +557,7 @@ export function createResolverMethods(
                 if ((trg.nodeType !== 1 && ret === trg.href) || trg.IMGS_loop_count > 5)
                     return false;
                 rule = ret;
-                ret = PVI.find({
+                ret = viewer.find({
                     href: ret,
                     IMGS_TRG: trg.IMGS_TRG || trg,
                     IMGS_loop_count: 1 + (trg.IMGS_loop_count || 0)
@@ -628,15 +628,15 @@ export function createResolverMethods(
                         else continue;
                         if (srcItem[1] > rule.naturalWidth) {
                             rule.naturalWidth = srcItem[1];
-                            PVI.HLP.href = srcItem[0];
-                            rule.src = PVI.HLP.href;
+                            viewer.HLP.href = srcItem[0];
+                            rule.src = viewer.HLP.href;
                         }
                     }
                 }
                 if (rule.src && trg.naturalWidth > 0)
                     rule.naturalHeight *= rule.naturalWidth / trg.naturalWidth;
-                if (rule.src && PVI.isEnlargeable(trg, rule)) rule = rule.src;
-                else if (PVI.isEnlargeable(trg)) rule = trg.currentSrc || trg.src;
+                if (rule.src && viewer.isEnlargeable(trg, rule)) rule = rule.src;
+                else if (viewer.isEnlargeable(trg)) rule = trg.currentSrc || trg.src;
                 else rule = null;
                 var oParent = trg;
                 i = 0;
@@ -663,7 +663,7 @@ export function createResolverMethods(
                         break;
                     }
                     if (oParent.offsetWidth <= 32 || oParent.offsetHeight <= 32) continue;
-                    if (!PVI.isEnlargeable(oParent, trg, true)) continue;
+                    if (!viewer.isEnlargeable(oParent, trg, true)) continue;
                     rule = trg.currentSrc || trg.src;
                     trg.IMGS_fallback_zoom = trg.IMGS_fallback_zoom
                         ? [trg.IMGS_fallback_zoom, rule]
@@ -685,7 +685,7 @@ export function createResolverMethods(
                 }
             }
             if (!ret && ret !== null) {
-                if (attrModNode) PVI.listen_attr_changes(attrModNode);
+                if (attrModNode) viewer.listen_attr_changes(attrModNode);
                 return ret;
             }
             if (use_img && imgs) {
@@ -714,8 +714,8 @@ export function createResolverMethods(
                     trg.href
                 )
                     delete trg.IMGS_caption;
-                else PVI.prepareCaption(trg, trg.IMGS_caption);
-            if (attrModNode) PVI.listen_attr_changes(attrModNode);
+                else viewer.prepareCaption(trg, trg.IMGS_caption);
+            if (attrModNode) viewer.listen_attr_changes(attrModNode);
             return ret;
         }
     };

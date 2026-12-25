@@ -22,7 +22,7 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
             ["https://example.com/3.jpg"]
         ]);
 
-        const PVI = {
+        const viewer = {
             TRG: { IMGS_album: "a1" },
             cache,
             GLR: { style: {}, childElementCount: 1 },
@@ -31,11 +31,11 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
             resetNode() {},
             set() {}
         };
-        const { gallery } = createGalleryMethods(PVI, { cache, timers });
+        const { gallery } = createGalleryMethods(viewer, { cache, timers });
         gallery(2);
 
-        assert.ok(Number.isFinite(PVI.GLR._width) && PVI.GLR._width > 0);
-        assert.ok(Number.isFinite(PVI.GLR._height) && PVI.GLR._height > 0);
+        assert.ok(Number.isFinite(viewer.GLR._width) && viewer.GLR._width > 0);
+        assert.ok(Number.isFinite(viewer.GLR._height) && viewer.GLR._height > 0);
     } finally {
         globalThis.window = prevWindow;
         globalThis.chrome = prevChrome;

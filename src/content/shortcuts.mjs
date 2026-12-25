@@ -6,7 +6,7 @@ import { LegacyKeys } from "../common/keybindings-legacy.mjs";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.mjs";
 
 export function createShortcutMethods(
-    PVI,
+    viewer,
     win,
     { isDisabled, enableUntilPageReload, shortcutActions }
 ) {
@@ -14,77 +14,77 @@ export function createShortcutMethods(
         trackModifierTap: function (e) {
             if (e.repeat) return;
             // a new modifier press ends any earlier tap, so a second modifier makes it a chord
-            PVI.cancelModifierTap();
+            viewer.cancelModifierTap();
 
             const [modifier, combination] = shortcut.key(e);
             if (combination !== modifier || e.metaKey) return;
-            if (modifier === cfg.hz.actTrigger || !PVI.keymap?.entriesFor(modifier).length) return;
+            if (modifier === cfg.hz.actTrigger || !viewer.keymap?.entriesFor(modifier).length) return;
 
-            PVI.tappedModifier = modifier;
-            win.addEventListener("keyup", PVI.keyup_modifierTap, true);
-            win.addEventListener("mousedown", PVI.cancelModifierTap, true);
-            win.addEventListener("wheel", PVI.cancelModifierTap, { capture: true, passive: true });
+            viewer.tappedModifier = modifier;
+            win.addEventListener("keyup", viewer.keyup_modifierTap, true);
+            win.addEventListener("mousedown", viewer.cancelModifierTap, true);
+            win.addEventListener("wheel", viewer.cancelModifierTap, { capture: true, passive: true });
         },
         cancelModifierTap: function () {
-            if (!PVI.tappedModifier) return;
-            PVI.tappedModifier = null;
-            win.removeEventListener("keyup", PVI.keyup_modifierTap, true);
-            win.removeEventListener("mousedown", PVI.cancelModifierTap, true);
-            win.removeEventListener("wheel", PVI.cancelModifierTap, true);
+            if (!viewer.tappedModifier) return;
+            viewer.tappedModifier = null;
+            win.removeEventListener("keyup", viewer.keyup_modifierTap, true);
+            win.removeEventListener("mousedown", viewer.cancelModifierTap, true);
+            win.removeEventListener("wheel", viewer.cancelModifierTap, true);
         },
         keyup_modifierTap: function (e) {
-            const chord = PVI.tappedModifier;
+            const chord = viewer.tappedModifier;
             if (!chord || shortcut.key(e)[0] !== chord) return;
-            PVI.cancelModifierTap();
-            if (PVI.iFrame) {
+            viewer.cancelModifierTap();
+            if (viewer.iFrame) {
                 chrome.runtime.sendMessage({ cmd: "from_frame", event: serializeEvent(e) });
                 return;
             }
-            const match = PVI.resolveShortcut(chord, e);
+            const match = viewer.resolveShortcut(chord, e);
             if (match) shortcutActions[match.action.id](e);
         },
         keyup_freeze: function (e) {
             if (!e || shortcut.key(e)[0] === cfg.hz.actTrigger) {
-                PVI.freeze = !isDisabled();
-                PVI.keyup_freeze_on = false;
-                win.removeEventListener("keyup", PVI.keyup_freeze, true);
+                viewer.freeze = !isDisabled();
+                viewer.keyup_freeze_on = false;
+                win.removeEventListener("keyup", viewer.keyup_freeze, true);
             }
         },
 
         keyup_pause: function (e) {
-            if (!PVI.pauseIsDown) return;
-            if (shortcut.key(e)[0] !== PVI.pauseKey) return;
+            if (!viewer.pauseIsDown) return;
+            if (shortcut.key(e)[0] !== viewer.pauseKey) return;
 
-            if (!PVI.PLAYER) {
-                PVI.pauseIsDown = 0;
-                win.removeEventListener("keyup", PVI.keyup_pause, true);
+            if (!viewer.PLAYER) {
+                viewer.pauseIsDown = 0;
+                win.removeEventListener("keyup", viewer.keyup_pause, true);
                 return;
             }
-            PVI.PLAYER.options({
-                inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
+            viewer.PLAYER.options({
+                inactivityTimeout: viewer.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
             });
-            PVI.PLAYER.controls(cfg.hz.hideControlsDelay >= 0 || PVI.PLAYER._isAudio);
-            PVI.PLAYER.userActive(PVI.PLAYER._isAudio || cfg.hz.hideControlsDelay === 0);
-            if (PVI.pauseIsDown === 1) {
-                PVI.playerIsPaused = !PVI.PLAYER.paused();
-            } else if (PVI.pauseIsDown === 2) {
-                PVI.PLAYER.playbackRate(1);
+            viewer.PLAYER.controls(cfg.hz.hideControlsDelay >= 0 || viewer.PLAYER._isAudio);
+            viewer.PLAYER.userActive(viewer.PLAYER._isAudio || cfg.hz.hideControlsDelay === 0);
+            if (viewer.pauseIsDown === 1) {
+                viewer.playerIsPaused = !viewer.PLAYER.paused();
+            } else if (viewer.pauseIsDown === 2) {
+                viewer.PLAYER.playbackRate(1);
             }
-            if (PVI.playerIsPaused) {
-                PVI.PLAYER.pause();
+            if (viewer.playerIsPaused) {
+                viewer.PLAYER.pause();
             } else {
-                PVI.PLAYER.play();
+                viewer.PLAYER.play();
             }
-            PVI.pauseIsDown = 0;
-            win.removeEventListener("keyup", PVI.keyup_pause, true);
+            viewer.pauseIsDown = 0;
+            win.removeEventListener("keyup", viewer.keyup_pause, true);
         },
 
         key_action: function (e) {
             if (!cfg) return;
-            if (e?.type) PVI.lastEvent = e;
+            if (e?.type) viewer.lastEvent = e;
 
-            if (PVI.iFrame) {
-                if (PVI.state >= 0 && !e.defaultPrevented) {
+            if (viewer.iFrame) {
+                if (viewer.state >= 0 && !e.defaultPrevented) {
                     chrome.runtime.sendMessage({
                         cmd: "from_frame",
                         action: "key_action",
@@ -92,56 +92,56 @@ export function createShortcutMethods(
                     });
                     // a release ends a tap in its own listener (keyup_modifierTap)
                     if (e.type !== "keyup") {
-                        if (shortcut.isModifier(e)) PVI.trackModifierTap(e);
-                        else PVI.cancelModifierTap();
+                        if (shortcut.isModifier(e)) viewer.trackModifierTap(e);
+                        else viewer.cancelModifierTap();
                     }
                 }
                 return;
             }
 
             if (e.type === "keyup") {
-                PVI.setCursorHint(e);
+                viewer.setCursorHint(e);
                 return;
             }
 
             if (shortcut.isModifier(e)) {
-                PVI.trackModifierTap(e);
-                if (PVI.keyup_freeze_on || typeof PVI.freeze === "number") return;
-                if (!e.repeat && PVI.fullZm && (e.shiftKey || e.altKey || e.ctrlKey)) PVI.m_move(e);
+                viewer.trackModifierTap(e);
+                if (viewer.keyup_freeze_on || typeof viewer.freeze === "number") return;
+                if (!e.repeat && viewer.fullZm && (e.shiftKey || e.altKey || e.ctrlKey)) viewer.m_move(e);
                 if (e.repeat || shortcut.key(e)[0] !== cfg.hz.actTrigger) return;
-                if (PVI.fireHide && PVI.state < 3)
-                    if (isDisabled()) PVI.m_over({ relatedTarget: PVI.TRG });
-                    else PVI.load(PVI.SRC === null ? PVI.TRG.IMGS_c_resolved : PVI.SRC);
+                if (viewer.fireHide && viewer.state < 3)
+                    if (isDisabled()) viewer.m_over({ relatedTarget: viewer.TRG });
+                    else viewer.load(viewer.SRC === null ? viewer.TRG.IMGS_c_resolved : viewer.SRC);
                 enableUntilPageReload();
-                PVI.keyup_freeze_on = true;
-                win.addEventListener("keyup", PVI.keyup_freeze, true);
+                viewer.keyup_freeze_on = true;
+                win.addEventListener("keyup", viewer.keyup_freeze, true);
                 return;
             }
 
-            PVI.cancelModifierTap();
+            viewer.cancelModifierTap();
 
             if (!e.repeat) {
-                if (PVI.keyup_freeze_on) PVI.keyup_freeze();
-            } else if (PVI.freeze === false && !PVI.fullZm && PVI.lastScrollTRG) {
-                PVI.mover({ target: PVI.lastScrollTRG });
+                if (viewer.keyup_freeze_on) viewer.keyup_freeze();
+            } else if (viewer.freeze === false && !viewer.fullZm && viewer.lastScrollTRG) {
+                viewer.mover({ target: viewer.lastScrollTRG });
             }
 
             const chord = shortcut.chord(e);
-            if (!chord || !PVI.keymap) return;
-            const match = PVI.resolveShortcut(chord, e);
+            if (!chord || !viewer.keymap) return;
+            const match = viewer.resolveShortcut(chord, e);
             if (!match) return;
             if (shortcutActions[match.action.id](e) !== false) pdsp(e);
         },
 
         shortcutContext: function () {
             return {
-                pending: PVI.state < 3 && !!PVI.fireHide,
-                popup: PVI.state > 2 || !!PVI.LDR_msg,
-                visible: PVI.state === 4,
-                fullZm: !!PVI.fullZm,
-                album: !!PVI.TRG?.IMGS_album,
-                video: PVI.isVideo(),
-                image: PVI.CNT === PVI.IMG,
+                pending: viewer.state < 3 && !!viewer.fireHide,
+                popup: viewer.state > 2 || !!viewer.LDR_msg,
+                visible: viewer.state === 4,
+                fullZm: !!viewer.fullZm,
+                album: !!viewer.TRG?.IMGS_album,
+                video: viewer.isVideo(),
+                image: viewer.CNT === viewer.IMG,
                 singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
             };
         },
@@ -149,7 +149,7 @@ export function createShortcutMethods(
         // Finds the binding a chord runs right now, if any, for the key event `e`.
         resolveShortcut: function (chord, e) {
             const inTextInput = !!cfg.hz.scOffInInput && isTextInput(e.target);
-            return PVI.keymap.resolve(chord, PVI.shortcutContext(), { inTextInput });
+            return viewer.keymap.resolve(chord, viewer.shortcutContext(), { inTextInput });
         },
 
         // Runs an action directly, for the toolbar, the mouse wheel, and right-click full-zoom,
@@ -157,7 +157,7 @@ export function createShortcutMethods(
         // forwarded from an iframe to the top frame, and it does nothing outside the action's
         // context.
         runShortcutAction: function (actionId, e = {}) {
-            if (PVI.iFrame) {
+            if (viewer.iFrame) {
                 chrome.runtime.sendMessage({
                     cmd: "from_frame",
                     shortcutAction: actionId,
@@ -165,16 +165,16 @@ export function createShortcutMethods(
                 });
                 return;
             }
-            if (!e.repeat && PVI.keyup_freeze_on) PVI.keyup_freeze();
+            if (!e.repeat && viewer.keyup_freeze_on) viewer.keyup_freeze();
             const isActive = Keybindings.compileWhen(Keybindings.getAction(actionId).when);
-            if (!isActive(PVI.shortcutContext())) return;
+            if (!isActive(viewer.shortcutContext())) return;
             return shortcutActions[actionId](e);
         },
 
         loadKeymap: function () {
-            PVI.keymap = Keybindings.createKeymap(cfg.keybindings);
+            viewer.keymap = Keybindings.createKeymap(cfg.keybindings);
             // LEGACY-KEYS: sieve rules may read the old single-key settings
-            cfg.keys = LegacyKeys.view(PVI.keymap);
+            cfg.keys = LegacyKeys.view(viewer.keymap);
         }
 
         // for backward compatibility with Extension rule
@@ -182,12 +182,12 @@ export function createShortcutMethods(
 }
 
 /**
- * @param {object} PVI
+ * @param {object} viewer
  * @param {Window} win
  * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, seekMediaBy: Function, changeMediaVolume: Function, changeMediaSpeed: Function, stepMediaFrame: Function, flip: Function, rotate: Function, copyImg: Function, copyUrls: Function, openTab: Function, download: Function, imageSendTo: Function, setResizeMode: Function }} deps
  */
 export function createShortcutActions(
-    PVI,
+    viewer,
     win,
     {
         cache,
@@ -207,34 +207,34 @@ export function createShortcutActions(
 ) {
     var shortcutActions = {
         "popup.reset": function () {
-            if (PVI.state < 3 && PVI.fireHide) {
-                PVI.m_over({ relatedTarget: PVI.TRG });
+            if (viewer.state < 3 && viewer.fireHide) {
+                viewer.m_over({ relatedTarget: viewer.TRG });
                 return;
             }
             // leave the key to the browser, so it can exit fullscreen
-            if (PVI.isFullscreenVideo()) return false;
-            PVI.reset(true);
+            if (viewer.isFullscreenVideo()) return false;
+            viewer.reset(true);
         },
         "media.playPause": function (e) {
             if (e.repeat) {
                 // held down: play at double speed until it's released (see keyup_pause)
-                if (PVI.pauseIsDown === 1) {
-                    PVI.pauseIsDown = 2;
-                    PVI.playerIsPaused = PVI.PLAYER.paused();
-                    PVI.PLAYER.play();
-                    PVI.PLAYER.playbackRate(2);
-                    PVI.PLAYER.options({ inactivityTimeout: 0 });
-                    PVI.PLAYER.controls(true);
-                    PVI.PLAYER.userActive(true);
+                if (viewer.pauseIsDown === 1) {
+                    viewer.pauseIsDown = 2;
+                    viewer.playerIsPaused = viewer.PLAYER.paused();
+                    viewer.PLAYER.play();
+                    viewer.PLAYER.playbackRate(2);
+                    viewer.PLAYER.options({ inactivityTimeout: 0 });
+                    viewer.PLAYER.controls(true);
+                    viewer.PLAYER.userActive(true);
                 }
             } else {
-                PVI.pauseIsDown = 1;
-                PVI.pauseKey = shortcut.key(e)[0];
-                win.addEventListener("keyup", PVI.keyup_pause, true);
+                viewer.pauseIsDown = 1;
+                viewer.pauseKey = shortcut.key(e)[0];
+                win.addEventListener("keyup", viewer.keyup_pause, true);
             }
         },
         "general.preload": function () {
-            PVI.preload();
+            viewer.preload();
         },
         "general.toggleSite": function () {
             chrome.runtime.sendMessage({ cmd: "toggle" });
@@ -251,29 +251,29 @@ export function createShortcutActions(
             copyUrls(e);
         },
         "view.zoomIn": function () {
-            PVI.resize("+");
+            viewer.resize("+");
         },
         "view.zoomOut": function () {
-            PVI.resize("-");
+            viewer.resize("-");
         },
         "album.grid": function () {
-            PVI.gallery();
+            viewer.gallery();
         },
         "view.hiRes": function () {
-            PVI.hiResToggle({ shiftKey: false });
+            viewer.hiResToggle({ shiftKey: false });
         },
         "view.hiResDefault": function () {
-            PVI.hiResToggle({ shiftKey: true });
+            viewer.hiResToggle({ shiftKey: true });
         },
         "view.fullZoom": function () {
-            if (PVI.fullZm) PVI.fzDisable();
-            else PVI.fzEnable({ shiftKey: false });
+            if (viewer.fullZm) viewer.fzDisable();
+            else viewer.fzEnable({ shiftKey: false });
         },
         "view.fullZoomOtherMode": function () {
-            PVI.fzEnable({ shiftKey: true });
+            viewer.fzEnable({ shiftKey: true });
         },
         "media.controls": function () {
-            PVI.PLAYER.controls(!PVI.PLAYER.controls());
+            viewer.PLAYER.controls(!viewer.PLAYER.controls());
         },
         "media.forward": function (e) {
             seekMediaBy(5, e);
@@ -300,33 +300,33 @@ export function createShortcutActions(
             changeMediaSpeed(-0.05);
         },
         "album.next": function () {
-            PVI.album(1, true);
+            viewer.album(1, true);
         },
         "album.previous": function () {
-            PVI.album(-1, true);
+            viewer.album(-1, true);
         },
         "album.forward5": function () {
-            PVI.album(5, true);
+            viewer.album(5, true);
         },
         "album.back5": function () {
-            PVI.album(-5, true);
+            viewer.album(-5, true);
         },
         "album.first": function () {
-            PVI.album(true, true);
+            viewer.album(true, true);
         },
         "album.last": function () {
-            PVI.album(false, true);
+            viewer.album(false, true);
         },
         "album.jump": function () {
-            const album = cache.getAlbum(PVI.TRG.IMGS_album);
+            const album = cache.getAlbum(viewer.TRG.IMGS_album);
             if (!album) return;
             const search = prompt("#", album.search || "") || null;
             if (search) {
                 album.search = search;
-                PVI.album(search, true);
+                viewer.album(search, true);
             } else {
                 // cancelling the prompt goes to the last item
-                PVI.album(false, true);
+                viewer.album(false, true);
             }
         },
         "media.nextFrame": function () {
@@ -339,8 +339,8 @@ export function createShortcutActions(
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => [
                 "media.jumpTo" + tenths * 10,
                 function () {
-                    PVI.PLAYER.currentTime(PVI.PLAYER.duration() * (tenths / 10));
-                    PVI.PLAYER.userActive(true);
+                    viewer.PLAYER.currentTime(viewer.PLAYER.duration() * (tenths / 10));
+                    viewer.PLAYER.userActive(true);
                 }
             ])
         ),
@@ -363,19 +363,19 @@ export function createShortcutActions(
             setResizeMode(RESIZE_MODE.ZOOMLOCK, e);
         },
         "view.scaleUp": function () {
-            if (!PVI.fullZm && PVI.state > 2) {
+            if (!viewer.fullZm && viewer.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
                 Port.send({ cmd: "savePrefs", prefs: { hz: { scaleUp: cfg.hz.scaleUp } } });
-                PVI.show();
+                viewer.show();
             }
         },
         "view.fullSpace": function () {
             cfg.hz.fullspace = !cfg.hz.fullspace;
             Port.send({ cmd: "savePrefs", prefs: { hz: { fullspace: cfg.hz.fullspace } } });
-            PVI.show();
+            viewer.show();
         },
         "view.fullscreen": function () {
-            PVI.toggleFullscreen();
+            viewer.toggleFullscreen();
         },
         "view.flipVertical": function () {
             flip(0);
@@ -390,24 +390,24 @@ export function createShortcutActions(
             rotate(true);
         },
         "caption.wrap": function () {
-            PVI.toggleCaptionWrap();
+            viewer.toggleCaptionWrap();
             cfg.hz.capWrapByDef = !cfg.hz.capWrapByDef;
             Port.send({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
         },
         "caption.cycle": function () {
-            PVI.cycleCaptionState();
+            viewer.cycleCaptionState();
         },
         "general.history": function () {
-            PVI.history(false);
+            viewer.history(false);
         },
         "general.autoHistory": function () {
-            PVI.history(true);
+            viewer.history(true);
         },
         "open.sendTo": function () {
-            if (PVI.CNT === PVI.IMG) imageSendTo({ url: PVI.CNT.src, active: true });
+            if (viewer.CNT === viewer.IMG) imageSendTo({ url: viewer.CNT.src, active: true });
         },
         "open.sendToBackground": function () {
-            if (PVI.CNT === PVI.IMG) imageSendTo({ url: PVI.CNT.src, active: false });
+            if (viewer.CNT === viewer.IMG) imageSendTo({ url: viewer.CNT.src, active: false });
         },
         "open.tab": function (e) {
             openTab(e, "tab");
@@ -420,15 +420,15 @@ export function createShortcutActions(
         },
         "general.preferences": function () {
             Port.send({ cmd: "options" });
-            if (!PVI.fullZm) PVI.reset();
+            if (!viewer.fullZm) viewer.reset();
         },
         "general.editSiteRule": function () {
             Port.send({ cmd: "edit_site_rule" });
-            if (!PVI.fullZm) PVI.reset();
+            if (!viewer.fullZm) viewer.reset();
         },
         "media.mute": function () {
-            if (PVI.CNT !== PVI.VIDEOJS) return false;
-            PVI.PLAYER.muted(!PVI.PLAYER.muted());
+            if (viewer.CNT !== viewer.VIDEOJS) return false;
+            viewer.PLAYER.muted(!viewer.PLAYER.muted());
         }
     };
 

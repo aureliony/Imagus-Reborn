@@ -23,7 +23,7 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
         lastChild: textEl
     };
     const cnt = { naturalWidth: 320, naturalHeight: 240, offsetHeight: 240 };
-    const PVI = {
+    const viewer = {
         CAP: cap,
         CNT: cnt,
         IFR: {},
@@ -36,7 +36,7 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
         popupRotation: () => 0
     };
 
-    const methods = createCaptionMethods(PVI, {}, {}, { cache, timers });
+    const methods = createCaptionMethods(viewer, {}, {}, { cache, timers });
     assert.doesNotThrow(() => methods.updateCaption());
     assert.equal(sizeEl.textContent, "320×240");
 });
@@ -62,7 +62,7 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     const badge = { style: { display: "inline-block" } };
     const cap = { state: 1, style: { display: "block", whiteSpace: "nowrap" }, children: [badge] };
     const capTime = { style: { display: "inline-block" } };
-    const PVI = {
+    const viewer = {
         CAP: cap,
         CAP_TIME: capTime,
         updateCaption: () => {
@@ -72,8 +72,8 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
             shown++;
         }
     };
-    const methods = createCaptionMethods(PVI, {}, {}, deps);
-    PVI.hideCaption = methods.hideCaption;
+    const methods = createCaptionMethods(viewer, {}, {}, deps);
+    viewer.hideCaption = methods.hideCaption;
 
     methods.hideCaption({ resetBadge: true, resetTime: true });
     assert.equal(cap.style.display, "none");

@@ -110,14 +110,14 @@ export function imageSendTo(sf, translate) {
 }
 
 /**
- * @param {object} PVI
+ * @param {object} viewer
  * @param {Window} win
  * @param {Document} doc
  * @param {{ _: Function, cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry> }} deps
  */
-export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
+export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers }) {
     var flip = function (ori) {
-        const el = PVI.CNT === PVI.VIDEOJS ? PVI.VID : PVI.CNT;
+        const el = viewer.CNT === viewer.VIDEOJS ? viewer.VID : viewer.CNT;
         if (!el.scale) el.scale = { h: 1, v: 1 };
         el.scale[ori ? "h" : "v"] *= -1;
         ori =
@@ -129,50 +129,50 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
     };
 
     var rotate = function (deg) {
-        if (!PVI.DIV) return;
+        if (!viewer.DIV) return;
         deg = typeof deg === "number" ? deg : deg ? 90 : -90;
-        PVI.DIV.curdeg = (((PVI.DIV.curdeg + deg) % 360) + 360) % 360;
+        viewer.DIV.curdeg = (((viewer.DIV.curdeg + deg) % 360) + 360) % 360;
         // a video turns inside its player instead, so the player's controls stay upright
-        const popupDegrees = PVI.popupRotation();
-        if (PVI.CAP && PVI.CAP.textContent && PVI.CAP.state !== 0) {
-            PVI.CAP.style.display = popupDegrees ? "none" : "block";
+        const popupDegrees = viewer.popupRotation();
+        if (viewer.CAP && viewer.CAP.textContent && viewer.CAP.state !== 0) {
+            viewer.CAP.style.display = popupDegrees ? "none" : "block";
         }
-        PVI.DIV.style.transform = popupDegrees ? "rotate(" + popupDegrees + "deg)" : "";
-        PVI.DIV.dataset.rotate = popupDegrees;
-        if (PVI.VIDEOJS) PVI.VIDEOJS.dataset.rotate = PVI.CNT === PVI.VIDEOJS ? PVI.DIV.curdeg : 0;
+        viewer.DIV.style.transform = popupDegrees ? "rotate(" + popupDegrees + "deg)" : "";
+        viewer.DIV.dataset.rotate = popupDegrees;
+        if (viewer.VIDEOJS) viewer.VIDEOJS.dataset.rotate = viewer.CNT === viewer.VIDEOJS ? viewer.DIV.curdeg : 0;
         if (deg === 0) return;
-        const isVideo = PVI.CNT === PVI.VIDEOJS;
-        if (isVideo) PVI.setPlayerNaturalSize();
-        if (!PVI.fullZm) {
-            PVI.show();
+        const isVideo = viewer.CNT === viewer.VIDEOJS;
+        if (isVideo) viewer.setPlayerNaturalSize();
+        if (!viewer.fullZm) {
+            viewer.show();
         } else if (isVideo && deg % 180) {
             // a quarter turn reshapes a video's player, which keeps its zoom by swapping its size
-            PVI.m_move([
+            viewer.m_move([
                 true,
                 null,
-                parseInt(PVI.DIV.style.height, 10),
-                parseInt(PVI.DIV.style.width, 10)
+                parseInt(viewer.DIV.style.height, 10),
+                parseInt(viewer.DIV.style.width, 10)
             ]);
         } else {
-            PVI.m_move();
+            viewer.m_move();
         }
     };
 
     var copyImg = async function () {
         try {
-            PVI.showMsg(_("COPY_IMG_START"));
+            viewer.showMsg(_("COPY_IMG_START"));
             let blob;
-            if (PVI.isVideo()) {
-                blob = await vidToPngBlob(PVI.VID, doc);
+            if (viewer.isVideo()) {
+                blob = await vidToPngBlob(viewer.VID, doc);
             } else {
-                blob = await imgToPngBlob(PVI.IMG, doc);
+                blob = await imgToPngBlob(viewer.IMG, doc);
             }
 
             await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
-            PVI.showMsg(_("COPY_IMG_DONE"));
+            viewer.showMsg(_("COPY_IMG_DONE"));
         } catch (err) {
             console.error("Failed to copy image: ", err);
-            PVI.showMsg(_("COPY_IMG_FAIL") + `: ${err.message}`);
+            viewer.showMsg(_("COPY_IMG_FAIL") + `: ${err.message}`);
         }
     };
 
@@ -180,7 +180,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
         timers.clear("copy");
         if (!text) return;
         copyTextToClipboard(text, doc);
-        PVI.showMsg(_(msg));
+        viewer.showMsg(_(msg));
     };
 
     var copyUrls = function (e, caption) {
@@ -190,9 +190,9 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
         let msg = "COPY_URL_DONE";
 
         if ((isDouble && e?.type === "keydown") || caption) {
-            text = PVI.TRG?.IMGS_caption || "";
+            text = viewer.TRG?.IMGS_caption || "";
             msg = "COPY_CAPTION_DONE";
-        } else if (PVI.TRG?.IMGS_album && (PVI.galleryState === 2 || isDouble)) {
+        } else if (viewer.TRG?.IMGS_album && (viewer.galleryState === 2 || isDouble)) {
             text = getAlbumClean().join("\n");
             msg = "COPY_URLS_DONE";
         }
@@ -205,12 +205,12 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
     };
 
     var getSrc = function () {
-        let src = PVI.EXTENSION?.IFRAME?.src || (PVI.isVideo() ? PVI.PLAYER?.src() : PVI.CNT.src);
+        let src = viewer.EXTENSION?.IFRAME?.src || (viewer.isVideo() ? viewer.PLAYER?.src() : viewer.CNT.src);
         return src;
     };
 
     var getAlbumClean = function () {
-        const album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+        const album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
         if (album.length === 0) return [];
 
         const urls = [];
@@ -235,13 +235,13 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
     // toolbar click's button and modifiers decide.
     var openTab = async function (e, how) {
         let src = getSrc();
-        if (PVI.galleryState === 2 && PVI.TRG?.href) {
-            src = PVI.TRG.href;
+        if (viewer.galleryState === 2 && viewer.TRG?.href) {
+            src = viewer.TRG.href;
         }
         if (src) {
             src = src.replace(rgxHash, "");
-            if (PVI.isVideo()) {
-                src += "#imagus_time=" + Math.floor(PVI.PLAYER.currentTime());
+            if (viewer.isVideo()) {
+                src += "#imagus_time=" + Math.floor(viewer.PLAYER.currentTime());
             }
             how ??=
                 (e.shiftKey && e.button === undefined) ||
@@ -256,9 +256,9 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
                 Port.send({ cmd: "open", url: src, active: false });
             } else if (how === "popup") {
                 const w =
-                    PVI.PLAYER?.videoWidth() || PVI.CNT.naturalWidth || PVI.CNT.clientWidth || 0;
+                    viewer.PLAYER?.videoWidth() || viewer.CNT.naturalWidth || viewer.CNT.clientWidth || 0;
                 const h =
-                    PVI.PLAYER?.videoHeight() || PVI.CNT.naturalHeight || PVI.CNT.clientHeight || 0;
+                    viewer.PLAYER?.videoHeight() || viewer.CNT.naturalHeight || viewer.CNT.clientHeight || 0;
                 Port.send({
                     cmd: "open",
                     url: src,
@@ -273,16 +273,16 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
                 Port.send({ cmd: "open", url: src, active: true });
             }
 
-            if (how !== "bg") PVI.reset();
+            if (how !== "bg") viewer.reset();
         }
     };
 
     async function download(msg) {
-        if (!msg) PVI.showMsg(_("DOWNLOAD_START"));
+        if (!msg) viewer.showMsg(_("DOWNLOAD_START"));
         let src = msg?.url || getSrc();
 
-        if (PVI.galleryState === 2) {
-            let album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+        if (viewer.galleryState === 2) {
+            let album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
             if (album.length) {
                 src = album[album[0]]?.[0] || src;
                 if (Array.isArray(src)) src = src[0];
@@ -312,16 +312,16 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
 
                 Port.send(msg);
             } catch (e) {
-                PVI.showMsg(_("DOWNLOAD_FAILED") + ": " + (e.message || e));
+                viewer.showMsg(_("DOWNLOAD_FAILED") + ": " + (e.message || e));
             }
         } else {
-            const album = cache.getAlbum(PVI.TRG?.IMGS_album) || [];
+            const album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
             const filename = album.length
                 ? album[album[0]]?.[3]
-                : PVI.TRG?.IMGS_filename ||
-                  PVI.CNT?.filename ||
-                  PVI.VID?.filename ||
-                  PVI.IMG?.filename;
+                : viewer.TRG?.IMGS_filename ||
+                  viewer.CNT?.filename ||
+                  viewer.VID?.filename ||
+                  viewer.IMG?.filename;
 
             const topDomain = /^.*?((?:[^./]*\.)?(?:[^./]{2,3}\.)?[^./?#]+)($|\?|\/|#).*/;
             const urlPrefix = /^(https?:\/\/)?(www\.)?/;
@@ -337,9 +337,9 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
                 }
             };
             const link =
-                PVI.TRG?.href ||
-                (typeof PVI.TRG?.IMGS_c === "string" ? PVI.TRG.IMGS_c : "") ||
-                PVI.TRG?.IMGS_c_resolved?.URL ||
+                viewer.TRG?.href ||
+                (typeof viewer.TRG?.IMGS_c === "string" ? viewer.TRG.IMGS_c : "") ||
+                viewer.TRG?.IMGS_c_resolved?.URL ||
                 "";
 
             const pageDomain = win.location.hostname
@@ -349,7 +349,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _, cache, timers }) {
             const linkDomain = getDomain(link);
             const fileDomain = getDomain(src);
 
-            const type = PVI.isVideo() ? "video" : PVI.CNT?.audio ? "audio" : "img";
+            const type = viewer.isVideo() ? "video" : viewer.CNT?.audio ? "audio" : "img";
             Port.send({
                 cmd: "download",
                 url: src,

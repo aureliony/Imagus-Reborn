@@ -18,7 +18,7 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
 
     for (const trg of [{}, { IMGS_c: true }, { href: "https://example.com/post/1" }]) {
-        const PVI = {
+        const viewer = {
             TRG: trg,
             CNT: { src: "https://cdn.example.com/a.jpg", audio: false },
             VID: {},
@@ -27,7 +27,7 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
             showMsg: () => {}
         };
         const helpers = createMediaActionHelpers(
-            PVI,
+            viewer,
             { location: { hostname: "www.example.com" } },
             {},
             { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }
@@ -48,7 +48,7 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
     const cache = createMediaCache();
     cache.setAlbum("a1", [1, null, undefined, ["https://example.com/2.jpg", "cap"]]);
-    const PVI = {
+    const viewer = {
         TRG: { IMGS_album: "a1" },
         cache,
         CNT: {},
@@ -58,7 +58,7 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
         showMsg: () => {}
     };
     const { getAlbumClean } = createMediaActionHelpers(
-        PVI,
+        viewer,
         { location: { hostname: "example.com" } },
         {},
         { _: (s) => s, cache, timers: createTimerRegistry() }
@@ -82,13 +82,13 @@ test("imageSendTo() does not throw when sf.url is undefined", async () => {
     }
 });
 
-test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or event", async () => {
+test("media-actions.getAlbumClean() and copyUrls() handle missing viewer.TRG or event", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
     const timers = createTimerRegistry();
-    const PVI = {
+    const viewer = {
         TRG: null,
         cache: createMediaCache(),
         timers,
@@ -99,7 +99,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
         showMsg: () => {}
     };
     const { getAlbumClean, copyUrls } = createMediaActionHelpers(
-        PVI,
+        viewer,
         { location: { hostname: "example.com" } },
         {},
         { _: (s) => s, cache: createMediaCache(), timers }
@@ -109,7 +109,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
     timers.clear("copy");
 });
 
-test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null", async () => {
+test("media-actions.download() does not throw when viewer.TRG/CNT/VID/IMG are null", async () => {
     globalThis.window ??= globalThis;
     const sent = [];
     globalThis.chrome = {
@@ -121,7 +121,7 @@ test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null"
     };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
-    const PVI = {
+    const viewer = {
         TRG: null,
         CNT: null,
         VID: null,
@@ -131,7 +131,7 @@ test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null"
         showMsg: () => {}
     };
     const { download } = createMediaActionHelpers(
-        PVI,
+        viewer,
         { location: { hostname: "example.com" } },
         {},
         { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }

@@ -3,18 +3,18 @@
 import { buildNodes, cfg } from "../common/app.mjs";
 
 /**
- * @param {object} PVI
+ * @param {object} viewer
  * @param {Window} win
  * @param {Document} doc
  * @param {{ cache: ReturnType<import("./cache.mjs").createMediaCache>, timers: ReturnType<import("./timers.mjs").createTimerRegistry> }} deps
  */
-export function createCaptionMethods(PVI, win, doc, { cache, timers }) {
+export function createCaptionMethods(viewer, win, doc, { cache, timers }) {
     return {
         createCAP: function () {
-            if (PVI.CAP) return;
-            PVI.CAP = doc.createElement("div");
-            PVI.CAP.id = "imagus-caption";
-            buildNodes(PVI.CAP, [
+            if (viewer.CAP) return;
+            viewer.CAP = doc.createElement("div");
+            viewer.CAP.id = "imagus-caption";
+            buildNodes(viewer.CAP, [
                 { tag: "b", attrs: { style: "display: none;" } },
                 {
                     tag: "b",
@@ -30,27 +30,27 @@ export function createCaptionMethods(PVI, win, doc, { cache, timers }) {
                     }
                 }
             ]);
-            PVI.CAP_TIME = PVI.CAP.children[2];
-            var e = PVI.CAP.firstElementChild;
+            viewer.CAP_TIME = viewer.CAP.children[2];
+            var e = viewer.CAP.firstElementChild;
             do {
                 e.IMGS_ = e.IMGS_c = true;
             } while ((e = e.nextElementSibling));
-            PVI.CAP.IMGS_ = PVI.CAP.IMGS_c = true;
-            PVI.create();
+            viewer.CAP.IMGS_ = viewer.CAP.IMGS_c = true;
+            viewer.create();
             e = cfg.hz.capStyle;
-            PVI.palette.wh_fg = e ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
-            PVI.palette.wh_fg_hd = e ? "rgb(255, 0, 0)" : "rgb(120, 210, 255)";
-            PVI.CAP.style.cssText = `white-space: ${cfg.hz.capWrapByDef ? "pre-line" : "nowrap"};`;
+            viewer.palette.wh_fg = e ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
+            viewer.palette.wh_fg_hd = e ? "rgb(255, 0, 0)" : "rgb(120, 210, 255)";
+            viewer.CAP.style.cssText = `white-space: ${cfg.hz.capWrapByDef ? "pre-line" : "nowrap"};`;
             e = cfg.hz.capPos ? "bottom" : "top";
             const capShift = cfg.hz.capOver ? 0 : -18;
-            PVI.CAP.overhead = Math.max(capShift, Math.min(0, PVI.DBOX[e[0] + "p"] + capShift));
-            PVI.CAP.style[e] = PVI.CAP.overhead + "px";
-            PVI.CAP.overhead = Math.max(0, -PVI.CAP.overhead - PVI.DBOX[e[0] + "bm"]);
+            viewer.CAP.overhead = Math.max(capShift, Math.min(0, viewer.DBOX[e[0] + "p"] + capShift));
+            viewer.CAP.style[e] = viewer.CAP.overhead + "px";
+            viewer.CAP.overhead = Math.max(0, -viewer.CAP.overhead - viewer.DBOX[e[0] + "bm"]);
 
-            PVI.CAP.classList.toggle("bottom", cfg.hz.capPos === 1);
-            PVI.CAP.classList.toggle("outside", !cfg.hz.capOver);
-            PVI.CAP.classList.toggle("light", cfg.hz.capStyle === 1);
-            PVI.DIV.appendChild(PVI.CAP);
+            viewer.CAP.classList.toggle("bottom", cfg.hz.capPos === 1);
+            viewer.CAP.classList.toggle("outside", !cfg.hz.capOver);
+            viewer.CAP.classList.toggle("light", cfg.hz.capStyle === 1);
+            viewer.DIV.appendChild(viewer.CAP);
         },
 
         prepareCaption: function (trg, caption) {
@@ -59,64 +59,64 @@ export function createCaptionMethods(PVI, win, doc, { cache, timers }) {
                     caption = caption.replace(/<[^>]+>/g, "");
                 }
                 if (caption.includes("&")) {
-                    PVI.domParser = PVI.domParser || new win.DOMParser();
+                    viewer.domParser = viewer.domParser || new win.DOMParser();
                     caption =
-                        PVI.domParser.parseFromString(caption, "text/html").body.textContent || "";
+                        viewer.domParser.parseFromString(caption, "text/html").body.textContent || "";
                 }
                 trg.IMGS_caption = caption.trim().replace(/[\n\r]+/g, " ");
             } else trg.IMGS_caption = "";
         },
 
         getCapHeight() {
-            return PVI.CAP?.overhead &&
-                !PVI.popupRotation() &&
-                PVI.CAP.state !== 0 &&
-                (PVI.CAP.state === 2 ||
-                    (PVI.TRG?.IMGS_caption && cfg.hz.capText) ||
-                    PVI.TRG?.IMGS_album ||
+            return viewer.CAP?.overhead &&
+                !viewer.popupRotation() &&
+                viewer.CAP.state !== 0 &&
+                (viewer.CAP.state === 2 ||
+                    (viewer.TRG?.IMGS_caption && cfg.hz.capText) ||
+                    viewer.TRG?.IMGS_album ||
                     cfg.hz.capWH)
-                ? PVI.CAP.overhead
+                ? viewer.CAP.overhead
                 : 0;
         },
 
         flash_caption: function () {
-            PVI.pileflicker = 0;
-            timers.setInterval("pile_flash", PVI.flick_caption, 150);
+            viewer.pileflicker = 0;
+            timers.setInterval("pile_flash", viewer.flick_caption, 150);
         },
 
         flick_caption: function () {
-            if (PVI.pileflicker++ >= cfg.hz.capFlashCount * 2) {
-                PVI.pileflicker = null;
+            if (viewer.pileflicker++ >= cfg.hz.capFlashCount * 2) {
+                viewer.pileflicker = null;
                 timers.clear("pile_flash");
                 return;
             }
-            var s = PVI.CAP.firstChild.style;
+            var s = viewer.CAP.firstChild.style;
             s.backgroundColor =
-                s.backgroundColor === PVI.palette.pile_bg ? "red" : PVI.palette.pile_bg;
+                s.backgroundColor === viewer.palette.pile_bg ? "red" : viewer.palette.pile_bg;
         },
 
         hideCaption: function ({ resetBadge = false, resetTime = false } = {}) {
-            if (!PVI.CAP) return;
-            PVI.CAP.style.display = "none";
-            if (resetBadge && PVI.CAP.children?.[0]) {
-                PVI.CAP.children[0].style.display = "none";
+            if (!viewer.CAP) return;
+            viewer.CAP.style.display = "none";
+            if (resetBadge && viewer.CAP.children?.[0]) {
+                viewer.CAP.children[0].style.display = "none";
             }
-            if (resetTime && PVI.CAP_TIME) {
-                PVI.CAP_TIME.style.display = "none";
+            if (resetTime && viewer.CAP_TIME) {
+                viewer.CAP_TIME.style.display = "none";
             }
         },
 
         toggleCaptionWrap: function () {
-            if (PVI.CAP) {
-                PVI.CAP.style.whiteSpace =
-                    PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
+            if (viewer.CAP) {
+                viewer.CAP.style.whiteSpace =
+                    viewer.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
             }
         },
 
         cycleCaptionState: function () {
-            if (!PVI.CAP) return false;
+            if (!viewer.CAP) return false;
             let captionState;
-            switch (PVI.CAP.state) {
+            switch (viewer.CAP.state) {
                 case 0:
                     captionState = cfg.hz.capWH || cfg.hz.capText ? 1 : 2;
                     break;
@@ -126,69 +126,69 @@ export function createCaptionMethods(PVI, win, doc, { cache, timers }) {
                 default:
                     captionState = cfg.hz.capWH && cfg.hz.capText ? 0 : 2;
             }
-            PVI.CAP.state = captionState;
-            PVI.hideCaption();
-            PVI.updateCaption();
-            PVI.show();
+            viewer.CAP.state = captionState;
+            viewer.hideCaption();
+            viewer.updateCaption();
+            viewer.show();
             return true;
         },
 
         updateCaption: function (e, width, height) {
-            var c = PVI.CAP,
+            var c = viewer.CAP,
                 h;
-            if (!c || c.state === 0 || !PVI.TRG) return;
+            if (!c || c.state === 0 || !viewer.TRG) return;
 
             if (e?.type === "timeupdate" || e?.type === "loadedmetadata") {
                 // display video remaining time
-                if (PVI.PLAYER.duration()) {
+                if (viewer.PLAYER.duration()) {
                     let remain = Math.max(
                         0,
-                        Math.floor(PVI.PLAYER.duration() - PVI.PLAYER.currentTime())
+                        Math.floor(viewer.PLAYER.duration() - viewer.PLAYER.currentTime())
                     );
                     if (
                         Number.isFinite(remain) &&
-                        (PVI.PLAYER._remain !== remain || e.type === "loadedmetadata")
+                        (viewer.PLAYER._remain !== remain || e.type === "loadedmetadata")
                     ) {
-                        PVI.PLAYER._remain = remain;
+                        viewer.PLAYER._remain = remain;
                         const text = `[-${Math.floor(remain / 60)}:${("0" + (remain % 60)).slice(-2)}]`;
-                        PVI.CAP_TIME.textContent = text;
-                        PVI.CAP_TIME.style.display = "inline-block";
+                        viewer.CAP_TIME.textContent = text;
+                        viewer.CAP_TIME.style.display = "inline-block";
                     }
                 }
                 return;
             }
 
-            if (PVI.TRG?.IMGS_album)
+            if (viewer.TRG?.IMGS_album)
                 if (
                     c.firstChild.style.display === "none" &&
-                    (h = cache.getAlbum(PVI.TRG.IMGS_album)) &&
+                    (h = cache.getAlbum(viewer.TRG.IMGS_album)) &&
                     h[2]
                 ) {
                     h = c.firstChild.style;
-                    h.color = PVI.palette.pile_fg;
-                    h.backgroundColor = PVI.palette.pile_bg;
+                    h.color = viewer.palette.pile_fg;
+                    h.backgroundColor = viewer.palette.pile_bg;
                     h.display = "inline-block";
                     if (cfg.hz.capFlashCount) {
                         if (cfg.hz.capFlashCount > 5) cfg.hz.capFlashCount = 5;
-                        timers.setTimeout("pile_flash", PVI.flash_caption, PVI.anim.maxDelay);
+                        timers.setTimeout("pile_flash", viewer.flash_caption, viewer.anim.maxDelay);
                     }
                 }
-            if (PVI.CNT !== PVI.IFR) {
+            if (viewer.CNT !== viewer.IFR) {
                 h = c.children[1];
                 if (cfg.hz.capWH || c.state === 2) {
                     h.style.display = "inline-block";
-                    h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
+                    h.style.color = viewer.palette[viewer.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = (PVI.TRG.IMGS_SVG && cache.getSvgSize(PVI.IMG.src)) ||
-                        (PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize) || [
-                            PVI.CNT.naturalWidth,
-                            PVI.CNT.naturalHeight
+                    const size = (viewer.TRG.IMGS_SVG && cache.getSvgSize(viewer.IMG.src)) ||
+                        (viewer.CNT === viewer.VIDEOJS && viewer.VIDEOJS.videoSize) || [
+                            viewer.CNT.naturalWidth,
+                            viewer.CNT.naturalHeight
                         ];
                     h.textContent = size.join("×");
                     const scale = Math.round(
-                        ((height || PVI.CNT.offsetHeight) / PVI.CNT.naturalHeight) * 100
+                        ((height || viewer.CNT.offsetHeight) / viewer.CNT.naturalHeight) * 100
                     );
-                    if (scale !== 100 && Number.isFinite(scale) && PVI.galleryState < 2) {
+                    if (scale !== 100 && Number.isFinite(scale) && viewer.galleryState < 2) {
                         h.textContent += ` (${scale}%)`;
                     }
                 } else h.style.display = "none";
@@ -196,10 +196,10 @@ export function createCaptionMethods(PVI, win, doc, { cache, timers }) {
 
             h = c.lastChild;
             if (cfg.hz.capText || c.state === 2) {
-                h.textContent = PVI.TRG.IMGS_caption || "";
+                h.textContent = viewer.TRG.IMGS_caption || "";
                 h.style.display = "inline";
             } else h.style.display = "none";
-            c.style.display = PVI.popupRotation() ? "none" : "block";
+            c.style.display = viewer.popupRotation() ? "none" : "block";
         }
     };
 }

@@ -3,14 +3,14 @@ import test from "node:test";
 
 import { createMediaCache } from "../src/content/cache.mjs";
 
-async function loadShortcutActions(PVI, cache = createMediaCache()) {
+async function loadShortcutActions(viewer, cache = createMediaCache()) {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
     const { createShortcutActions } = await import("../src/content/shortcuts.mjs");
-    return createShortcutActions(PVI, {}, { cache });
+    return createShortcutActions(viewer, {}, { cache });
 }
 
-test("caption.cycle delegates to PVI.cycleCaptionState safely when CAP is null", async () => {
+test("caption.cycle delegates to viewer.cycleCaptionState safely when CAP is null", async () => {
     let called = 0;
     const actions = await loadShortcutActions({
         CAP: null,
