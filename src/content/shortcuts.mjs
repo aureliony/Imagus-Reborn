@@ -384,29 +384,12 @@ export function createShortcutActions(
             rotate(true);
         },
         "caption.wrap": function () {
-            if (PVI.CAP)
-                PVI.CAP.style.whiteSpace =
-                    PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
+            PVI.toggleCaptionWrap();
             cfg.hz.capWrapByDef = !cfg.hz.capWrapByDef;
             Port.send({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
         },
         "caption.cycle": function () {
-            if (!PVI.CAP) return;
-            let captionState;
-            switch (PVI.CAP.state) {
-                case 0:
-                    captionState = cfg.hz.capWH || cfg.hz.capText ? 1 : 2;
-                    break;
-                case 2:
-                    captionState = 0;
-                    break;
-                default:
-                    captionState = cfg.hz.capWH && cfg.hz.capText ? 0 : 2;
-            }
-            PVI.CAP.state = captionState;
-            PVI.CAP.style.display = "none";
-            PVI.updateCaption();
-            PVI.show();
+            PVI.cycleCaptionState();
         },
         "general.history": function () {
             PVI.history(false);

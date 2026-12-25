@@ -10,9 +10,17 @@ async function loadShortcutActions(PVI) {
     return createShortcutActions(PVI, {}, {});
 }
 
-test("caption.cycle returns safely when PVI.CAP is null", async () => {
-    const actions = await loadShortcutActions({ CAP: null });
+test("caption.cycle delegates to PVI.cycleCaptionState safely when CAP is null", async () => {
+    let called = 0;
+    const actions = await loadShortcutActions({
+        CAP: null,
+        cycleCaptionState: () => {
+            called++;
+            return false;
+        }
+    });
     assert.doesNotThrow(() => actions["caption.cycle"]());
+    assert.equal(called, 1);
 });
 
 test("album.jump returns safely when stack entry for IMGS_album is missing", async () => {

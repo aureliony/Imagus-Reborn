@@ -37,3 +37,52 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
     assert.doesNotThrow(() => methods.updateCaption());
     assert.equal(sizeEl.textContent, "320×240");
 });
+
+test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and active CAP", async () => {
+    globalThis.window ??= globalThis;
+    globalThis.chrome ??= { runtime: {} };
+    const app = await import("../src/common/app.mjs");
+    app.setCfg({ hz: { capWH: true, capText: true, capFlashCount: 0 } });
+    const { createCaptionMethods } = await import("../src/content/caption.mjs");
+
+    const nullPVI = { CAP: null, CAP_TIME: null };
+    const nullMethods = createCaptionMethods(nullPVI, {}, {});
+    assert.doesNotThrow(() => nullMethods.hideCaption({ resetBadge: true, resetTime: true }));
+    assert.doesNotThrow(() => nullMethods.toggleCaptionWrap());
+    assert.equal(nullMethods.cycleCaptionState(), false);
+
+    let updated = 0;
+    let shown = 0;
+    const badge = { style: { display: "inline-block" } };
+    const cap = { state: 1, style: { display: "block", whiteSpace: "nowrap" }, children: [badge] };
+    const capTime = { style: { display: "inline-block" } };
+    const PVI = {
+        CAP: cap,
+        CAP_TIME: capTime,
+        updateCaption: () => {
+            updated++;
+        },
+        show: () => {
+            shown++;
+        }
+    };
+    const methods = createCaptionMethods(PVI, {}, {});
+    PVI.hideCaption = methods.hideCaption;
+
+    methods.hideCaption({ resetBadge: true, resetTime: true });
+    assert.equal(cap.style.display, "none");
+    assert.equal(badge.style.display, "none");
+    assert.equal(capTime.style.display, "none");
+
+    methods.toggleCaptionWrap();
+    assert.equal(cap.style.whiteSpace, "normal");
+    methods.toggleCaptionWrap();
+    assert.equal(cap.style.whiteSpace, "nowrap");
+
+    assert.equal(methods.cycleCaptionState(), true);
+    assert.equal(cap.state, 0);
+    assert.equal(methods.cycleCaptionState(), true);
+    assert.equal(cap.state, 1);
+    assert.equal(updated, 2);
+    assert.equal(shown, 2);
+});

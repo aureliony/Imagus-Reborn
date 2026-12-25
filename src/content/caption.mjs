@@ -89,6 +89,44 @@ export function createCaptionMethods(PVI, win, doc) {
                 s.backgroundColor === PVI.palette.pile_bg ? "red" : PVI.palette.pile_bg;
         },
 
+        hideCaption: function ({ resetBadge = false, resetTime = false } = {}) {
+            if (!PVI.CAP) return;
+            PVI.CAP.style.display = "none";
+            if (resetBadge && PVI.CAP.children?.[0]) {
+                PVI.CAP.children[0].style.display = "none";
+            }
+            if (resetTime && PVI.CAP_TIME) {
+                PVI.CAP_TIME.style.display = "none";
+            }
+        },
+
+        toggleCaptionWrap: function () {
+            if (PVI.CAP) {
+                PVI.CAP.style.whiteSpace =
+                    PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
+            }
+        },
+
+        cycleCaptionState: function () {
+            if (!PVI.CAP) return false;
+            let captionState;
+            switch (PVI.CAP.state) {
+                case 0:
+                    captionState = cfg.hz.capWH || cfg.hz.capText ? 1 : 2;
+                    break;
+                case 2:
+                    captionState = 0;
+                    break;
+                default:
+                    captionState = cfg.hz.capWH && cfg.hz.capText ? 0 : 2;
+            }
+            PVI.CAP.state = captionState;
+            PVI.hideCaption();
+            PVI.updateCaption();
+            PVI.show();
+            return true;
+        },
+
         updateCaption: function (e, width, height) {
             var c = PVI.CAP,
                 h;

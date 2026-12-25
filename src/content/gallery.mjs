@@ -59,9 +59,8 @@ export function createGalleryMethods(PVI) {
 
             PVI.gallery(1);
             PVI.resetNode(PVI.TRG, true);
-            PVI.CAP.style.display = "none";
-            PVI.CAP_TIME.style.display = "none";
-            PVI.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
+            PVI.hideCaption({ resetTime: true });
+            if (PVI.CAP) PVI.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
             PVI.prepareCaption(PVI.TRG, album[idx][1]);
             PVI.set(album[idx][0]);
 
@@ -168,7 +167,7 @@ export function createGalleryMethods(PVI) {
 
         hiResToggle: function (e) {
             if (PVI.TRG.IMGS_HD_stack) {
-                if (PVI.CAP) PVI.CAP.style.display = "none";
+                PVI.hideCaption();
                 PVI.TRG.IMGS_HD = !PVI.TRG.IMGS_HD;
                 const stack = PVI.TRG.IMGS_c || PVI.TRG.IMGS_c_resolved;
                 delete PVI.TRG.IMGS_c;

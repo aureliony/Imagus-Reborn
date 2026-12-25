@@ -1249,7 +1249,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 PVI.set(t.IMGS_fallback_zoom);
                 delete t.IMGS_fallback_zoom;
             } else {
-                if (PVI.CAP) PVI.CAP.style.display = "none";
+                PVI.hideCaption();
                 delete t.IMGS_c_resolved;
                 if (this !== PVI.PLAYER) {
                     PVI.show("R_load");
@@ -1497,11 +1497,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             PVI.manualQualityBtn?.setSources([], null);
             if (PVI.VIDEOJS) PVI.VIDEOJS.IMGS_src = undefined;
             if (PVI.anim.left || PVI.anim.top) PVI.DIV.style.left = PVI.DIV.style.top = "auto";
-            if (PVI.CAP) {
-                PVI.CAP.style.display = "none";
-                PVI.CAP.children[0].style.display = "none";
-                PVI.CAP_TIME.style.display = "none";
-            }
+            PVI.hideCaption({ resetBadge: true, resetTime: true });
             for (const picture of [PVI.IMG, PVI.VID]) {
                 if (!picture.scale) continue;
                 delete picture.scale;
@@ -1941,11 +1937,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     e.clientY === PVI.y
                 )
                     return;
-                if (PVI.CAP) {
-                    PVI.CAP.style.display = "none";
-                    PVI.CAP.children[0].style.display = "none";
-                    PVI.CAP_TIME.style.display = "none";
-                }
+                PVI.hideCaption({ resetBadge: true, resetTime: true });
                 PVI.timers.clear("preview");
                 PVI.timers.clear("onReady");
                 PVI.timers.clear("resolver");
