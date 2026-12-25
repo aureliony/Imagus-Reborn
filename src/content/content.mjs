@@ -28,6 +28,7 @@ import { createResolverMethods } from "./resolver.mjs";
 import { createShortcutMethods, createShortcutActions } from "./shortcuts.mjs";
 import { createMediaCache } from "./cache.mjs";
 import { createTimerRegistry } from "./timers.mjs";
+import { computePopupLayout, computeLoaderLayout } from "./positioning.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -808,7 +809,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     viewer.LDR_msg = msg;
                 }
             }
-            var box;
             if (msg) {
                 if (viewer.state === 2 && cfg.hz.waitHide) return;
                 viewportDimensions();
@@ -852,9 +852,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             }
             var x = viewer.x;
             var y = viewer.y;
-            var rSide = winW - x;
-            var bSide = winH - y;
-            var left, top, rot, w, h, ratio;
+            var left, top, w, h;
 
             if ((msg === undefined && viewer.state === 4) || msg === true) {
                 msg = false;
@@ -881,158 +879,44 @@ globalThis.getMainWorldVar = getMainWorldVar;
             }
 
             if (msg === false) {
-                rot = viewer.popupRotation() % 180 !== 0;
-                if (rot) {
-                    ratio = w;
-                    w = h;
-                    h = ratio;
-                }
-                if (cfg.hz.placement === 3) {
-                    box = viewer.TBOX;
-                    x = box.left;
-                    y = box.top;
-                    rSide = winW - box.right;
-                    bSide = winH - box.bottom;
-                }
-                box = viewer.DBOX;
-                ratio = w / h;
-                let lrMax = Math.max(rSide, x);
-                let tbMax = Math.max(bSide, y);
-                let fs = cfg.hz.fullspace || cfg.hz.placement === 2,
-                    cap_size = viewer.getCapHeight(),
-                    wBor = box["wm"] + (rot ? box["hpb"] : box["wpb"]),
-                    hBor = box["hm"] + (rot ? box["wpb"] : box["hpb"]) + cap_size,
-                    wImageAreaMin = Math.min(w, (fs ? winW : lrMax) - wBor),
-                    wImageWinMin = Math.min(w, winW - wBor),
-                    hImageWinMin = Math.min(h, winH - hBor),
-                    hImageAreaMin = Math.min(h, (fs ? winH : tbMax) - hBor);
-
-                if (cfg.hz.scaleUp) {
-                    wImageAreaMin = wImageWinMin = winW - wBor;
-                    hImageAreaMin = hImageWinMin = winH - hBor;
-                }
-
-                if ((fs = wImageAreaMin / ratio) > hImageWinMin)
-                    wImageAreaMin = hImageWinMin * ratio;
-                else hImageWinMin = fs;
-                if ((fs = hImageAreaMin * ratio) > wImageWinMin)
-                    hImageAreaMin = wImageWinMin / ratio;
-                else wImageWinMin = fs;
-                if (wImageWinMin > wImageAreaMin) {
-                    w = Math.floor(wImageWinMin);
-                    h = Math.ceil(hImageAreaMin);
-                } else {
-                    w = Math.floor(wImageAreaMin);
-                    h = Math.ceil(hImageWinMin);
-                }
-
-                wImageAreaMin = w + wBor;
-                hImageWinMin = h + hBor;
-                wImageWinMin = viewer.TRG !== viewer.HLP && cfg.hz.minPopupDistance;
-                switch (cfg.hz.placement) {
-                    case 1: // cursor at pop-up side
-                        hImageAreaMin = lrMax < wImageAreaMin;
-                        if (
-                            hImageAreaMin &&
-                            cfg.hz.fullspace &&
-                            (winH - hImageWinMin <= winW - wImageAreaMin || wImageAreaMin <= lrMax)
-                        )
-                            hImageAreaMin = false;
-                        left =
-                            x - (hImageAreaMin ? wImageAreaMin / 2 : x < rSide ? 0 : wImageAreaMin);
-                        top =
-                            y - (hImageAreaMin ? (y < bSide ? 0 : hImageWinMin) : hImageWinMin / 2);
-                        break;
-                    case 2: // pop-up at the center of the screen
-                        left = (winW - wImageAreaMin) / 2;
-                        top = (winH - hImageWinMin) / 2;
-                        wImageWinMin = false;
-                        break;
-                    case 3: // no cover
-                        left =
-                            x < rSide || (wImageAreaMin >= viewer.x && winW - viewer.x >= wImageAreaMin)
-                                ? viewer.TBOX.right
-                                : x - wImageAreaMin;
-                        top =
-                            y < bSide || (hImageWinMin >= viewer.y && winH - viewer.y >= hImageWinMin)
-                                ? viewer.TBOX.bottom
-                                : y - hImageWinMin;
-                        hImageAreaMin =
-                            lrMax < wImageAreaMin ||
-                            (tbMax >= hImageWinMin &&
-                                winW >= wImageAreaMin &&
-                                (viewer.TBOX.width >= winW / 2 ||
-                                    Math.abs(viewer.x - left) >= winW / 3.5));
-                        if (
-                            !cfg.hz.fullspace ||
-                            (hImageAreaMin ? hImageWinMin <= tbMax : wImageAreaMin <= lrMax)
-                        ) {
-                            fs = viewer.TBOX.width / viewer.TBOX.height;
-                            if (hImageAreaMin) {
-                                left = (viewer.TBOX.left + viewer.TBOX.right - wImageAreaMin) / 2;
-                                if (fs > 10)
-                                    left =
-                                        x < rSide
-                                            ? Math.max(left, viewer.TBOX.left)
-                                            : Math.min(left, viewer.TBOX.right - wImageAreaMin);
-                            } else {
-                                top = (viewer.TBOX.top + viewer.TBOX.bottom - hImageWinMin) / 2;
-                                if (fs < 0.1)
-                                    top =
-                                        y < bSide
-                                            ? Math.max(top, viewer.TBOX.top)
-                                            : Math.min(top, viewer.TBOX.bottom - hImageWinMin);
-                            }
-                        }
-                        break;
-                    case 4: // cursor at pop-up center
-                        left = x - wImageAreaMin / 2;
-                        top = y - hImageWinMin / 2;
-                        wImageWinMin = false;
-                        break;
-                    default: // cursor at pop-up corner
-                        hImageAreaMin = null;
-                        left = x - (x < rSide ? Math.max(0, wImageAreaMin - rSide) : wImageAreaMin);
-                        top = y - (y < bSide ? Math.max(0, hImageWinMin - bSide) : hImageWinMin);
-                }
-                if (wImageWinMin)
-                    if (hImageAreaMin || lrMax < wImageAreaMin || winH < hImageWinMin) {
-                        hImageAreaMin = 0;
-                        if (wImageWinMin > hImageAreaMin) {
-                            wImageWinMin -= hImageAreaMin;
-                            top += y < bSide ? wImageWinMin : -wImageWinMin;
-                        }
-                    } else {
-                        hImageAreaMin = 0;
-                        if (wImageWinMin > hImageAreaMin) {
-                            wImageWinMin -= hImageAreaMin;
-                            left += x < rSide ? wImageWinMin : -wImageWinMin;
-                        }
-                    }
-                left = left < 0 ? 0 : left > winW - wImageAreaMin ? winW - wImageAreaMin : left;
-                top = top < 0 ? 0 : top > winH - hImageWinMin ? winH - hImageWinMin : top;
-                if (cap_size && !cfg.hz.capPos) top += cap_size;
-                if (rot) {
-                    rot = w;
-                    w = h;
-                    h = rot;
-                    rot = (wImageAreaMin - hImageWinMin) / 2;
-                    left += rot;
-                    top -= rot;
-                }
-                viewer.DIV.style.width = Math.floor(w) + "px";
-                viewer.DIV.style.height = Math.ceil(h) + "px";
+                const layout = computePopupLayout({
+                    x,
+                    y,
+                    pointerX: viewer.x,
+                    pointerY: viewer.y,
+                    winW,
+                    winH,
+                    width: w,
+                    height: h,
+                    dbox: viewer.DBOX,
+                    tbox: viewer.TBOX,
+                    rot: viewer.popupRotation() % 180 !== 0,
+                    capHeight: viewer.getCapHeight(),
+                    placement: cfg.hz.placement,
+                    fullspace: cfg.hz.fullspace,
+                    scaleUp: cfg.hz.scaleUp,
+                    minPopupDistance: cfg.hz.minPopupDistance,
+                    isHelperTarget: viewer.TRG === viewer.HLP,
+                    capPos: cfg.hz.capPos
+                });
+                left = layout.left;
+                top = layout.top;
+                viewer.DIV.style.width = layout.width + "px";
+                viewer.DIV.style.height = layout.height + "px";
                 viewer.updateCaption();
             } else {
-                if (cfg.hz.placement === 1) {
-                    left = cfg.hz.minPopupDistance;
-                    top = viewer.wh.ldrH / 2;
-                } else {
-                    left = 13;
-                    top = y < bSide ? -13 : viewer.wh.ldrH + 13;
-                }
-                left = x - (x < rSide ? -left : viewer.wh.ldrW + left);
-                top = y - top;
+                const loaderPos = computeLoaderLayout({
+                    x,
+                    y,
+                    winW,
+                    winH,
+                    ldrW: viewer.wh.ldrW,
+                    ldrH: viewer.wh.ldrH,
+                    placement: cfg.hz.placement,
+                    minPopupDistance: cfg.hz.minPopupDistance
+                });
+                left = loaderPos.left;
+                top = loaderPos.top;
             }
             if (left !== undefined) {
                 viewer.BOX.style.left = Math.floor(left) + "px";
