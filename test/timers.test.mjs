@@ -62,9 +62,14 @@ test("createTimerRegistry removes timeout entry after firing", () => {
     const timers = createTimerRegistry(scheduler);
     let called = false;
 
-    const id = timers.setTimeout("copy", (msg) => {
-        called = msg;
-    }, 50, "done");
+    const id = timers.setTimeout(
+        "copy",
+        (msg) => {
+            called = msg;
+        },
+        50,
+        "done"
+    );
     assert.equal(timers.has("copy"), true);
 
     const entry = scheduler.timeouts.get(id);

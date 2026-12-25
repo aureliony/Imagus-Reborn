@@ -225,7 +225,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 viewportDimensions();
                 if (viewer.state < 3 || viewer.LDR_msg) {
                     viewer.LDR_msg = null;
-                    win.addEventListener("wheel", viewer.onWheel, { capture: true, passive: false });
+                    win.addEventListener("wheel", viewer.onWheel, {
+                        capture: true,
+                        passive: false
+                    });
                 }
                 if (msg === true) {
                     viewer.BOX = viewer.DIV;

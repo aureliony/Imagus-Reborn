@@ -20,10 +20,14 @@ test("_preload picks HD URL when hiRes is true, decodes &amp;, and skips non-str
         state: 1,
         httpPrepend: (u) => "https:" + u
     };
-    const { _preload } = createPreloadMethods(viewer, {}, {
-        timers: createTimerRegistry(),
-        ImageCtor: FakeImage
-    });
+    const { _preload } = createPreloadMethods(
+        viewer,
+        {},
+        {
+            timers: createTimerRegistry(),
+            ImageCtor: FakeImage
+        }
+    );
 
     _preload([
         { src: "https://example.com/obj.mp4", label: "720p" },

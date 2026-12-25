@@ -18,12 +18,16 @@ export function createShortcutMethods(
 
             const [modifier, combination] = shortcut.key(e);
             if (combination !== modifier || e.metaKey) return;
-            if (modifier === cfg.hz.actTrigger || !viewer.keymap?.entriesFor(modifier).length) return;
+            if (modifier === cfg.hz.actTrigger || !viewer.keymap?.entriesFor(modifier).length)
+                return;
 
             viewer.tappedModifier = modifier;
             win.addEventListener("keyup", viewer.keyup_modifierTap, true);
             win.addEventListener("mousedown", viewer.cancelModifierTap, true);
-            win.addEventListener("wheel", viewer.cancelModifierTap, { capture: true, passive: true });
+            win.addEventListener("wheel", viewer.cancelModifierTap, {
+                capture: true,
+                passive: true
+            });
         },
         cancelModifierTap: function () {
             if (!viewer.tappedModifier) return;
@@ -107,7 +111,8 @@ export function createShortcutMethods(
             if (shortcut.isModifier(e)) {
                 viewer.trackModifierTap(e);
                 if (viewer.keyup_freeze_on || typeof viewer.freeze === "number") return;
-                if (!e.repeat && viewer.fullZm && (e.shiftKey || e.altKey || e.ctrlKey)) viewer.m_move(e);
+                if (!e.repeat && viewer.fullZm && (e.shiftKey || e.altKey || e.ctrlKey))
+                    viewer.m_move(e);
                 if (e.repeat || shortcut.key(e)[0] !== cfg.hz.actTrigger) return;
                 if (viewer.fireHide && viewer.state < 3)
                     if (isDisabled()) viewer.m_over({ relatedTarget: viewer.TRG });

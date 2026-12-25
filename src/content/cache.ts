@@ -73,7 +73,12 @@ export function createMediaCache(): MediaCache {
         },
         ownKeys() {
             return [
-                ...new Set([...albums.keys(), ...svgSizes.keys(), ...loaded.keys(), ...other.keys()])
+                ...new Set([
+                    ...albums.keys(),
+                    ...svgSizes.keys(),
+                    ...loaded.keys(),
+                    ...other.keys()
+                ])
             ];
         },
         getOwnPropertyDescriptor(_target, prop) {

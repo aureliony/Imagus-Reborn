@@ -182,8 +182,7 @@ export function createGalleryMethods(
                 );
                 const h = Math.max(2, Math.ceil(album.length / w));
                 viewer.DIV.style.setProperty("--gallery-grid-size", `${gridSize}px`);
-                glr._height =
-                    Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
+                glr._height = Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
                 glr._width = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth / 1.2)) + 16;
                 viewer.set(
                     `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${glr._width}" height="${glr._height}"></svg>`

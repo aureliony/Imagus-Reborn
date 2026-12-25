@@ -13,7 +13,15 @@ export function createResolverMethods(
     viewer: any,
     win: any,
     doc: Document,
-    { cache, timers, ruleHost = viewer, isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }: any
+    {
+        cache,
+        timers,
+        ruleHost = viewer,
+        isDisabled,
+        isUrlIgnored,
+        getElementsFromPoint,
+        getTopWinSize
+    }: any
 ) {
     return {
         attrObserver: function (target: any, isStyle?: boolean, oldValue?: any) {
@@ -528,7 +536,10 @@ export function createResolverMethods(
                                 if (typeof rule.url === "function") viewer.node = trg;
                                 ret = URL.replace(rule.img, rule.url);
                                 ret = viewer.resolve(
-                                    viewer.httpPrepend(ret, imgs.slice(0, imgs.length - URL.length)),
+                                    viewer.httpPrepend(
+                                        ret,
+                                        imgs.slice(0, imgs.length - URL.length)
+                                    ),
                                     {
                                         id: i,
                                         $: [imgs].concat((URL.match(rule.img) || []).slice(1)),

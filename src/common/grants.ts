@@ -31,7 +31,10 @@ export const Grants = (() => {
         return target.pathname === rule.pathname || target.pathname.startsWith(rule.pathname + "/");
     }
 
-    function matches(url: string, grant: { op?: string; url?: string | RegExp } | null | undefined): boolean {
+    function matches(
+        url: string,
+        grant: { op?: string; url?: string | RegExp } | null | undefined
+    ): boolean {
         if (!url || !grant?.op || grant.op[0] === ";") return false;
         const rule = grant.url;
         if (rule === "*") return true;
@@ -59,7 +62,10 @@ export const Grants = (() => {
         return pathMatches(target, ruleUrl);
     }
 
-    function isBlocked(url: string, grants: Array<{ op?: string; url?: string | RegExp } | null | undefined> | null | undefined): boolean {
+    function isBlocked(
+        url: string,
+        grants: Array<{ op?: string; url?: string | RegExp } | null | undefined> | null | undefined
+    ): boolean {
         if (!url || !grants?.length) return false;
         let blocked = false;
         for (const grant of grants) {

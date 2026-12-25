@@ -114,7 +114,7 @@ export function createCaptionMethods(
         },
 
         flick_caption: function () {
-            const count = (viewer.pileflicker ?? 0);
+            const count = viewer.pileflicker ?? 0;
             viewer.pileflicker = count + 1;
             if (count >= (cfg.hz.capFlashCount ?? 0) * 2) {
                 viewer.pileflicker = null;

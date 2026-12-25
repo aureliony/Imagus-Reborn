@@ -79,7 +79,10 @@ export function createFullzoomMethods(
         | "lastEvent"
     > & {
         switchToHiResInFZ(): boolean;
-        m_move(xyImg?: Array<number | boolean | null> | MouseEvent, incrementalZoom?: boolean): void;
+        m_move(
+            xyImg?: Array<number | boolean | null> | MouseEvent,
+            incrementalZoom?: boolean
+        ): void;
         resize(mode?: string | number | false, xyImg?: Array<number | boolean | null>): void;
         fzClickAct(e: MouseEvent): void;
         fzDragEnd(): void;
@@ -121,7 +124,11 @@ export function createFullzoomMethods(
             }
         },
 
-        fzEnable: function (e?: MouseEvent | KeyboardEvent | null, mode?: string | null, noAnimation?: boolean) {
+        fzEnable: function (
+            e?: MouseEvent | KeyboardEvent | null,
+            mode?: string | null,
+            noAnimation?: boolean
+        ) {
             if (!e && viewer.fullZm) return;
             doc.removeEventListener("wheel", viewer.onPageScroll, true);
             // entering full-zoom animates, except when "Always view in full-zoom" does it automatically
@@ -229,7 +236,10 @@ export function createFullzoomMethods(
                 ) {
                     const rect = target.getBoundingClientRect();
                     const y = e.clientY - rect.top - target.clientTop;
-                    if (y < Math.min(viewer.CNT.clientHeight - 40, (2 * viewer.CNT.clientHeight) / 3)) {
+                    if (
+                        y <
+                        Math.min(viewer.CNT.clientHeight - 40, (2 * viewer.CNT.clientHeight) / 3)
+                    ) {
                         viewer.DIV.click();
                     } else if (
                         y < viewer.CNT.clientHeight - 40 &&

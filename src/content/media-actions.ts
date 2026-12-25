@@ -139,7 +139,8 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
         }
         viewer.DIV.style.transform = popupDegrees ? "rotate(" + popupDegrees + "deg)" : "";
         viewer.DIV.dataset.rotate = popupDegrees;
-        if (viewer.VIDEOJS) viewer.VIDEOJS.dataset.rotate = viewer.CNT === viewer.VIDEOJS ? viewer.DIV.curdeg : 0;
+        if (viewer.VIDEOJS)
+            viewer.VIDEOJS.dataset.rotate = viewer.CNT === viewer.VIDEOJS ? viewer.DIV.curdeg : 0;
         if (deg === 0) return;
         const isVideo = viewer.CNT === viewer.VIDEOJS;
         if (isVideo) viewer.setPlayerNaturalSize();
@@ -205,7 +206,9 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
     };
 
     var getSrc = function () {
-        let src = viewer.EXTENSION?.IFRAME?.src || (viewer.isVideo() ? viewer.PLAYER?.src() : viewer.CNT.src);
+        let src =
+            viewer.EXTENSION?.IFRAME?.src ||
+            (viewer.isVideo() ? viewer.PLAYER?.src() : viewer.CNT.src);
         return src;
     };
 
@@ -256,9 +259,15 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
                 Port.send({ cmd: "open", url: src, active: false });
             } else if (how === "popup") {
                 const w =
-                    viewer.PLAYER?.videoWidth() || viewer.CNT.naturalWidth || viewer.CNT.clientWidth || 0;
+                    viewer.PLAYER?.videoWidth() ||
+                    viewer.CNT.naturalWidth ||
+                    viewer.CNT.clientWidth ||
+                    0;
                 const h =
-                    viewer.PLAYER?.videoHeight() || viewer.CNT.naturalHeight || viewer.CNT.clientHeight || 0;
+                    viewer.PLAYER?.videoHeight() ||
+                    viewer.CNT.naturalHeight ||
+                    viewer.CNT.clientHeight ||
+                    0;
                 Port.send({
                     cmd: "open",
                     url: src,

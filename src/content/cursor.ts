@@ -59,7 +59,11 @@ export function createCursorMethods(
             viewer.DIV?.style.setProperty("cursor", cursor || "");
         },
 
-        setCursorHint: function (e?: MouseEvent | Event | false | null, target?: Element | null, state?: string) {
+        setCursorHint: function (
+            e?: MouseEvent | Event | false | null,
+            target?: Element | null,
+            state?: string
+        ) {
             const cursorHintsEnabled =
                 state === "zoom" ? cfg?.hz?.cursorHintsOnHovered : cfg?.hz?.cursorHints;
             if (!cursorHintsEnabled || e === false || target?.nodeName === "IFRAME") {
@@ -101,8 +105,7 @@ export function createCursorMethods(
                     viewer.CUR.classList.remove("mouse");
                     const trigger = cfg.hz.actTrigger ?? "";
                     if (["shift", "ctrl", "alt"].includes(trigger) && !isDisabled()) {
-                        viewer.CUR.dataset.content =
-                            trigger[0].toUpperCase() + trigger.slice(1);
+                        viewer.CUR.dataset.content = trigger[0].toUpperCase() + trigger.slice(1);
                         viewer.CUR.classList.add("key", "show");
                     } else if (!viewer.CUR.classList.contains("hover")) {
                         viewer.CUR.style.setProperty(
@@ -155,7 +158,8 @@ export function createCursorMethods(
                     placement: cfg.hz.placement,
                     minPopupDistance: cfg.hz.minPopupDistance
                 });
-                viewer.CUR.style.left = loaderPos.left + (viewer.wh.ldrW - viewer.wh.curW) / 2 + "px";
+                viewer.CUR.style.left =
+                    loaderPos.left + (viewer.wh.ldrW - viewer.wh.curW) / 2 + "px";
                 viewer.CUR.style.top = loaderPos.top + (viewer.wh.ldrH - viewer.wh.curH) / 2 + "px";
             } else {
                 viewer.CUR.style.left =

@@ -12,7 +12,11 @@ export const RESIZE_MODE = {
 export const rgxHash = /#(?![?!].).*/;
 export const rgxIsSVG = /\.svgz?$/i;
 
-export function shouldResetForStyleChange(oldValue: string | null, bgImage: string, currentCssText = ""): boolean {
+export function shouldResetForStyleChange(
+    oldValue: string | null,
+    bgImage: string,
+    currentCssText = ""
+): boolean {
     if (bgImage && !(oldValue && oldValue.indexOf(bgImage.slice(5, -2)) !== -1)) {
         return true;
     }
@@ -111,7 +115,12 @@ export function checkIMG(node: Element, doc: Document = document): string | null
     return null;
 }
 
-export function getElementsFromPoint(x: number, y: number, importantFirst = true, doc: Document = document): Element[] {
+export function getElementsFromPoint(
+    x: number,
+    y: number,
+    importantFirst = true,
+    doc: Document = document
+): Element[] {
     let limit = 20;
     const elements = doc.elementsFromPoint(x, y);
     while (elements?.[0]?.shadowRoot && limit-- > 0) {

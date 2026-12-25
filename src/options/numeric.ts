@@ -1,6 +1,11 @@
 "use strict";
 
-export function parseNumericField(fld: { value: string; defaultValue: string; min: string; max: string }): number {
+export function parseNumericField(fld: {
+    value: string;
+    defaultValue: string;
+    min: string;
+    max: string;
+}): number {
     let num = parseFloat(fld.value);
     if (!Number.isFinite(num)) num = parseFloat(fld.defaultValue);
     if (!Number.isFinite(num)) num = 0;

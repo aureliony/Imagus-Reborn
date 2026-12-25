@@ -89,7 +89,10 @@ export function createDomShell(
         const prop = "transition";
         if (x[prop + "Property"]) {
             p = /,\s*/;
-            p = [x[prop + "Property"].split(p), x[prop + "Duration"].replace(/initial/g, "0s").split(p)];
+            p = [
+                x[prop + "Property"].split(p),
+                x[prop + "Duration"].replace(/initial/g, "0s").split(p)
+            ];
             viewer.anim.css = x[prop] || viewer.DIV.style[prop];
             ["opacity", "left", "top", "width", "height"].forEach(function (el) {
                 var idx = p[0].indexOf(el),
@@ -229,8 +232,7 @@ export function createDomShell(
                 if (
                     !(e.target instanceof Node) ||
                     !viewer.CNT.contains(e.target) ||
-                    (viewer.isVideo() &&
-                        viewer.VIDEOJS.clientHeight - 35 < (e.offsetY || 0))
+                    (viewer.isVideo() && viewer.VIDEOJS.clientHeight - 35 < (e.offsetY || 0))
                 ) {
                     timers.clear("cursor_hide");
                     return;

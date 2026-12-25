@@ -48,14 +48,19 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
         fireHide: false,
         hideTime: 0
     };
-    const resolver = createResolverMethods(viewer, globalThis, { body: {} }, {
-        cache: createMediaCache(),
-        timers: createTimerRegistry(),
-        isDisabled: () => false,
-        isUrlIgnored: () => false,
-        getElementsFromPoint: () => [],
-        getTopWinSize: () => [1920, 1080]
-    });
+    const resolver = createResolverMethods(
+        viewer,
+        globalThis,
+        { body: {} },
+        {
+            cache: createMediaCache(),
+            timers: createTimerRegistry(),
+            isDisabled: () => false,
+            isUrlIgnored: () => false,
+            getElementsFromPoint: () => [],
+            getTopWinSize: () => [1920, 1080]
+        }
+    );
 
     const ret = resolver.resolve(
         "https://example.com/thumb.jpg",

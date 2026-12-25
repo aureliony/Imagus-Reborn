@@ -113,11 +113,7 @@ export function computePopupLayout({
     switch (placement) {
         case 1: // cursor at pop-up side
             placeVertically = lrMax < boxW;
-            if (
-                placeVertically &&
-                fullspace &&
-                (winH - boxH <= winW - boxW || boxW <= lrMax)
-            ) {
+            if (placeVertically && fullspace && (winH - boxH <= winW - boxW || boxW <= lrMax)) {
                 placeVertically = false;
             }
             left = x - (placeVertically ? boxW / 2 : x < rSide ? 0 : boxW);
@@ -135,13 +131,9 @@ export function computePopupLayout({
                 break;
             }
             left =
-                x < rSide || (boxW >= pointerX && winW - pointerX >= boxW)
-                    ? tbox.right
-                    : x - boxW;
+                x < rSide || (boxW >= pointerX && winW - pointerX >= boxW) ? tbox.right : x - boxW;
             top =
-                y < bSide || (boxH >= pointerY && winH - pointerY >= boxH)
-                    ? tbox.bottom
-                    : y - boxH;
+                y < bSide || (boxH >= pointerY && winH - pointerY >= boxH) ? tbox.bottom : y - boxH;
             placeVertically =
                 lrMax < boxW ||
                 (tbMax >= boxH &&
@@ -161,9 +153,7 @@ export function computePopupLayout({
                     top = (tbox.top + tbox.bottom - boxH) / 2;
                     if (targetRatio < 0.1) {
                         top =
-                            y < bSide
-                                ? Math.max(top, tbox.top)
-                                : Math.min(top, tbox.bottom - boxH);
+                            y < bSide ? Math.max(top, tbox.top) : Math.min(top, tbox.bottom - boxH);
                     }
                 }
             }

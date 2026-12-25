@@ -115,7 +115,10 @@ var cfg = {
     sessionRemove: (keys: string | string[]) => {
         return chrome.storage.session.remove(keys);
     },
-    async get(keys?: any, callback?: (items: Record<string, any>) => void): Promise<Record<string, any>> {
+    async get(
+        keys?: any,
+        callback?: (items: Record<string, any>) => void
+    ): Promise<Record<string, any>> {
         const items: Record<string, any> = await chrome.storage.local.get(keys);
         for (var key in items) {
             try {
@@ -535,7 +538,8 @@ function onMessage(
             break;
 
         case "to_frame":
-            if (sender?.tab?.id !== undefined) sendTabMessage(sender.tab.id, msg, { frameId: msg.frameId });
+            if (sender?.tab?.id !== undefined)
+                sendTabMessage(sender.tab.id, msg, { frameId: msg.frameId });
             break;
 
         case "open":
@@ -661,7 +665,10 @@ function onMessage(
                             (match[2] && (match = match.slice(1))) ||
                             (patterns[1] && (match = patterns[1].exec(body)))
                         ) {
-                            data.m = [data.m, match.filter((val: any, idx: number) => idx && val).join(" - ")];
+                            data.m = [
+                                data.m,
+                                match.filter((val: any, idx: number) => idx && val).join(" - ")
+                            ];
                         }
                     } else {
                         console.info(
@@ -841,7 +848,10 @@ function disableRenaming() {
     }
 }
 
-function suggestName(item: chrome.downloads.DownloadItem, suggest: (suggestion?: chrome.downloads.FilenameSuggestion) => void) {
+function suggestName(
+    item: chrome.downloads.DownloadItem,
+    suggest: (suggestion?: chrome.downloads.FilenameSuggestion) => void
+) {
     let entry = downloadItems[item.id];
     if (!entry) {
         const pendingIdx = pendingDownloads.findIndex(
@@ -1020,7 +1030,10 @@ function initTab(sender: chrome.runtime.MessageSender, sendResponse?: (response?
     }
 }
 
-async function sendStatus(sender: chrome.runtime.MessageSender, sendResponse: (response?: any) => void) {
+async function sendStatus(
+    sender: chrome.runtime.MessageSender,
+    sendResponse: (response?: any) => void
+) {
     const resp = {
         cmd: grantsIsBlocked(sender.tab?.url) ? "disable" : "enable",
         isIframe: !!sender.frameId

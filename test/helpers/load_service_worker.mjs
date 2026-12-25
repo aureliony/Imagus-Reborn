@@ -168,7 +168,14 @@ globalThis.__sw = {
     await new Promise((r) => setImmediate(r));
     return {
         sw: context.__sw,
-        events: { onMessage, onUserScriptMessage, onInstalled, onChanged, onDeterminingFilename, onActivated },
+        events: {
+            onMessage,
+            onUserScriptMessage,
+            onInstalled,
+            onChanged,
+            onDeterminingFilename,
+            onActivated
+        },
         defaults
     };
 }

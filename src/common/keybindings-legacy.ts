@@ -142,8 +142,8 @@ export const LegacyKeys = (() => {
             const entries: Array<KeybindingEntry | null> = Object.hasOwn(keyBased, action.id)
                 ? keyBased[action.id]
                 : action.defaults;
-            bindingsByAction[action.id] = entries.filter(
-                (entry): entry is KeybindingEntry => Boolean(entry)
+            bindingsByAction[action.id] = entries.filter((entry): entry is KeybindingEntry =>
+                Boolean(entry)
             );
         }
         return bindingsByAction;

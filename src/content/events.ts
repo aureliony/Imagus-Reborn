@@ -139,7 +139,11 @@ export function createEventController(
                 return;
             }
             if (viewer.fireHide)
-                methods.m_over({ relatedTarget: viewer.TRG, clientX: e.clientX, clientY: e.clientY });
+                methods.m_over({
+                    relatedTarget: viewer.TRG,
+                    clientX: e.clientX,
+                    clientY: e.clientY
+                });
             if (!viewer.freeze || viewer.lastScrollTRG) viewer.freeze = 1;
 
             if (viewer.iFrame) {
@@ -167,7 +171,10 @@ export function createEventController(
             if (enableUntilPageReload()) shouldFreeze = isDisabled();
             if (viewer.fireHide && shouldFreeze) {
                 viewer.SRC = {
-                    m2: viewer.SRC === null ? viewer.TRG.IMGS_c_resolved : viewer.SRC.m2 || viewer.SRC
+                    m2:
+                        viewer.SRC === null
+                            ? viewer.TRG.IMGS_c_resolved
+                            : viewer.SRC.m2 || viewer.SRC
                 };
             }
         } else if (viewer.keyup_freeze_on) {
@@ -298,7 +305,8 @@ export function createEventController(
         onVisibilityChange: function (e) {
             if (doc.hidden) {
                 viewer.setCursorHint(false);
-                if (!viewer.fullZm && viewer.fireHide) methods.m_over({ relatedTarget: viewer.TRG });
+                if (!viewer.fullZm && viewer.fireHide)
+                    methods.m_over({ relatedTarget: viewer.TRG });
             } else if (!viewer.fullZm) {
                 releaseFreeze(e);
             }
@@ -372,7 +380,9 @@ export function createEventController(
         },
 
         isVideo: function () {
-            return Boolean(viewer.CNT) && (viewer.CNT === viewer.VID || viewer.CNT === viewer.VIDEOJS);
+            return (
+                Boolean(viewer.CNT) && (viewer.CNT === viewer.VID || viewer.CNT === viewer.VIDEOJS)
+            );
         },
 
         isFullscreenVideo: function () {
@@ -515,7 +525,8 @@ export function createEventController(
 
             if (viewer.fireHide) {
                 const isFromPopup = e.relatedTarget === viewer.ROOT || (e.relatedTarget || e).IMGS_;
-                if (e.target && (e.target.IMGS_ || (isFromPopup && e.target === viewer.TRG))) return;
+                if (e.target && (e.target.IMGS_ || (isFromPopup && e.target === viewer.TRG)))
+                    return;
                 if (
                     viewer.state > 2 &&
                     e.type === "mouseover" &&

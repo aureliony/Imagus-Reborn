@@ -649,7 +649,10 @@ export const Keybindings = (() => {
     // looks up a message by name, with substitutions: (name, ...substitutions) → text.
     function formatChord(
         chord: string,
-        { mac = false, localize }: { mac?: boolean; localize: (msg: string, ...subs: unknown[]) => string }
+        {
+            mac = false,
+            localize
+        }: { mac?: boolean; localize: (msg: string, ...subs: unknown[]) => string }
     ): string {
         const { modifiers, key, tap } = splitChord(chord);
         const modifierLabel = (modifier: string) =>
@@ -782,7 +785,10 @@ export const Keybindings = (() => {
 
     // Returns a normalized binding ({ key, when }), or null if the entry isn't valid.
     function normalizeBinding(entry: unknown): NormalizedBinding | null {
-        const obj = entry && typeof entry === "object" ? (entry as { key?: unknown; when?: unknown }) : null;
+        const obj =
+            entry && typeof entry === "object"
+                ? (entry as { key?: unknown; when?: unknown })
+                : null;
         const key = normalizeChord(obj ? obj.key : entry);
         if (!key) return null;
         const when = obj && typeof obj.when === "string" ? obj.when.trim() : "";

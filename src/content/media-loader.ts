@@ -376,8 +376,9 @@ export function createMediaLoader(
                             w = thumb.naturalWidth || thumb.clientWidth;
                             h = thumb.naturalHeight || thumb.clientHeight;
                             viewer.TRG.IMGS_thumb_ok =
-                                Math.abs(viewer.IMG.naturalWidth / viewer.IMG.naturalHeight - w / h) <=
-                                0.2;
+                                Math.abs(
+                                    viewer.IMG.naturalWidth / viewer.IMG.naturalHeight - w / h
+                                ) <= 0.2;
                             w =
                                 (w < 1024 || h < 1024) &&
                                 w < viewer.IMG.naturalWidth &&
@@ -429,13 +430,18 @@ export function createMediaLoader(
             viewer.LDR.classList.remove("show");
             viewer.CUR.classList.remove("show");
             viewer.DIV.classList.remove("show");
-            timers.setTimeout("anim_end", loader.reset, viewer.anim.maxDelay, null, e.relatedTarget);
+            timers.setTimeout(
+                "anim_end",
+                loader.reset,
+                viewer.anim.maxDelay,
+                null,
+                e.relatedTarget
+            );
         },
 
         reset: function (preventImmediateHover, target, buble = true) {
             if (!viewer.DIV) return;
-            if (viewer.iFrame && buble)
-                sendRuntimeMessage({ cmd: "from_frame", reset: true });
+            if (viewer.iFrame && buble) sendRuntimeMessage({ cmd: "from_frame", reset: true });
             if (viewer.state > 0) win.removeEventListener("mousemove", viewer.m_move, true);
             viewer.node = null;
             viewer.LDR_msg = null;
@@ -484,7 +490,10 @@ export function createMediaLoader(
                 viewer.hideTime = null;
                 win.removeEventListener("click", viewer.fzClickAct, true);
                 win.removeEventListener("mouseup", viewer.fzDragEnd, true);
-                doc.addEventListener("wheel", viewer.onPageScroll, { capture: true, passive: true });
+                doc.addEventListener("wheel", viewer.onPageScroll, {
+                    capture: true,
+                    passive: true
+                });
                 doc.documentElement.addEventListener("mouseleave", viewer.m_leave);
             }
             if (preventImmediateHover) {
