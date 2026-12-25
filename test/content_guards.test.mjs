@@ -70,9 +70,8 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
     assert.equal(ret, null);
     assert.equal(received.length, 1);
     assert.equal(received[0].cmd, "resolved");
+    assert.deepEqual(received[0].params.url, ["https://example.com/thumb.jpg"]);
     assert.equal(received[0].return_url, false);
-    assert.equal(received[0].id, 0);
-    assert.equal(viewer.resolving.length, 1);
 });
 
 test("isVideo() returns false when uninitialized or deinited", async () => {
@@ -141,11 +140,12 @@ test("onContextMenu() does not throw when viewer.DIV is null", async () => {
     });
 });
 
-test("openVideojs() resets videojsLoading when deinited during injectJs", async () => {
+test("openVideojs() retries after being deinited during injectJs", async () => {
     await setupContentGlobals();
     const { createVideoMethods } = await import("../src/content/video.ts");
 
-    let resolveInject;
+    let resolveFirst;
+    let injectCalls = 0;
     const viewer = {
         VID: { style: { display: "" } },
         VIDEOJS: null,
@@ -154,36 +154,46 @@ test("openVideojs() resets videojsLoading when deinited during injectJs", async 
     };
     const video = createVideoMethods(viewer, {
         injectCss: () => {},
-        injectJs: () =>
-            new Promise((resolve) => {
-                resolveInject = resolve;
-            })
+        injectJs: () => {
+            injectCalls++;
+            if (injectCalls === 1) {
+                return new Promise((resolve) => {
+                    resolveFirst = resolve;
+                });
+            }
+            return new Promise(() => {});
+        }
     });
 
     const loadPromise = video.openVideojs("https://example.com/clip.mp4");
-    assert.equal(viewer.videojsLoading, true);
-    assert.equal(typeof viewer.onVideojsReady, "function");
 
-    // Simulate deinit before injectJs resolves
+    // Simulate deinit before the first injectJs resolves
     viewer.VID = null;
     viewer.DIV = null;
-    resolveInject();
+    resolveFirst();
     await loadPromise;
 
-    assert.equal(viewer.videojsLoading, false);
+    // A subsequent openVideojs() must be able to retry loading instead of staying wedged
+    viewer.VID = { style: { display: "" } };
+    viewer.DIV = { curdeg: 0 };
+    video.openVideojs("https://example.com/retry.mp4");
+    assert.equal(injectCalls, 2);
 });
 
-test("media-loader reset() clears stale viewer.onVideojsReady callback", async () => {
+test("media-loader reset() prevents a pending video.js ready callback from running", async () => {
     await setupContentGlobals();
     const { createMediaLoader } = await import("../src/content/media-loader.ts");
     const { createMediaCache } = await import("../src/content/cache.ts");
     const { createTimerRegistry } = await import("../src/content/timers.ts");
 
+    let openedStaleVideo = false;
     const noop = () => {};
     const classList = { add: noop, remove: noop, toggle: noop, contains: () => false };
     const mkEl = () => ({ style: {}, classList, dataset: {}, removeAttribute: noop });
     const viewer = {
-        onVideojsReady: () => {},
+        onVideojsReady: () => {
+            openedStaleVideo = true;
+        },
         DIV: mkEl(),
         CNT: mkEl(),
         IMG: mkEl(),
@@ -207,5 +217,6 @@ test("media-loader reset() clears stale viewer.onVideojsReady callback", async (
         { cache: createMediaCache(), timers: createTimerRegistry(), resetWheelState: noop }
     );
     loader.reset();
-    assert.equal(viewer.onVideojsReady, null);
+    viewer.onVideojsReady?.();
+    assert.equal(openedStaleVideo, false);
 });

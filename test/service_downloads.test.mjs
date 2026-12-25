@@ -39,29 +39,39 @@ test("download() reports download_failed instead of unhandled rejection when API
     assert.equal(responses[0].cmd, "download_failed");
 });
 
-test("suggestName and downloads.onChanged remove onDeterminingFilename listener on alterDownload", async () => {
+test("suggestName and downloads.onChanged stop renaming downloads after alterDownload", async () => {
     const { sw, events } = await loadServiceWorker();
     sw.cachedPrefs = { hz: { saveDir: "saved" } };
+
+    // Case 1: alterDownload triggered via onDeterminingFilename
     await sw.download(
         { cmd: "download", url: "https://example.com/file.jpg" },
         { id: 7, incognito: false },
         () => {}
     );
-    assert.equal(events.onDeterminingFilename.listenerCount(), 1);
-    events.onDeterminingFilename.fire(
-        { id: 101, mime: "text/html", filename: "error.html" },
-        () => {}
+    const firstSuggestions = [];
+    events.onDeterminingFilename.fire({ id: 101, mime: "text/html", filename: "error.html" }, (s) =>
+        firstSuggestions.push(s)
     );
-    assert.equal(events.onDeterminingFilename.listenerCount(), 0);
+    const afterAlterSuggestions = [];
+    events.onDeterminingFilename.fire({ id: 101, mime: "image/jpeg", filename: "later.jpg" }, (s) =>
+        afterAlterSuggestions.push(s)
+    );
+    assert.equal(afterAlterSuggestions.length, 0);
 
+    // Case 2: alterDownload triggered via onChanged
     await sw.download(
         { cmd: "download", url: "https://example.com/file2.jpg" },
         { id: 7, incognito: false },
         () => {}
     );
-    assert.equal(events.onDeterminingFilename.listenerCount(), 1);
     events.onChanged.fire({ id: 101, error: { current: "NETWORK_FAILED" } });
-    assert.equal(events.onDeterminingFilename.listenerCount(), 0);
+    const afterErrorSuggestions = [];
+    events.onDeterminingFilename.fire(
+        { id: 101, mime: "image/jpeg", filename: "later2.jpg" },
+        (s) => afterErrorSuggestions.push(s)
+    );
+    assert.equal(afterErrorSuggestions.length, 0);
 });
 
 test("tabs.onActivated ignores closed tab rejection from tabs.get()", async () => {

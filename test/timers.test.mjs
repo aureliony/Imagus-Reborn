@@ -7,20 +7,14 @@ function createFakeScheduler() {
     const timeouts = new Map();
     const intervals = new Map();
     const rafs = new Map();
-    const cleared = [];
 
     return {
-        timeouts,
-        intervals,
-        rafs,
-        cleared,
         setTimeout(fn, delay, ...args) {
             const id = nextId++;
             timeouts.set(id, { fn, delay, args });
             return id;
         },
         clearTimeout(id) {
-            cleared.push({ kind: "timeout", id });
             timeouts.delete(id);
         },
         setInterval(fn, delay, ...args) {
@@ -29,7 +23,6 @@ function createFakeScheduler() {
             return id;
         },
         clearInterval(id) {
-            cleared.push({ kind: "interval", id });
             intervals.delete(id);
         },
         requestAnimationFrame(fn) {
@@ -38,31 +31,34 @@ function createFakeScheduler() {
             return id;
         },
         cancelAnimationFrame(id) {
-            cleared.push({ kind: "raf", id });
             rafs.delete(id);
+        },
+        flushAll() {
+            for (const entry of [...timeouts.values()]) entry.fn(...entry.args);
+            for (const entry of [...intervals.values()]) entry.fn(...entry.args);
+            for (const fn of [...rafs.values()]) fn();
         }
     };
 }
 
-test("createTimerRegistry cancels prior handle when replacing a named timer", () => {
+test("replacing a named timer cancels the earlier callback so only the latest runs", () => {
     const scheduler = createFakeScheduler();
     const timers = createTimerRegistry(scheduler);
+    const ran = [];
 
-    const first = timers.setTimeout("preview", () => {}, 100);
-    assert.equal(timers.has("preview"), true);
+    timers.setTimeout("preview", () => ran.push("first"), 100);
+    timers.setTimeout("preview", () => ran.push("second"), 200);
 
-    const second = timers.setTimeout("preview", () => {}, 200);
-    assert.notEqual(first, second);
-    assert.deepEqual(scheduler.cleared, [{ kind: "timeout", id: first }]);
-    assert.equal(scheduler.timeouts.size, 1);
+    scheduler.flushAll();
+    assert.deepEqual(ran, ["second"]);
 });
 
-test("createTimerRegistry removes timeout entry after firing", () => {
+test("fired timeout passes arguments and is no longer tracked", () => {
     const scheduler = createFakeScheduler();
     const timers = createTimerRegistry(scheduler);
-    let called = false;
+    let called = null;
 
-    const id = timers.setTimeout(
+    timers.setTimeout(
         "copy",
         (msg) => {
             called = msg;
@@ -72,31 +68,21 @@ test("createTimerRegistry removes timeout entry after firing", () => {
     );
     assert.equal(timers.has("copy"), true);
 
-    const entry = scheduler.timeouts.get(id);
-    entry.fn(...entry.args);
+    scheduler.flushAll();
     assert.equal(called, "done");
     assert.equal(timers.has("copy"), false);
 });
 
-test("createTimerRegistry clears intervals, timeouts, and raf handles with clearAll()", () => {
+test("clearAll() prevents queued timeouts, intervals, and animation frames from running", () => {
     const scheduler = createFakeScheduler();
     const timers = createTimerRegistry(scheduler);
+    const ran = [];
 
-    const tId = timers.setTimeout("a", () => {}, 10);
-    const iId = timers.setInterval("b", () => {}, 10);
-    const rId = timers.requestFrame("c", () => {});
-
-    assert.equal(timers.has("a"), true);
-    assert.equal(timers.has("b"), true);
-    assert.equal(timers.has("c"), true);
+    timers.setTimeout("a", () => ran.push("timeout"), 10);
+    timers.setInterval("b", () => ran.push("interval"), 10);
+    timers.requestFrame("c", () => ran.push("raf"));
 
     timers.clearAll();
-    assert.equal(timers.has("a"), false);
-    assert.equal(timers.has("b"), false);
-    assert.equal(timers.has("c"), false);
-    assert.deepEqual(scheduler.cleared, [
-        { kind: "timeout", id: tId },
-        { kind: "interval", id: iId },
-        { kind: "raf", id: rId }
-    ]);
+    scheduler.flushAll();
+    assert.deepEqual(ran, []);
 });

@@ -33,16 +33,19 @@ test("sendRuntimeMessage swallows sync and async Extension context invalidated e
     }
 });
 
-test("Port.listen swallows Extension context invalidated errors", async () => {
+test("Port.listen swallows Extension context invalidated errors and leaves no active listener", async () => {
     const prevChrome = globalThis.chrome;
     globalThis.window ??= globalThis;
+    const listeners = new Set();
     globalThis.chrome = {
         runtime: {
             onMessage: {
-                addListener() {
+                addListener(fn) {
+                    listeners.add(fn);
                     throw new Error("Extension context invalidated.");
                 },
-                removeListener() {
+                removeListener(fn) {
+                    listeners.delete(fn);
                     throw new Error("Extension context invalidated.");
                 }
             }
@@ -51,9 +54,10 @@ test("Port.listen swallows Extension context invalidated errors", async () => {
 
     try {
         const { Port } = await import("../src/common/app.ts?listen_test");
-        const handler = () => {};
-        assert.doesNotThrow(() => Port.listen(handler));
-        assert.equal(Port.listener, null);
+        let calls = 0;
+        assert.doesNotThrow(() => Port.listen(() => calls++));
+        assert.doesNotThrow(() => Port.listen(null));
+        assert.equal(calls, 0);
     } finally {
         globalThis.chrome = prevChrome;
     }

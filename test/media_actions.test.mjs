@@ -66,9 +66,16 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     assert.deepEqual(getAlbumClean(), ["https://example.com/2.jpg"]);
 });
 
-test("imageSendTo() does not throw when sf.url is undefined", async () => {
+test("imageSendTo() alerts INVALID_URL and sends no open command when sf.url is undefined", async () => {
     globalThis.window ??= globalThis;
-    globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
+    const sent = [];
+    globalThis.chrome = {
+        runtime: {
+            sendMessage: async (m) => {
+                sent.push(m);
+            }
+        }
+    };
     const prevAlert = globalThis.alert;
     const alerts = [];
     globalThis.alert = (msg) => alerts.push(msg);
@@ -76,7 +83,8 @@ test("imageSendTo() does not throw when sf.url is undefined", async () => {
     try {
         const { imageSendTo } = await import("../src/content/media-actions.ts");
         assert.doesNotThrow(() => imageSendTo({}, (k) => k));
-        assert.equal(alerts.length, 1);
+        assert.deepEqual(alerts, ["INVALID_URL"]);
+        assert.equal(sent.length, 0);
     } finally {
         globalThis.alert = prevAlert;
     }
@@ -137,4 +145,7 @@ test("media-actions.download() does not throw when viewer.TRG/CNT/VID/IMG are nu
         { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }
     );
     await assert.doesNotReject(() => download({ url: "https://example.com/a.jpg" }, {}));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].cmd, "download");
+    assert.equal(sent[0].url, "https://example.com/a.jpg");
 });
