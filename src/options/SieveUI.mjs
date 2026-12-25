@@ -921,9 +921,10 @@ export var sieve_sec,
                     (!e.clientX || Math.abs(SieveUI.lastXY[0] - e.clientX) < 4) &&
                     (!e.clientY || Math.abs(SieveUI.lastXY[1] - e.clientY) < 4)
                 ) {
+                    if (e.target.parentNode.classList.contains("fullscreen")) {
+                        SieveUI.toggleFullscreen(e.target.parentNode, false);
+                    }
                     e.target.parentNode.classList.toggle("opened");
-                    e.target.parentNode.classList.remove("fullscreen");
-                    document.documentElement.classList.remove("sieve-fullscreen");
                     if (!e.target.parentNode.querySelector(":scope > .action_buttons"))
                         SieveUI.genData(e.target.parentNode);
                 }
@@ -1376,12 +1377,15 @@ export var sieve_sec,
             document.onmouseup = function (e) {
                 let target = e.target.closest("#sieve_container > div:not(.opened)");
                 if (div.classList.contains("move") && target) {
+                    const listSet = new Set(list);
+                    let ref = target.nextElementSibling;
+                    while (ref && listSet.has(ref)) ref = ref.nextElementSibling;
                     var dcfr = document.createDocumentFragment();
                     for (let i = 0; i < list.length; ++i) {
                         sieve_container.removeChild(list[i]);
                         dcfr.appendChild(list[i]);
                     }
-                    sieve_container.insertBefore(dcfr, target.nextElementSibling);
+                    sieve_container.insertBefore(dcfr, ref);
                     input_changes["sieve_order"] = true;
                     syncSaveAlert();
                 }
@@ -1405,9 +1409,15 @@ export var sieve_sec,
             }
 
             if (!sieve) return;
+            const getRuleName = (node) =>
+                node
+                    .querySelector(":scope > [data-action='rule']")
+                    ?.textContent.trim()
+                    .replace(/\s+/g, " ") || node.rule;
             if (selected.length) {
                 for (let i = 0; i < selected.length; ++i) {
-                    exp[selected[i].rule] = sieve[selected[i].rule];
+                    const ruleName = getRuleName(selected[i]);
+                    exp[ruleName] = sieve[ruleName];
                 }
             } else {
                 exp = sieve;
@@ -1416,7 +1426,7 @@ export var sieve_sec,
             const name = !selected.length
                 ? `sieve`
                 : selected.length === 1
-                  ? `${selected[0].rule}`
+                  ? `${getRuleName(selected[0])}`
                   : `rules`;
             if (exp !== "{}") {
                 if (copy) {
@@ -1580,7 +1590,7 @@ export var sieve_sec,
                     if (name) {
                         const rule =
                             SieveUI.sieve[list[i].dataset.origRule || list[i].rule || name] ||
-                            cfg.sieve[name] ||
+                            cfg.sieve?.[name] ||
                             {};
                         let matched = isTwoSpaceAdded
                             ? what.test(
@@ -1643,6 +1653,9 @@ export var sieve_sec,
                         SieveUI.update(true);
                         return;
                     }
+                    SieveUI.load(cfg.sieve || {});
+                } else {
+                    SieveUI.load(cfg.sieve || {});
                 }
                 await readCfg();
                 await SieveUI.checkUpdate();

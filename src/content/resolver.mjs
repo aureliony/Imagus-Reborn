@@ -627,7 +627,8 @@ export function createResolverMethods(
                         }
                     }
                 }
-                if (rule.src) rule.naturalHeight *= rule.naturalWidth / trg.naturalWidth;
+                if (rule.src && trg.naturalWidth > 0)
+                    rule.naturalHeight *= rule.naturalWidth / trg.naturalWidth;
                 if (rule.src && PVI.isEnlargeable(trg, rule)) rule = rule.src;
                 else if (PVI.isEnlargeable(trg)) rule = trg.currentSrc || trg.src;
                 else rule = null;

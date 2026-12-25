@@ -55,6 +55,11 @@ export function createShortcutMethods(
             if (!PVI.pauseIsDown) return;
             if (shortcut.key(e)[0] !== PVI.pauseKey) return;
 
+            if (!PVI.PLAYER) {
+                PVI.pauseIsDown = 0;
+                win.removeEventListener("keyup", PVI.keyup_pause, true);
+                return;
+            }
             PVI.PLAYER.options({
                 inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
             });

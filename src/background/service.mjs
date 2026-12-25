@@ -369,15 +369,27 @@ async function updatePrefs(prefs, callback) {
         let grants = newPrefs.grants || [];
         let processedGrants = [];
         for (let i = 0; i < grants.length; ++i) {
-            if (grants[i].op !== ";") {
-                processedGrants.push({
-                    op: grants[i].op,
-                    url: grants[i].op.length === 2 ? RegExp(grants[i].url, "i") : grants[i].url
-                });
+            if (grants[i].op && grants[i].op !== ";") {
+                let url = grants[i].url;
+                if (grants[i].op.length === 2) {
+                    try {
+                        url = RegExp(url, "i");
+                    } catch (err) {
+                        console.warn(
+                            manifest.name + ": invalid grant RegExp skipped:",
+                            url,
+                            err?.message || err
+                        );
+                        continue;
+                    }
+                }
+                processedGrants.push({ op: grants[i].op, url });
             }
         }
         if (processedGrants.length) {
             newPrefs.grants = processedGrants;
+        } else {
+            delete newPrefs.grants;
         }
     } else {
         delete newPrefs.grants;
@@ -711,6 +723,7 @@ const mediaFileExtension =
     /\.(?:jpe?g|jfif|png|apng|gif|webp|avif|heic|heif|bmp|svg|tiff?|ico|mp4|m4v|webm|mov|mkv|ogv|avi|mp3|m4a|aac|ogg|oga|opus|flac|wav)$/i;
 
 const downloadItems = {};
+const pendingDownloads = [];
 async function download(msg, tab, sendResponse) {
     if (!msg.url) return;
 
@@ -736,8 +749,12 @@ async function download(msg, tab, sendResponse) {
         filename = sanitizeFilename(filename);
     }
 
+    const blobUrl =
+        msg.blob && typeof URL.createObjectURL === "function"
+            ? URL.createObjectURL(msg.blob)
+            : null;
     const params = {
-        url: msg.blob ? URL.createObjectURL(msg.blob) : msg.url,
+        url: blobUrl || msg.url,
         filename: filename || undefined,
         conflictAction: "uniquify"
     };
@@ -746,6 +763,12 @@ async function download(msg, tab, sendResponse) {
         params.incognito = tab.incognito;
     }
 
+    msg.tabId = tab.id;
+    msg.filename = filename;
+    msg.ext = undefined;
+    const pending = { msg, sendResponse, suggested: false, url: params.url, blobUrl };
+    pendingDownloads.push(pending);
+
     if (cachedPrefs?.hz?.saveDir) {
         enableRenaming();
     }
@@ -753,15 +776,18 @@ async function download(msg, tab, sendResponse) {
     try {
         id = await chrome.downloads.download(params);
     } catch (error) {
+        const idx = pendingDownloads.indexOf(pending);
+        if (idx !== -1) pendingDownloads.splice(idx, 1);
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
         console.warn(manifest.name + ": download failed:", error?.message || error);
         sendResponse?.({ cmd: "download_failed" });
+        disableRenaming();
         return;
     }
 
-    msg.tabId = tab.id;
-    msg.filename = filename;
-    msg.ext = undefined;
-    downloadItems[id] = { msg, sendResponse, suggested: false };
+    const idx = pendingDownloads.indexOf(pending);
+    if (idx !== -1) pendingDownloads.splice(idx, 1);
+    downloadItems[id] ||= pending;
 }
 
 function getFilenameFromUrl(url) {
@@ -794,14 +820,21 @@ function enableRenaming() {
 
 function disableRenaming() {
     if (platform === "firefox") return;
-    if (!Object.values(downloadItems).some((i) => !i.suggested)) {
+    if (!pendingDownloads.length && !Object.values(downloadItems).some((i) => !i.suggested)) {
         chrome.downloads.onDeterminingFilename?.removeListener(suggestName);
     }
 }
 
 function suggestName(item, suggest) {
-    const entry = downloadItems[item.id];
-    if (!entry) return;
+    let entry = downloadItems[item.id];
+    if (!entry) {
+        const pendingIdx = pendingDownloads.findIndex(
+            (p) => p.url === item.url || (item.finalUrl && p.url === item.finalUrl)
+        );
+        if (pendingIdx === -1) return;
+        entry = pendingDownloads.splice(pendingIdx, 1)[0];
+        downloadItems[item.id] = entry;
+    }
     const { msg } = entry;
 
     if (!msg.alterDownload && item.mime === "text/html") {
@@ -812,6 +845,7 @@ function suggestName(item, suggest) {
         // request alternative download method
         msg.alterDownload = true;
         sendTabMessage(msg.tabId, msg);
+        if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
         delete downloadItems[item.id];
         disableRenaming();
         return;
@@ -844,10 +878,12 @@ chrome.downloads.onChanged.addListener(function (delta) {
         // request alternative download method
         msg.alterDownload = true;
         sendResponse(msg);
+        if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
         delete downloadItems[delta.id];
         disableRenaming();
         // chrome.tabs.sendMessage(msg.tabId, msg);
     } else if (delta.state?.current === "complete" || delta.state?.current === "interrupted") {
+        if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
         delete downloadItems[delta.id];
         disableRenaming();
         sendResponse({
@@ -996,7 +1032,14 @@ async function toggleTab(tab) {
     updateBadge(tab.id, tab.url);
 
     // init/deinit tabs with the same origin
-    let tabs = (await chrome.tabs.query({ url: new URL(tab.url).origin + "/*" })) || [];
+    let origin;
+    try {
+        origin = new URL(tab.url).origin;
+    } catch {
+        origin = null;
+    }
+    if (!origin || origin === "null") return;
+    let tabs = (await chrome.tabs.query({ url: origin + "/*" })) || [];
     tabs.forEach((t) =>
         sendTabMessage(t.id, {
             cmd: toAllow ? "enable" : "disable"
@@ -1060,8 +1103,13 @@ async function grantUrlAdd(str) {
 // disable Imagus on the given URL
 async function grantsAdd(url) {
     if (!url) return;
-    const origin = new URL(url).origin;
-    if (!origin) return;
+    let origin;
+    try {
+        origin = new URL(url).origin;
+    } catch {
+        return;
+    }
+    if (!origin || origin === "null") return;
     let { grants } = await cfg.get("grants");
     grants ||= [];
 
@@ -1072,8 +1120,12 @@ async function grantsAdd(url) {
 // enable Imagus on the given URL
 async function grantsRemove(url) {
     if (!url) return;
-    url = new URL(url);
-    if (!url.host) return;
+    try {
+        url = new URL(url);
+    } catch {
+        return;
+    }
+    if (!url.host || url.origin === "null") return;
     let { grants } = await cfg.get("grants");
     grants ||= [];
 

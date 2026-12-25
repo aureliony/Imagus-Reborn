@@ -42,3 +42,18 @@ test("transformToAsync parenthesizes awaited X.send() before member access", () 
     assert.doesNotThrow(() => new Function(result));
     assert.equal(result, "async function f(xhr) { return (await xhr.send()).responseText; }");
 });
+
+test("transformToAsync ignores computed property lookups named send/map/forEach", () => {
+    const code = "const r = obj[map]((x) => x.send(1)); const s = obj[send](2);";
+    const result = transformToAsync(code);
+    assert.doesNotMatch(result, /mapAsync/);
+    assert.match(result, /obj\[map\]/);
+    assert.match(result, /obj\[send\]\(2\)/);
+});
+
+test("transformToAsync places async before brackets for static computed methods", () => {
+    const code = "class A { static [sym]() { x.send(1); } }";
+    const result = transformToAsync(code);
+    assert.doesNotThrow(() => new Function("sym", "x", result));
+    assert.match(result, /static async \[sym\]\(\)/);
+});

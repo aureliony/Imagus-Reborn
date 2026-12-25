@@ -421,15 +421,17 @@ export const ShortcutEditor = (() => {
                 finding.shadowedBy.some((winnerId) => !isDefaultBinding(winnerId, finding.chord))
         );
         const activationTrigger = document.querySelector('[name="hz_actTrigger"]')?.value;
-        for (const [actionId, bindings] of workingBindings) {
-            if (bindings.some((binding) => binding.key === activationTrigger)) {
-                findings.push({
-                    chord: activationTrigger,
-                    actionId,
-                    severity: "conflict",
-                    shadowedBy: [],
-                    isActivationTrigger: true
-                });
+        if (activationTrigger && activationTrigger !== "0") {
+            for (const [actionId, bindings] of workingBindings) {
+                if (bindings.some((binding) => binding.key === activationTrigger)) {
+                    findings.push({
+                        chord: activationTrigger,
+                        actionId,
+                        severity: "conflict",
+                        shadowedBy: [],
+                        isActivationTrigger: true
+                    });
+                }
             }
         }
         shadowedFindingsByAction = new Map();

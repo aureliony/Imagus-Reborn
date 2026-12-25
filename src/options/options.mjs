@@ -479,7 +479,7 @@ export var download = function (data, filename, exportAsText) {
 var prefs = function (data, options, ev) {
     // LEGACY-KEYS: `keys` is still exported, so older versions can import the file
     var pref_keys = ["hz", "keybindings", "keys", "tls", "grants", "grantUrls"];
-    if (typeof data === "object") {
+    if (data && typeof data === "object" && !Array.isArray(data)) {
         if (JSON.stringify(data) === "{}") return false;
         (async () => {
             if ((options || {}).clear) {

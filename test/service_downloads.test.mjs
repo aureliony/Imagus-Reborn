@@ -79,3 +79,37 @@ test("tabs.onActivated ignores closed tab rejection from tabs.get()", async () =
         `Unexpected unhandled rejection: ${rejections.map((e) => e?.message).join("; ")}`
     );
 });
+
+test("suggestName matches pending download when onDeterminingFilename fires before download() resolves", async () => {
+    let resolveDownload;
+    const { sw, events } = await loadServiceWorker({
+        downloadImpl: () =>
+            new Promise((resolve) => {
+                resolveDownload = resolve;
+            })
+    });
+    sw.cachedPrefs = { hz: { saveDir: "saved" } };
+
+    const downloadPromise = sw.download(
+        { cmd: "download", url: "https://example.com/early.jpg", filename: "early.jpg" },
+        { id: 7, incognito: false },
+        () => {}
+    );
+    await new Promise((r) => setImmediate(r));
+
+    const suggestions = [];
+    events.onDeterminingFilename.fire(
+        {
+            id: 202,
+            url: "https://example.com/early.jpg",
+            mime: "image/jpeg",
+            filename: "early.jpg"
+        },
+        (s) => suggestions.push(s)
+    );
+    assert.equal(suggestions.length, 1);
+    assert.equal(suggestions[0].filename, "saved/early.jpg");
+
+    resolveDownload(202);
+    await downloadPromise;
+});

@@ -151,8 +151,8 @@ export function createFullzoomMethods(
 
             if (PVI.VIDEOJS?.contains(target)) {
                 if (
-                    target.matches("video, .vjs-poster, .vjs-poster *") &&
-                    target instanceof Element
+                    target instanceof Element &&
+                    target.matches("video, .vjs-poster, .vjs-poster *")
                 ) {
                     const rect = target.getBoundingClientRect();
                     const y = e.clientY - rect.top - target.clientTop;

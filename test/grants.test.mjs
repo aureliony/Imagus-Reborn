@@ -57,6 +57,17 @@ test("wildcards, regex rules, and malformed rules keep working safely", () => {
     assert.equal(Grants.matches("https://example.com/", { op: "!!", url: "(" }), false);
 });
 
+test("commented-out grant rules (op ';') are ignored", () => {
+    assert.equal(Grants.matches("https://example.com/", { op: ";", url: "*" }), false);
+    assert.equal(
+        Grants.isBlocked("https://example.com/page", [
+            { op: "!", url: "example.com/" },
+            { op: ";", url: "*" }
+        ]),
+        true
+    );
+});
+
 test("service worker grants block only matching hosts and preserve rule order", async () => {
     const context = await loadServiceWorker();
     context.cachedPrefs = { grants: [{ op: "!", url: "x.com/" }] };

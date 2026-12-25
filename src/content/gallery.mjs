@@ -29,7 +29,11 @@ export function createGalleryMethods(PVI) {
                     } else {
                         idx = idx.trim();
                         if (!idx) return;
-                        idx = RegExp(idx, "i");
+                        try {
+                            idx = RegExp(idx, "i");
+                        } catch {
+                            return;
+                        }
                         s = album[0];
                         i = s + 1;
                         for (

@@ -192,7 +192,12 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
 
             PVI.VID.style.display = "";
             injectCss("lib/videojs_mod.css");
-            await injectJs("lib/videojs_mod.js");
+            try {
+                await injectJs("lib/videojs_mod.js");
+            } catch (err) {
+                PVI.videojsLoading = false;
+                throw err;
+            }
             const playerOptions = {
                 autoplay: cfg.hz.autoplay ? "any" : false,
                 muted: false,

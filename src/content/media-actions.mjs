@@ -48,11 +48,30 @@ export async function vidToPngBlob(vid, doc = document) {
     // try workaround with CORS
     const offscreenVid = doc.createElement("video");
     offscreenVid.crossOrigin = "anonymous";
-    offscreenVid.src = vid.currentSrc || vid.src;
-    offscreenVid.currentTime = vid.currentTime;
+    const targetTime = vid.currentTime;
+    const cleanup = () => {
+        offscreenVid.onloadeddata = null;
+        offscreenVid.onseeked = null;
+        offscreenVid.onerror = null;
+    };
     await new Promise((resolve, reject) => {
-        offscreenVid.onseeked = resolve;
-        offscreenVid.onerror = () => reject(new Error("CORS or load failure"));
+        offscreenVid.onerror = () => {
+            cleanup();
+            reject(new Error("CORS or load failure"));
+        };
+        offscreenVid.onloadeddata = () => {
+            if (targetTime > 0) {
+                offscreenVid.onseeked = () => {
+                    cleanup();
+                    resolve();
+                };
+                offscreenVid.currentTime = targetTime;
+            } else {
+                cleanup();
+                resolve();
+            }
+        };
+        offscreenVid.src = vid.currentSrc || vid.src;
     });
     setTimeout(() => {
         offscreenVid.removeAttribute("src");
@@ -293,7 +312,10 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
             const album = PVI.stack[PVI.TRG?.IMGS_album] || [];
             const filename = album.length
                 ? album[album[0]]?.[3]
-                : PVI.TRG.IMGS_filename || PVI.CNT.filename || PVI.VID.filename || PVI.IMG.filename;
+                : PVI.TRG?.IMGS_filename ||
+                  PVI.CNT?.filename ||
+                  PVI.VID?.filename ||
+                  PVI.IMG?.filename;
 
             const topDomain = /^.*?((?:[^./]*\.)?(?:[^./]{2,3}\.)?[^./?#]+)($|\?|\/|#).*/;
             const urlPrefix = /^(https?:\/\/)?(www\.)?/;
@@ -321,7 +343,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
             const linkDomain = getDomain(link);
             const fileDomain = getDomain(src);
 
-            const type = PVI.isVideo() ? "video" : PVI.CNT.audio ? "audio" : "img";
+            const type = PVI.isVideo() ? "video" : PVI.CNT?.audio ? "audio" : "img";
             Port.send({
                 cmd: "download",
                 url: src,

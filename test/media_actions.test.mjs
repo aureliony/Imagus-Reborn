@@ -103,3 +103,33 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
     assert.doesNotThrow(() => copyUrls(undefined, true));
     clearTimeout(PVI.timers.copy);
 });
+
+test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null", async () => {
+    globalThis.window ??= globalThis;
+    const sent = [];
+    globalThis.chrome = {
+        runtime: {
+            sendMessage: async (m) => {
+                sent.push(m);
+            }
+        }
+    };
+
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const PVI = {
+        TRG: null,
+        CNT: null,
+        VID: null,
+        IMG: null,
+        stack: {},
+        isVideo: () => false,
+        showMsg: () => {}
+    };
+    const { download } = createMediaActionHelpers(
+        PVI,
+        { location: { hostname: "example.com" } },
+        {},
+        { _: (s) => s }
+    );
+    await assert.doesNotReject(() => download({ url: "https://example.com/a.jpg" }, {}));
+});

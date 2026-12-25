@@ -32,7 +32,7 @@ export const Grants = (() => {
     }
 
     function matches(url, grant) {
-        if (!url || !grant) return false;
+        if (!url || !grant?.op || grant.op[0] === ";") return false;
         const rule = grant.url;
         if (rule === "*") return true;
         if (grant.op?.[1]) {
@@ -63,7 +63,8 @@ export const Grants = (() => {
         if (!url || !grants?.length) return false;
         let blocked = false;
         for (const grant of grants) {
-            if (matches(url, grant)) blocked = grant.op?.[0] === "!";
+            if (!grant?.op || grant.op[0] === ";") continue;
+            if (matches(url, grant)) blocked = grant.op[0] === "!";
         }
         return blocked;
     }

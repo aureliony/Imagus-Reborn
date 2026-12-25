@@ -849,7 +849,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
             if ((msg === undefined && PVI.state === 4) || msg === true) {
                 msg = false;
-                if (PVI.TRG.IMGS_SVG) {
+                if (PVI.TRG?.IMGS_SVG) {
                     h = PVI.stack[PVI.IMG.src];
                     w = h[0];
                     h = h[1];
@@ -1099,6 +1099,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 }
                 PVI.TRG.IMGS_c_resolved = src_left;
                 src = src_left[0];
+                if (!src) {
+                    PVI.show("R_load");
+                    return;
+                }
             } else {
                 const entry = normalizeVideoSourceEntry(src);
                 if (entry) {
@@ -1142,15 +1146,20 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     "max-width: 500px",
                     ""
                 ].join(" !important;");
-                svg.onerror = PVI.content_onerror;
+                svg.onerror = function (e) {
+                    clearInterval(PVI.timers.onReady);
+                    if (svg?.parentNode) svg.parentNode.removeChild(svg);
+                    svg = null;
+                    if (PVI.IMG) PVI.content_onerror.call(PVI.IMG, e);
+                };
                 svg.src = src;
                 svg.counter = 0;
                 PVI.timers.onReady = setInterval(function () {
                     if (svg.width || svg.counter++ > 300) {
-                        var ratio = svg.width / svg.height;
+                        var hasDims = svg.naturalWidth > 0 && svg.naturalHeight > 0;
                         clearInterval(PVI.timers.onReady);
-                        doc.body.removeChild(svg);
-                        if (ratio) {
+                        if (svg.parentNode) svg.parentNode.removeChild(svg);
+                        if (hasDims) {
                             // PVI.stack[src] = [win.screen.width, Math.round(win.screen.width / ratio)];
                             PVI.stack[src] = [svg.naturalWidth, svg.naturalHeight];
                             PVI.IMG.src = src;
@@ -1479,14 +1488,17 @@ globalThis.getMainWorldVar = getMainWorldVar;
             PVI.DIV.curdeg = 0;
             PVI.DIV.style.transform = "";
             PVI.DIV.dataset.rotate = "";
-            PVI.DIV.classList.remove("fz", "fz1", "fz2");
+            PVI.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
             doc.documentElement.classList.remove("imagus-fz");
             PVI.fzDefaultSuspended = false;
+            PVI.pauseIsDown = 0;
+            win.removeEventListener("keyup", PVI.keyup_pause, true);
             PVI.HD_cursor(true);
             if (PVI.fullZm) {
                 PVI.fullZm = false;
                 PVI.hideTime = null;
                 win.removeEventListener("click", PVI.fzClickAct, true);
+                win.removeEventListener("mouseup", PVI.fzDragEnd, true);
                 doc.addEventListener("wheel", PVI.onPageScroll, { capture: true, passive: true });
                 doc.documentElement.addEventListener("mouseleave", PVI.m_leave);
             }
@@ -1818,11 +1830,14 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 }
             } else {
                 const scroll = PVI.shouldScroll(e, target);
-                if (scroll === 0 && !PVI.fullZm) return;
+                if (scroll === 0 && !PVI.fullZm) {
+                    PVI.CUR.classList.remove("show");
+                    return;
+                }
                 const isControlBar =
                     target?.closest?.(".imagus-sidebar, .vjs-control-bar") &&
                     !target?.closest?.(".vjs-progress-control, .vjs-volume-panel");
-                const isGallery = PVI.galleryState === 2 && PVI.GLR.contains(target) && !e.altKey;
+                const isGallery = PVI.galleryState === 2 && PVI.GLR.contains(target) && !e?.altKey;
                 const isDragging = PVI.DIV.classList.contains("dragging");
 
                 if (!isGallery && !isDragging && !isControlBar) {
@@ -1962,8 +1977,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 e.target?.clientWidth > topWinW * 0.8 &&
                 e.target?.clientHeight > topWinH * 0.8 &&
                 !e.target.shadowRoot
-            )
+            ) {
+                if (PVI.fireHide) PVI.hide(e);
                 return;
+            }
             if (trg.IMGS_c && trg.IMGS_c !== true) {
                 cache = trg.IMGS_c;
             }
@@ -2398,7 +2415,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                                 if (cfg.hz.hiRes && src[i][0] === "#")
                                     img.IMGS_src_arr.push(src[i].slice(1));
                                 else if (src[i][0] !== "#") img.IMGS_src_arr.push(src[i]);
-                            if (!img.IMGS_src_arr.length) return;
+                            if (!img.IMGS_src_arr.length) continue;
                             img.onerror = onImgError;
                             img.onerror();
                         } else if (typeof src === "string" && !rgxIsSVG.test(src))
@@ -2548,7 +2565,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
                         if (trg !== PVI.TRG) return;
 
-                        if (PVI.CNT.filename && trg) {
+                        if (PVI.CNT?.filename && trg) {
                             trg.IMGS_filename = PVI.CNT.filename;
                         }
                     } catch (ex) {
@@ -2641,7 +2658,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         trg.IMGS_c_resolved = d.m;
                     }
                 } else if (d.return_url) {
-                    delete PVI.TRG.IMGS_c_resolved;
+                    if (PVI.TRG) delete PVI.TRG.IMGS_c_resolved;
                     return d.m;
                 } else if (trg === PVI.TRG) {
                     if (trg.IMGS_fallback_zoom) {

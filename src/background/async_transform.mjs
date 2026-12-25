@@ -20,7 +20,11 @@ export function transformToAsync(code) {
             if (parent?.type === "Property" && parent.method) {
                 node._insertAsyncAt = parent.start;
             } else if (parent?.type === "MethodDefinition") {
-                node._insertAsyncAt = parent.static ? parent.key.start : parent.start;
+                node._insertAsyncAt = parent.static
+                    ? parent.computed
+                        ? transformed.lastIndexOf("[", parent.key.start)
+                        : parent.key.start
+                    : parent.start;
             } else {
                 node._insertAsyncAt = node.start;
             }
@@ -93,6 +97,7 @@ export function transformToAsync(code) {
             if (
                 node.type === "CallExpression" &&
                 node.callee.type === "MemberExpression" &&
+                !node.callee.computed &&
                 node.callee.property.name === "send" &&
                 !(node.callee.object.type === "Identifier" && node.callee.object.name === "Port") &&
                 parent?.type !== "AwaitExpression"
@@ -110,6 +115,7 @@ export function transformToAsync(code) {
             if (
                 node.type === "CallExpression" &&
                 node.callee.type === "MemberExpression" &&
+                !node.callee.computed &&
                 ["map", "forEach"].includes(node.callee.property.name)
             ) {
                 const arg = node.arguments[0];
