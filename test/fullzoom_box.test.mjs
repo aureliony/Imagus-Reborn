@@ -9,7 +9,7 @@ test("computeFullZoomBox adds wpb to width and hpb to height when unrotated", as
         contentW: 800,
         contentH: 600,
         dbox: { wpb: 40, hpb: 6 },
-        rot: 0,
+        rot: 0
     });
     assert.deepEqual(box, { w: 840, h: 606, shift: 0 });
 });
@@ -22,7 +22,7 @@ test("computeFullZoomBox swaps box dimensions and computes shift when rotated 90
         contentW: 800,
         contentH: 600,
         dbox: { wpb: 40, hpb: 6 },
-        rot: 90,
+        rot: 90
     });
     assert.deepEqual(box, { w: 606, h: 840, shift: (606 - 840) / 2 });
 });

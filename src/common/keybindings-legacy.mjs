@@ -43,7 +43,7 @@ export const LegacyKeys = (() => {
         framePrev: ",",
         frameNext: ".",
         pause: "Space",
-        hz_history: "H",
+        hz_history: "H"
     };
 
     const MOUSE_KEYS = new Set(["M1", "M3", "M4"]);
@@ -55,26 +55,34 @@ export const LegacyKeys = (() => {
         const merged = { ...DEFAULT_KEYS };
         for (const [name, value] of Object.entries(keys || {})) {
             // the old loader replaced values of the wrong type with the default
-            if (typeof value === "string" || !Object.hasOwn(DEFAULT_KEYS, name)) merged[name] = value;
+            if (typeof value === "string" || !Object.hasOwn(DEFAULT_KEYS, name))
+                merged[name] = value;
         }
-        const key = name => (typeof merged[name] === "string" && merged[name].trim()) || null;
+        const key = (name) => (typeof merged[name] === "string" && merged[name].trim()) || null;
         const prefixed = (prefix, name) => key(name) && prefix + key(name);
 
         // The old open-tab handler picked the tab type from the event: Shift chose a background
         // tab and Ctrl a popup window for keys, but the middle button always opened a
         // background tab, and the other buttons ignored Shift.
         const openTabKey = key("openTab");
-        const openTabButton = openTabKey && MOUSE_KEYS.has(openTabKey.toUpperCase()) ? openTabKey.toUpperCase() : null;
+        const openTabButton =
+            openTabKey && MOUSE_KEYS.has(openTabKey.toUpperCase())
+                ? openTabKey.toUpperCase()
+                : null;
         let openBindings;
         if (openTabButton === "M1") {
             openBindings = { tab: [], backgroundTab: ["M1", "ctrl+M1"], window: [] };
         } else if (openTabButton) {
-            openBindings = { tab: [openTabButton], backgroundTab: [], window: ["ctrl+" + openTabButton] };
+            openBindings = {
+                tab: [openTabButton],
+                backgroundTab: [],
+                window: ["ctrl+" + openTabButton]
+            };
         } else {
             openBindings = {
                 tab: [openTabKey],
                 backgroundTab: [prefixed("shift+", "openTab"), prefixed("ctrl+shift+", "openTab")],
-                window: [prefixed("ctrl+", "openTab")],
+                window: [prefixed("ctrl+", "openTab")]
             };
         }
 
@@ -91,7 +99,10 @@ export const LegacyKeys = (() => {
             "view.hiResDefault": [prefixed("shift+", "hiResToggle")],
             "view.fullscreen": [key("fullscreen"), key("fullscreen2")],
             "view.fullZoom": [key("hz_fullZm"), key("hz_fullZm2")],
-            "view.fullZoomOtherMode": [prefixed("shift+", "hz_fullZm"), prefixed("shift+", "hz_fullZm2")],
+            "view.fullZoomOtherMode": [
+                prefixed("shift+", "hz_fullZm"),
+                prefixed("shift+", "hz_fullZm2")
+            ],
             "media.nextFrame": [key("frameNext")],
             "media.previousFrame": [key("framePrev")],
             "view.sizeNatural": [key("mOrig")],
@@ -116,12 +127,14 @@ export const LegacyKeys = (() => {
             "open.tab": openBindings.tab,
             "open.backgroundTab": openBindings.backgroundTab,
             "open.window": openBindings.window,
-            "general.preferences": [key("prefs")],
+            "general.preferences": [key("prefs")]
         };
 
         const bindingsByAction = {};
         for (const action of Keybindings.ACTIONS) {
-            const entries = Object.hasOwn(keyBased, action.id) ? keyBased[action.id] : action.defaults;
+            const entries = Object.hasOwn(keyBased, action.id)
+                ? keyBased[action.id]
+                : action.defaults;
             bindingsByAction[action.id] = entries.filter(Boolean);
         }
         return bindingsByAction;
@@ -168,17 +181,25 @@ export const LegacyKeys = (() => {
         hz_history: { actionId: "general.history" },
         hz_save: { actionId: "save.save" },
         hz_copy: { actionId: "save.copyUrl" },
-        hz_reset: { actionId: "popup.reset", skip: "Esc" },
+        hz_reset: { actionId: "popup.reset", skip: "Esc" }
     };
 
     // Builds a read-only, `keys`-shaped object from the current bindings, for sieve rules that
     // read `cfg.keys`.  Each value is one of the action's bindings with no other modifiers.
     function view(keymap) {
         const legacyKeys = {};
-        for (const [name, { actionId, prefix = "", skip = null, position = 0 }] of Object.entries(VIEW_SOURCES)) {
-            const candidates = keymap.bindingsFor(actionId)
-                .map(binding => binding.key)
-                .filter(chord => chord !== skip && chord.startsWith(prefix) && !Keybindings.splitChord(chord.slice(prefix.length)).modifiers.length);
+        for (const [name, { actionId, prefix = "", skip = null, position = 0 }] of Object.entries(
+            VIEW_SOURCES
+        )) {
+            const candidates = keymap
+                .bindingsFor(actionId)
+                .map((binding) => binding.key)
+                .filter(
+                    (chord) =>
+                        chord !== skip &&
+                        chord.startsWith(prefix) &&
+                        !Keybindings.splitChord(chord.slice(prefix.length)).modifiers.length
+                );
             legacyKeys[name] = candidates[position]?.slice(prefix.length) ?? "";
         }
         // The options page always saved this as "" so the [EXT] sieve rule's own open-tab

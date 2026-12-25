@@ -1,12 +1,24 @@
 "use strict";
 
-import { app, Port, cfg } from "../common/app.mjs";
+import { Port, cfg } from "../common/app.mjs";
 import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.mjs";
 
-export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }) {
+export function createResolverMethods(
+    PVI,
+    win,
+    doc,
+    { isDisabled, isUrlIgnored, getElementsFromPoint, getTopWinSize }
+) {
     return {
         attrObserver: function (target, isStyle, oldValue) {
-            if (isStyle && !shouldResetForStyleChange(oldValue, target.style.backgroundImage, target.style.cssText)) {
+            if (
+                isStyle &&
+                !shouldResetForStyleChange(
+                    oldValue,
+                    target.style.backgroundImage,
+                    target.style.cssText
+                )
+            ) {
                 return;
             }
             PVI.resetNode(target);
@@ -40,7 +52,9 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
         },
 
         resetAllNodes: function () {
-            const nodes = doc.querySelectorAll('a, img[src], :not(img)[style*="background-image"], a, b, i, u, strong, em, span, div, button');
+            const nodes = doc.querySelectorAll(
+                'a, img[src], :not(img)[style*="background-image"], a, b, i, u, strong, em, span, div, button'
+            );
             nodes.forEach(function (el) {
                 if (el.IMGS_c !== undefined || el.IMGS_c_resolved !== undefined) {
                     PVI.resetNode(el);
@@ -60,7 +74,9 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             delete node.IMGS_ext;
             if (!keepAlbum) delete node.IMGS_album;
             if (node.localName !== "a") return;
-            var childNodes = node.querySelectorAll('img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button');
+            var childNodes = node.querySelectorAll(
+                'img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
+            );
             if (childNodes.length)
                 [].forEach.call(childNodes, function (el) {
                     if (el.IMGS_c) PVI.resetNode(el);
@@ -74,14 +90,25 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                 if (el.childElementCount > 0 && el.childElementCount < 3) {
                     imgs = el.firstElementChild;
                     if (imgs.childElementCount && imgs.childElementCount < 4)
-                        if (imgs.firstElementChild.localName === "img") imgs = imgs.firstElementChild;
-                        else if (imgs.lastElementChild.localName === "img") imgs = imgs.lastElementChild;
-                    if (imgs.src && !/\S/.test(el.textContent) && el.offsetWidth - imgs.offsetWidth < 25 && el.offsetHeight - imgs.offsetHeight < 25) el = imgs;
+                        if (imgs.firstElementChild.localName === "img")
+                            imgs = imgs.firstElementChild;
+                        else if (imgs.lastElementChild.localName === "img")
+                            imgs = imgs.lastElementChild;
+                    if (
+                        imgs.src &&
+                        !/\S/.test(el.textContent) &&
+                        el.offsetWidth - imgs.offsetWidth < 25 &&
+                        el.offsetHeight - imgs.offsetHeight < 25
+                    )
+                        el = imgs;
                 } else if (
                     !el.childElementCount &&
                     el.parentNode.childElementCount <= 5 &&
                     (el.localName === "img"
-                        ? el.src.lastIndexOf("data:", 0) === 0 || el.naturalWidth < 3 || el.naturalHeight < 3 || el.style.opacity === "0"
+                        ? el.src.lastIndexOf("data:", 0) === 0 ||
+                          el.naturalWidth < 3 ||
+                          el.naturalHeight < 3 ||
+                          el.style.opacity === "0"
                         : !/\S/.test(el.textContent)) &&
                     !PVI.getBgUrl(el.style.backgroundImage)
                 ) {
@@ -111,7 +138,11 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             }
             if (imgs.imgSRC_o) {
                 if (!isHTMLElement) imgs.imgSRC_o = PVI.normalizeURL(imgs.imgSRC_o);
-                else if ((el.naturalWidth > 0 && el.naturalWidth < 3) || (el.naturalHeight > 0 && el.naturalHeight < 3)) imgs.imgSRC_o = null;
+                else if (
+                    (el.naturalWidth > 0 && el.naturalWidth < 3) ||
+                    (el.naturalHeight > 0 && el.naturalHeight < 3)
+                )
+                    imgs.imgSRC_o = null;
                 if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(PVI.rgxHTTPs, "");
             }
             if (!isHTMLElement) return imgs.imgSRC ? imgs : null;
@@ -119,7 +150,9 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             if (!imgs.imgBG_o && el.parentNode) {
                 p = el.parentNode;
                 const bgUrl = PVI.getBgUrl(p.style?.backgroundImage);
-                if (p.offsetParent === el.offsetParent && bgUrl &&
+                if (
+                    p.offsetParent === el.offsetParent &&
+                    bgUrl &&
                     Math.abs(p.offsetLeft - el.offsetLeft) <= 10 &&
                     Math.abs(p.offsetTop - el.offsetTop) <= 10 &&
                     Math.abs(p.clientWidth - el.clientWidth) <= 30 &&
@@ -129,7 +162,9 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                 }
             }
             if (!imgs.imgBG_o) return imgs.imgSRC ? imgs : null;
-            imgs.imgBG_o = imgs.imgBG_o.match(/\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g);
+            imgs.imgBG_o = imgs.imgBG_o.match(
+                /\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g
+            );
             if (!imgs.imgBG_o || imgs.imgBG_o.length !== 1) return imgs.imgSRC ? imgs : null;
             el = imgs.imgBG_o[0];
             imgs.imgBG_o = PVI.normalizeURL(el.slice(/'|"/.test(el[4]) ? 5 : 4));
@@ -158,7 +193,11 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                     return ret.length > 1 ? ret : ret[0];
                 }
             }
-            if (rule.dc && ((param === "link" && rule.dc !== 2) || (param === "img" && rule.dc > 1))) r = decodeURIComponent(decodeURIComponent(r));
+            if (
+                rule.dc &&
+                ((param === "link" && rule.dc !== 2) || (param === "img" && rule.dc > 1))
+            )
+                r = decodeURIComponent(decodeURIComponent(r));
             if (to[0] === "#" && r[0] !== "#") r = "#" + r.replace("#", "");
             r = PVI.httpPrepend(r, http);
             ret = r.indexOf("#", 1);
@@ -195,13 +234,16 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
         },
 
         toFunction: function (rule, param, inline) {
-            if (typeof rule[param] !== "function" && (inline ? /^:\s*\S/ : /^:\n\s*\S/).test(rule[param])) {
+            if (
+                typeof rule[param] !== "function" &&
+                (inline ? /^:\s*\S/ : /^:\n\s*\S/).test(rule[param])
+            ) {
                 try {
                     rule[param] = Function(
                         (cfg.hz.debugRules ? "debugger;\n" : "") +
-                        "var $ = arguments; " +
-                        (inline ? "return " : "") +
-                        rule[param].slice(1)
+                            "var $ = arguments; " +
+                            (inline ? "return " : "") +
+                            rule[param].slice(1)
                     ).bind(PVI);
                 } catch (ex) {
                     console.error(cfg.app?.name + ": " + param + " - " + ex.message);
@@ -212,10 +254,12 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
         },
 
         httpPrepend: function (url, preDomain) {
-            if (preDomain) url = url.replace(/^(?!#?(?:https?:|\/\/|data:)|$)(#?)/, "$1" + preDomain);
+            if (preDomain)
+                url = url.replace(/^(?!#?(?:https?:|\/\/|data:)|$)(#?)/, "$1" + preDomain);
             if (url[1] === "/")
                 if (url[0] === "/") url = PVI.pageProtocol + url;
-                else if (url[0] === "#" && url[2] === "/") url = "#" + PVI.pageProtocol + url.slice(1);
+                else if (url[0] === "#" && url[2] === "/")
+                    url = "#" + PVI.pageProtocol + url.slice(1);
             return url;
         },
 
@@ -225,7 +269,7 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             return PVI.HLP.href;
         },
 
-        getBgUrl: function(str) {
+        getBgUrl: function (str) {
             return /.*(url\(['"]?([^)]*?)['"]?\))/.exec(str)?.[1];
         },
 
@@ -254,15 +298,35 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             else if (rule.skip_resolve)
                 if (typeof cfg.sieve[rule.id].res === "function") {
                     params.url = [URL];
-                    return PVI.onMessage({ cmd: "resolved", id: -1, m: false, return_url: true, params: params });
+                    return PVI.onMessage({
+                        cmd: "resolved",
+                        id: -1,
+                        m: false,
+                        return_url: true,
+                        params: params
+                    });
                 } else delete rule.skip_resolve;
-            if (!cfg.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
+            if (
+                !cfg.hz.waitHide &&
+                ((PVI.fireHide && PVI.state > 2) ||
+                    PVI.state === 2 ||
+                    (PVI.hideTime && Date.now() - PVI.hideTime < 200))
+            )
+                nowait = true;
             if (!PVI.resolve_delay) clearTimeout(PVI.timers.resolver);
             trg.IMGS_c_resolved = { URL: URL, params: params };
-            PVI.timers.resolver = setTimeout(function () {
-                PVI.timers.resolver = null;
-                Port.send({ cmd: "resolve", url: URL, params: params, id: PVI.resolving.push(trg) - 1 });
-            }, PVI.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay)));
+            PVI.timers.resolver = setTimeout(
+                function () {
+                    PVI.timers.resolver = null;
+                    Port.send({
+                        cmd: "resolve",
+                        url: URL,
+                        params: params,
+                        id: PVI.resolving.push(trg) - 1
+                    });
+                },
+                PVI.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay))
+            );
             return null;
         },
 
@@ -293,20 +357,32 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                     if (typeof x === "number" && typeof y === "number") {
                         tmp_el = getElementsFromPoint(x, y);
                         for (i = 0; i < 5; ++i) {
-                            if (!tmp_el[i] || tmp_el[i] === doc.body || /^(iframe|object|embed)$/i.test(tmp_el[i].localName)) break;
+                            if (
+                                !tmp_el[i] ||
+                                tmp_el[i] === doc.body ||
+                                /^(iframe|object|embed)$/i.test(tmp_el[i].localName)
+                            )
+                                break;
 
                             const src =
                                 tmp_el[i].href ||
                                 tmp_el[i].currentSrc ||
                                 tmp_el[i].src ||
                                 tmp_el[i].attributes?.src?.value ||
-                                tmp_el[i].style.backgroundImage.startsWith("url(") &&
-                                    tmp_el[i].style.backgroundImage.slice(4, -1).replace(/["']/g, "");
+                                (tmp_el[i].style.backgroundImage.startsWith("url(") &&
+                                    tmp_el[i].style.backgroundImage
+                                        .slice(4, -1)
+                                        .replace(/["']/g, ""));
                             if (!src) continue;
                             n.href ||= src;
 
                             var elRect = tmp_el[i].getBoundingClientRect();
-                            if (x >= elRect.left && x < elRect.right && y >= elRect.top && y < elRect.bottom) {
+                            if (
+                                x >= elRect.left &&
+                                x < elRect.right &&
+                                y >= elRect.top &&
+                                y < elRect.bottom
+                            ) {
                                 var trgRect = trg.getBoundingClientRect();
                                 if (
                                     trgRect.left - 10 <= elRect.left &&
@@ -357,7 +433,11 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                     }
 
                     if (cfg.hz.debugRules) {
-                        console.log(`Rule ${i} matched:`, { url: URL, element: trg, image: imgs?.imgSRC || imgs?.imgBG });
+                        console.log(`Rule ${i} matched:`, {
+                            url: URL,
+                            element: trg,
+                            image: imgs?.imgSRC || imgs?.imgBG
+                        });
                     }
 
                     const urlToIgnore = URL || imgs?.imgSRC || imgs?.imgBG;
@@ -365,17 +445,23 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                     if (isUrlIgnored(urlToIgnore)) return false;
 
                     if (rule.res && (!tmp_el || (!rule.to && rule.url))) {
-                        if (win.location.href.replace(rgxHash, "") === n.href.replace(rgxHash, "")) break;
+                        if (win.location.href.replace(rgxHash, "") === n.href.replace(rgxHash, ""))
+                            break;
                         if (PVI.toFunction(rule, "url", true) === false) return 1;
                         if (typeof rule.url === "function") PVI.node = trg;
                         ret = rule.url ? URL.replace(rule[tmp_el ? "img" : "link"], rule.url) : URL;
                         ret = PVI.resolve(
-                            PVI.httpPrepend(ret || URL, n.href.slice(0, n.href.length - URL.length)),
+                            PVI.httpPrepend(
+                                ret || URL,
+                                n.href.slice(0, n.href.length - URL.length)
+                            ),
                             {
                                 id: i,
-                                $: [n.href].concat((URL.match(rule[tmp_el ? "img" : "link"]) || []).slice(1)),
+                                $: [n.href].concat(
+                                    (URL.match(rule[tmp_el ? "img" : "link"]) || []).slice(1)
+                                ),
                                 loop_param: tmp_el ? "img" : "link",
-                                skip_resolve: ret === "",
+                                skip_resolve: ret === ""
                             },
                             trg.IMGS_TRG || trg
                         );
@@ -388,7 +474,8 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                         /* access the attribute directly because src property could be missed in custom media elements (new reddit for example)
                         trg.hasAttribute("src") &&
                         trg.src.replace(/^https?:\/\//, "") === ret.replace(/^#?(https?:)?\/\//, "") */
-                        trg.attributes?.src?.value?.replace(/^https?:\/\//, "") === ret.replace(/^#?(https?:)?\/\//, "")
+                        trg.attributes?.src?.value?.replace(/^https?:\/\//, "") ===
+                            ret.replace(/^#?(https?:)?\/\//, "")
                     )
                         ret = false;
                     break;
@@ -409,10 +496,13 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                         let mImg = "";
                         if (
                             use_img[0] ||
-                            (rule.img && (
-                                (imgs.imgSRC && rule.img.test(imgs.imgSRC) && (mImg = imgs.imgSRC)) ||
-                                (imgs.imgBG && (use_img[1] = rule.img.test(imgs.imgBG)) && (mImg = imgs.imgBG))
-                            ))
+                            (rule.img &&
+                                ((imgs.imgSRC &&
+                                    rule.img.test(imgs.imgSRC) &&
+                                    (mImg = imgs.imgSRC)) ||
+                                    (imgs.imgBG &&
+                                        (use_img[1] = rule.img.test(imgs.imgBG)) &&
+                                        (mImg = imgs.imgBG))))
                         ) {
                             if (cfg.hz.debugRules) {
                                 console.log(`Rule ${i} matched:`, { image: mImg, element: trg });
@@ -432,7 +522,12 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                                 ret = URL.replace(rule.img, rule.url);
                                 ret = PVI.resolve(
                                     PVI.httpPrepend(ret, imgs.slice(0, imgs.length - URL.length)),
-                                    { id: i, $: [imgs].concat((URL.match(rule.img) || []).slice(1)), loop_param: "img", skip_resolve: ret === "" },
+                                    {
+                                        id: i,
+                                        $: [imgs].concat((URL.match(rule.img) || []).slice(1)),
+                                        loop_param: "img",
+                                        skip_resolve: ret === ""
+                                    },
                                     trg.IMGS_TRG || trg
                                 );
                             } else ret = PVI.replace(rule, URL, imgs, "img", trg);
@@ -453,9 +548,14 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             if (isUrlIgnored(urlToIgnore)) return false;
 
             if (rule && rule.loop && typeof ret === "string" && rule.loop & (use_img ? 2 : 1)) {
-                if ((trg.nodeType !== 1 && ret === trg.href) || trg.IMGS_loop_count > 5) return false;
+                if ((trg.nodeType !== 1 && ret === trg.href) || trg.IMGS_loop_count > 5)
+                    return false;
                 rule = ret;
-                ret = PVI.find({ href: ret, IMGS_TRG: trg.IMGS_TRG || trg, IMGS_loop_count: 1 + (trg.IMGS_loop_count || 0) });
+                ret = PVI.find({
+                    href: ret,
+                    IMGS_TRG: trg.IMGS_TRG || trg,
+                    IMGS_loop_count: 1 + (trg.IMGS_loop_count || 0)
+                });
                 if (ret) ret = Array.isArray(ret) ? ret.concat(rule) : [ret, rule];
                 else if (ret !== null) ret = rule;
             }
@@ -464,7 +564,10 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                 URL = /^https?:\/\//;
                 URL = [
                     n && n.href && n.href.replace(URL, ""),
-                    trg.nodeType === 1 && trg.src && trg.hasAttribute("src") && (trg.currentSrc || trg.src).replace(URL, ""),
+                    trg.nodeType === 1 &&
+                        trg.src &&
+                        trg.hasAttribute("src") &&
+                        (trg.currentSrc || trg.src).replace(URL, "")
                 ];
                 if (typeof ret === "string") ret = [ret];
                 for (i = 0; i < ret.length; ++i) {
@@ -488,13 +591,19 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
             if (trg.nodeType !== 1) return ret;
             imgFallbackCheck: if (trg.localName === "img" && trg.hasAttribute("src")) {
                 if (ret)
-                    if (ret === (trg.currentSrc || trg.src) && (!n || !n.href || n !== trg)) use_img = ret = false;
+                    if (ret === (trg.currentSrc || trg.src) && (!n || !n.href || n !== trg))
+                        use_img = ret = false;
                     else if (typeof use_img === "number") use_img = 3;
                 if (rgxIsSVG.test(trg.currentSrc || trg.src)) break imgFallbackCheck;
-                if (trg.parentNode.localName === "picture") tmp_el = trg.parentNode.querySelectorAll("[srcset]");
+                if (trg.parentNode.localName === "picture")
+                    tmp_el = trg.parentNode.querySelectorAll("[srcset]");
                 else if (trg.hasAttribute("srcset")) tmp_el = [trg];
                 else tmp_el = [];
-                rule = { naturalWidth: trg.naturalWidth, naturalHeight: trg.naturalHeight, src: null };
+                rule = {
+                    naturalWidth: trg.naturalWidth,
+                    naturalHeight: trg.naturalHeight,
+                    src: null
+                };
                 for (i = 0; i < tmp_el.length; ++i) {
                     URL = tmp_el[i]
                         .getAttribute("srcset")
@@ -507,7 +616,8 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                         var srcItem = URL[j].trim().split(/\s+/);
                         if (srcItem.length !== 2) continue;
                         var descriptor = srcItem[1].slice(-1);
-                        if (descriptor === "x") srcItem[1] = trg.naturalWidth * srcItem[1].slice(0, -1);
+                        if (descriptor === "x")
+                            srcItem[1] = trg.naturalWidth * srcItem[1].slice(0, -1);
                         else if (descriptor === "w") srcItem[1] = parseInt(srcItem[1], 10);
                         else continue;
                         if (srcItem[1] > rule.naturalWidth) {
@@ -548,13 +658,18 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                     if (oParent.offsetWidth <= 32 || oParent.offsetHeight <= 32) continue;
                     if (!PVI.isEnlargeable(oParent, trg, true)) continue;
                     rule = trg.currentSrc || trg.src;
-                    trg.IMGS_fallback_zoom = trg.IMGS_fallback_zoom ? [trg.IMGS_fallback_zoom, rule] : rule;
+                    trg.IMGS_fallback_zoom = trg.IMGS_fallback_zoom
+                        ? [trg.IMGS_fallback_zoom, rule]
+                        : rule;
                     break;
                 } while (++i < 5 && (oParent = oParent.parentNode));
                 if (!rule) break imgFallbackCheck;
                 attrModNode = trg;
                 if (typeof ret === "object") {
-                    if (trg.IMGS_fallback_zoom !== rule) trg.IMGS_fallback_zoom = trg.IMGS_fallback_zoom ? [trg.IMGS_fallback_zoom, rule] : rule;
+                    if (trg.IMGS_fallback_zoom !== rule)
+                        trg.IMGS_fallback_zoom = trg.IMGS_fallback_zoom
+                            ? [trg.IMGS_fallback_zoom, rule]
+                            : rule;
                 } else if (ret) {
                     if (ret !== rule) ret = [ret, rule];
                 } else {
@@ -570,12 +685,16 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                 if (use_img === 2) trg.IMGS_thumb_ok = true;
                 trg.IMGS_thumb = imgs;
             } else if (use_img === 3) trg.IMGS_thumb = true;
-            tmp_el = n && n.href && n.localName === 'a' ? (n.textContent || "").trim() : null;
+            tmp_el = n && n.href && n.localName === "a" ? (n.textContent || "").trim() : null;
             if (tmp_el === n.href) tmp_el = null;
             i = 0;
             n = trg;
             do {
-                if (n.IMGS_caption || (n.title && (!trg.hasAttribute("src") || trg.src !== n.title))) trg.IMGS_caption = n.IMGS_caption || n.title;
+                if (
+                    n.IMGS_caption ||
+                    (n.title && (!trg.hasAttribute("src") || trg.src !== n.title))
+                )
+                    trg.IMGS_caption = n.IMGS_caption || n.title;
                 if (i === 0 && (isDisabled() || cfg.hz.actTrigger === "0")) trg.title = "";
                 if (trg.IMGS_caption) break;
             } while (++i <= 5 && (n = n.parentNode) && n.nodeType === 1);
@@ -583,11 +702,14 @@ export function createResolverMethods(PVI, win, doc, { isDisabled, isUrlIgnored,
                 if (trg.alt && trg.alt !== trg.src && trg.alt !== imgs) trg.IMGS_caption = trg.alt;
                 else if (tmp_el /* && cfg.hz.capLinkText */) trg.IMGS_caption = tmp_el;
             if (trg.IMGS_caption)
-                if (/* (!cfg.hz.capLinkText && trg.IMGS_caption === tmp_el) || */ trg.IMGS_caption === trg.href) delete trg.IMGS_caption;
+                if (
+                    /* (!cfg.hz.capLinkText && trg.IMGS_caption === tmp_el) || */ trg.IMGS_caption ===
+                    trg.href
+                )
+                    delete trg.IMGS_caption;
                 else PVI.prepareCaption(trg, trg.IMGS_caption);
             if (attrModNode) PVI.listen_attr_changes(attrModNode);
             return ret;
-        },
-
+        }
     };
 }

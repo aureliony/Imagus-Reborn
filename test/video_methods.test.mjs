@@ -8,7 +8,9 @@ function createVideojsStub(initialSelectedIndex = 0) {
 
     const qLevels = Object.assign([], {
         selectedIndex: initialSelectedIndex,
-        on(evt, fn) { qLevelHandlers.set(evt, [...(qLevelHandlers.get(evt) || []), fn]); },
+        on(evt, fn) {
+            qLevelHandlers.set(evt, [...(qLevelHandlers.get(evt) || []), fn]);
+        }
     });
     const mqSelector = {
         selectedIndex: initialSelectedIndex,
@@ -16,10 +18,12 @@ function createVideojsStub(initialSelectedIndex = 0) {
         changeLevel(idx) {
             levelChanges.push(idx);
             mqSelector.selectedIndex = idx;
-        },
+        }
     };
     const player = {
-        on(evt, fn) { playerHandlers.set(evt, [...(playerHandlers.get(evt) || []), fn]); },
+        on(evt, fn) {
+            playerHandlers.set(evt, [...(playerHandlers.get(evt) || []), fn]);
+        },
         qualityLevels: () => qLevels,
         maxQualitySelector: () => mqSelector,
         controlBar: { children: () => [], addChild: () => null },
@@ -27,26 +31,27 @@ function createVideojsStub(initialSelectedIndex = 0) {
         volume: () => 0.4,
         videoWidth: () => 640,
         videoHeight: () => 480,
-        src: () => {},
+        src: () => {}
     };
 
-    const videojs = Object.assign(
-        (_el, _opts, cb) => cb(),
-        {
-            log: { history: { disable() {} } },
-            getPlayer: () => player,
-            getComponent: () => null,
-            registerComponent: () => {},
-        },
-    );
+    const videojs = Object.assign((_el, _opts, cb) => cb(), {
+        log: { history: { disable() {} } },
+        getPlayer: () => player,
+        getComponent: () => null,
+        registerComponent: () => {}
+    });
 
     return {
         videojs,
         mqSelector,
         qLevels,
         levelChanges,
-        emitPlayer(evt) { for (const fn of playerHandlers.get(evt) || []) fn(); },
-        emitQLevels(evt) { for (const fn of qLevelHandlers.get(evt) || []) fn(); },
+        emitPlayer(evt) {
+            for (const fn of playerHandlers.get(evt) || []) fn();
+        },
+        emitQLevels(evt) {
+            for (const fn of qLevelHandlers.get(evt) || []) fn();
+        }
     };
 }
 
@@ -57,8 +62,13 @@ test("stepMediaFrame seeks audio by 4s without pausing and video by 1/30s while 
     let time = 10;
     let paused = false;
     const player = {
-        currentTime(v) { if (v !== undefined) time = v; return time; },
-        pause() { paused = true; },
+        currentTime(v) {
+            if (v !== undefined) time = v;
+            return time;
+        },
+        pause() {
+            paused = true;
+        }
     };
 
     stepMediaFrame(player, true, 1);
@@ -81,7 +91,15 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
     globalThis.chrome = { runtime: { sendMessage: async () => {} } };
     const stub = createVideojsStub(0);
     globalThis.videojs = stub.videojs;
-    globalThis.cfg = { hz: { autoplay: false, hideControlsDelay: 2000, mediaLoop: "default", mediaVolOrient: "horizontal", mediaVolume: 40 } };
+    globalThis.cfg = {
+        hz: {
+            autoplay: false,
+            hideControlsDelay: 2000,
+            mediaLoop: "default",
+            mediaVolOrient: "horizontal",
+            mediaVolume: 40
+        }
+    };
 
     try {
         // Re-import app.js setCfg so cfg inside video.js is populated
@@ -93,12 +111,14 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
         const PVI = {
             VID: { style: {}, parentElement: {} },
             DIV: { curdeg: 0 },
-            setPlayerSize(w, h) { sizes.push([w, h]); },
+            setPlayerSize(w, h) {
+                sizes.push([w, h]);
+            },
             content_onready() {},
             content_onerror() {},
             updateCaption() {},
             onWinResize() {},
-            show() {},
+            show() {}
         };
         const methods = createVideoMethods(PVI, { injectCss: () => {}, injectJs: async () => {} });
         await methods.openVideojs("https://example.com/v.m3u8");

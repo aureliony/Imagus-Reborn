@@ -10,10 +10,19 @@ export function createCaptionMethods(PVI, win, doc) {
             PVI.CAP.id = "imagus-caption";
             buildNodes(PVI.CAP, [
                 { tag: "b", attrs: { style: "display: none;" } },
-                { tag: "b", attrs: { style: `display: ${cfg.hz.capWH ? "inline-block" : "none"}` } },
+                {
+                    tag: "b",
+                    attrs: { style: `display: ${cfg.hz.capWH ? "inline-block" : "none"}` }
+                },
                 { tag: "b", attrs: { class: "time", style: "display: none;" } },
                 { tag: "b", attrs: { class: "side" } },
-                { tag: "span", attrs: { style: "color: inherit; display: " + (cfg.hz.capText ? "inline-block" : "none") } },
+                {
+                    tag: "span",
+                    attrs: {
+                        style:
+                            "color: inherit; display: " + (cfg.hz.capText ? "inline-block" : "none")
+                    }
+                }
             ]);
             PVI.CAP_TIME = PVI.CAP.children[2];
             var e = PVI.CAP.firstElementChild;
@@ -45,7 +54,8 @@ export function createCaptionMethods(PVI, win, doc) {
                 }
                 if (caption.includes("&")) {
                     PVI.domParser = PVI.domParser || new win.DOMParser();
-                    caption = PVI.domParser.parseFromString(caption, "text/html").body.textContent || "";
+                    caption =
+                        PVI.domParser.parseFromString(caption, "text/html").body.textContent || "";
                 }
                 trg.IMGS_caption = caption.trim().replace(/[\n\r]+/g, " ");
             } else trg.IMGS_caption = "";
@@ -53,11 +63,14 @@ export function createCaptionMethods(PVI, win, doc) {
 
         getCapHeight() {
             return PVI.CAP?.overhead &&
-                   !PVI.popupRotation() &&
-                   PVI.CAP.state !== 0 &&
-                   (PVI.CAP.state === 2 || (PVI.TRG?.IMGS_caption && cfg.hz.capText) || PVI.TRG?.IMGS_album || cfg.hz.capWH)
-                       ? PVI.CAP.overhead
-                       : 0;
+                !PVI.popupRotation() &&
+                PVI.CAP.state !== 0 &&
+                (PVI.CAP.state === 2 ||
+                    (PVI.TRG?.IMGS_caption && cfg.hz.capText) ||
+                    PVI.TRG?.IMGS_album ||
+                    cfg.hz.capWH)
+                ? PVI.CAP.overhead
+                : 0;
         },
 
         flash_caption: function () {
@@ -72,7 +85,8 @@ export function createCaptionMethods(PVI, win, doc) {
                 return;
             }
             var s = PVI.CAP.firstChild.style;
-            s.backgroundColor = s.backgroundColor === PVI.palette.pile_bg ? "red" : PVI.palette.pile_bg;
+            s.backgroundColor =
+                s.backgroundColor === PVI.palette.pile_bg ? "red" : PVI.palette.pile_bg;
         },
 
         updateCaption: function (e, width, height) {
@@ -84,9 +98,12 @@ export function createCaptionMethods(PVI, win, doc) {
                 // display video remaining time
                 if (PVI.PLAYER.duration()) {
                     let remain = Math.floor(PVI.PLAYER.duration() - PVI.PLAYER.currentTime());
-                    if (Number.isFinite(remain) && (PVI.PLAYER._remain !== remain || e.type === "loadedmetadata")) {
+                    if (
+                        Number.isFinite(remain) &&
+                        (PVI.PLAYER._remain !== remain || e.type === "loadedmetadata")
+                    ) {
                         PVI.PLAYER._remain = remain;
-                        const text = `[-${Math.floor(remain / 60)}:${('0' + (remain % 60)).slice(-2)}]`;
+                        const text = `[-${Math.floor(remain / 60)}:${("0" + (remain % 60)).slice(-2)}]`;
                         PVI.CAP_TIME.textContent = text;
                         PVI.CAP_TIME.style.display = "inline-block";
                     }
@@ -95,7 +112,11 @@ export function createCaptionMethods(PVI, win, doc) {
             }
 
             if (PVI.TRG?.IMGS_album)
-                if (c.firstChild.style.display === "none" && (h = PVI.stack[PVI.TRG.IMGS_album]) && h[2]) {
+                if (
+                    c.firstChild.style.display === "none" &&
+                    (h = PVI.stack[PVI.TRG.IMGS_album]) &&
+                    h[2]
+                ) {
                     h = c.firstChild.style;
                     h.color = PVI.palette.pile_fg;
                     h.backgroundColor = PVI.palette.pile_bg;
@@ -112,9 +133,16 @@ export function createCaptionMethods(PVI, win, doc) {
                     h.style.display = "inline-block";
                     h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src] : PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize || [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
+                    const size = PVI.TRG.IMGS_SVG
+                        ? PVI.stack[PVI.IMG.src]
+                        : (PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize) || [
+                              PVI.CNT.naturalWidth,
+                              PVI.CNT.naturalHeight
+                          ];
                     h.textContent = size.join("×");
-                    const scale = Math.round((height || PVI.CNT.offsetHeight) / PVI.CNT.naturalHeight * 100);
+                    const scale = Math.round(
+                        ((height || PVI.CNT.offsetHeight) / PVI.CNT.naturalHeight) * 100
+                    );
                     if (scale !== 100 && Number.isFinite(scale) && PVI.galleryState < 2) {
                         h.textContent += ` (${scale}%)`;
                     }
@@ -127,6 +155,6 @@ export function createCaptionMethods(PVI, win, doc) {
                 h.style.display = "inline";
             } else h.style.display = "none";
             c.style.display = PVI.popupRotation() ? "none" : "block";
-        },
+        }
     };
 }

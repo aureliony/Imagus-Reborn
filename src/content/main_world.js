@@ -12,7 +12,11 @@
     function resolvePath(path) {
         if (typeof path === "string" && path in window) return window[path];
 
-        const parts = Array.isArray(path) ? path : typeof path === "string" && path ? path.split(".") : null;
+        const parts = Array.isArray(path)
+            ? path
+            : typeof path === "string" && path
+              ? path.split(".")
+              : null;
         if (!parts?.length) return undefined;
 
         let cur = window;

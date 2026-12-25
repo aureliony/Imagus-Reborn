@@ -51,7 +51,11 @@ export const Grants = (() => {
         if (!target || !ruleUrl?.hostname) return false;
         if (parsed.explicitProtocol && target.protocol !== ruleUrl.protocol) return false;
         if (target.port !== ruleUrl.port) return false;
-        if (target.hostname !== ruleUrl.hostname && !target.hostname.endsWith("." + ruleUrl.hostname)) return false;
+        if (
+            target.hostname !== ruleUrl.hostname &&
+            !target.hostname.endsWith("." + ruleUrl.hostname)
+        )
+            return false;
         return pathMatches(target, ruleUrl);
     }
 

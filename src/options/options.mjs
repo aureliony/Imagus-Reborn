@@ -1,6 +1,6 @@
 "use strict";
 
-import { app, cfg, buildNodes, readCfg, shortcut, platform } from "../common/app.mjs";
+import { app, cfg, buildNodes, readCfg, platform } from "../common/app.mjs";
 import { ShortcutEditor } from "./shortcuts.mjs";
 import { SieveUI } from "./SieveUI.mjs";
 import { parseNumericField } from "./numeric.mjs";
@@ -13,7 +13,7 @@ export var $ = function (id) {
 export const _ = function (msg) {
     try {
         return chrome.i18n.getMessage(msg) || msg;
-    } catch (err) {
+    } catch {
         return msg;
     }
 };
@@ -21,7 +21,8 @@ export const _ = function (msg) {
 let insertHTML = function (element, html) {
     var allowedTags =
             /^([apbiusq]|d(iv|el)|em|h[1-6]|i(mg|ns)|s((pan|mall)|u[bp])|[bh]r|pre|code|blockquote|[ou]l|li|d[ltd]|t([rhd]|able|head|body|foot)|svg|symbol|line|path)$/i,
-        allowedAttrs = /^(data-|stroke-|(class|style|xmlns|viewBox|i?d|fill|line(cap|join)|transform|[xy][12])$)/i,
+        allowedAttrs =
+            /^(data-|stroke-|(class|style|xmlns|viewBox|i?d|fill|line(cap|join)|transform|[xy][12])$)/i,
         tempBody = document.implementation.createHTMLDocument("").body;
     var cleanNode = function (node) {
         var childCount = node.childElementCount;
@@ -94,7 +95,10 @@ var processLNG = function (nodes) {
                 attrs.idx = attrs.length;
                 while (attrs.idx--) {
                     if (!/^(href|style|target)$/i.test(attrs[attrs.idx])) continue;
-                    attrnode.setAttribute(attrs[attrs.idx], els[l].getAttribute(args[args.idx][0] + "-" + attrs[attrs.idx]));
+                    attrnode.setAttribute(
+                        attrs[attrs.idx],
+                        els[l].getAttribute(args[args.idx][0] + "-" + attrs[attrs.idx])
+                    );
                 }
             }
             els[l].removeAttribute("data-lngargs");
@@ -168,7 +172,7 @@ export var ImprtHandler = function (caption, data_handler, hide_opts) {
             reader.onload = function (e) {
                 try {
                     e = JSON.parse(e.target.result);
-                } catch (ex) {
+                } catch {
                     alert(_("INVALIDFORMAT"));
                     return;
                 }
@@ -185,7 +189,8 @@ export var ImprtHandler = function (caption, data_handler, hide_opts) {
     };
     imprt_file.ondragenter = function (e) {
         e.preventDefault();
-        if ([].slice.call(e.dataTransfer.types, 0).indexOf("Files") > -1) this.parentNode.style.boxShadow = "0 2px 4px green";
+        if ([].slice.call(e.dataTransfer.types, 0).indexOf("Files") > -1)
+            this.parentNode.style.boxShadow = "0 2px 4px green";
     };
     imprt_file.ondragleave = function () {
         this.parentNode.style.boxShadow = "";
@@ -262,7 +267,8 @@ var fill_output = function (e) {
 var color_text_input = function (e) {
     e = e.type === "input" ? this : e;
     var v = /^#([\da-f]{3}){1,2}$/i.test(e.value) ? e.value : "#ffffff";
-    e.previousElementSibling.value = v.length === 4 ? "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v;
+    e.previousElementSibling.value =
+        v.length === 4 ? "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v;
 };
 
 var color_change = function () {
@@ -272,20 +278,23 @@ var color_change = function () {
 
 var setDefault = function (query) {
     if (!query) return;
-    [].forEach.call(typeof query === "string" ? document.querySelectorAll(query) : [query], function (el) {
-        if (el.type === "checkbox") el.checked = el.defaultChecked;
-        else if (/^SELECT/i.test(el.type))
-            for (var i = el.length; i--; ) {
-                if (el[i].hasAttribute("selected")) {
-                    el.selectedIndex = i;
-                    break;
+    [].forEach.call(
+        typeof query === "string" ? document.querySelectorAll(query) : [query],
+        function (el) {
+            if (el.type === "checkbox") el.checked = el.defaultChecked;
+            else if (/^SELECT/i.test(el.type))
+                for (var i = el.length; i--;) {
+                    if (el[i].hasAttribute("selected")) {
+                        el.selectedIndex = i;
+                        break;
+                    }
                 }
+            else {
+                el.value = el.defaultValue;
+                if (el.type === "range") fill_output(el);
             }
-        else {
-            el.value = el.defaultValue;
-            if (el.type === "range") fill_output(el);
         }
-    });
+    );
 };
 
 var load = function () {
@@ -303,7 +312,7 @@ var load = function () {
         if (!prefs[pref[0]])
             try {
                 prefs[pref[0]] = JSON.parse(cfg[pref[0]] || "{}");
-            } catch (ex) {
+            } catch {
                 prefs[pref[0]] = cfg[pref[0]];
             }
         if (pref[0] === "tls" && pref[1] === "sendToHosts") {
@@ -315,15 +324,13 @@ var load = function () {
                 fld.rows = shosts.length || 1;
                 fld.value = fld.defValue = shosts.join("\n");
             }
-
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            const shosts = (prefs[pref[0]] || []).map(grant => {
-                return grant.op === ";" ?
-                    ";" + grant.txt :
-                    grant.op + (grant.rules || grant.opts || "") + ":" + grant.url;
+            const shosts = (prefs[pref[0]] || []).map((grant) => {
+                return grant.op === ";"
+                    ? ";" + grant.txt
+                    : grant.op + (grant.rules || grant.opts || "") + ":" + grant.url;
             });
             fld.value = fld.defValue = shosts.join("\n");
-
         } else if (prefs[pref[0]] && prefs[pref[0]][pref[1]] !== void 0) {
             fld_type = fld.getAttribute("type") || "text";
             if (fld.type !== fld_type) fld_type = fld.type;
@@ -342,13 +349,16 @@ var load = function () {
                         } else {
                             e.target.valueAsNumber -= 1;
                         }
-                        e.target.dispatchEvent(new Event('input', { bubbles: true }));
+                        e.target.dispatchEvent(new Event("input", { bubbles: true }));
                         fill_output(e);
                         e.preventDefault();
                         e.stopPropagation();
                     });
-
-                } else if (fld_type === "text" && fld.previousElementSibling && fld.previousElementSibling.getAttribute("type") === "color") {
+                } else if (
+                    fld_type === "text" &&
+                    fld.previousElementSibling &&
+                    fld.previousElementSibling.getAttribute("type") === "color"
+                ) {
                     fld.addEventListener("input", color_text_input, false);
                     color_text_input(fld);
                     fld.previousElementSibling.addEventListener("change", color_change, false);
@@ -382,7 +392,7 @@ var save = async function () {
                 if (host.length === 2) prefs.tls[pref[1]].push(host);
             }
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            let parsed = prefs[pref[0]] = [];
+            let parsed = (prefs[pref[0]] = []);
             if (fld.value === "") continue;
             var grant;
             var grnts = fld.value.trim().split(rgxNewLine);
@@ -404,15 +414,19 @@ var save = async function () {
             }
             fld.value = parsed
                 .map(function (el) {
-                    return el.op === ";" ?
-                        ";" + el.txt :
-                        el.op + (el.rules || el.opts || "") + ":" + el.url;
+                    return el.op === ";"
+                        ? ";" + el.txt
+                        : el.op + (el.rules || el.opts || "") + ":" + el.url;
                 })
                 .join("\n");
         } else if (prefs[pref[0]]) {
             fldType = fld.getAttribute("type");
             if (fldType === "checkbox") prefs[pref[0]][pref[1]] = fld.checked;
-            else if (fldType === "range" || fldType === "number" || fld.classList.contains("number")) {
+            else if (
+                fldType === "range" ||
+                fldType === "number" ||
+                fld.classList.contains("number")
+            ) {
                 const num = parseNumericField(fld);
                 prefs[pref[0]][pref[1]] = num;
                 fld.value = num;
@@ -428,7 +442,7 @@ var save = async function () {
     await readCfg();
     if (SieveUI.loaded && prefs.sieve) {
         SieveUI.sieve = JSON.parse(prefs.sieve);
-        document.querySelectorAll("#sieve_container > div").forEach(ruleNode => {
+        document.querySelectorAll("#sieve_container > div").forEach((ruleNode) => {
             const nameEl = ruleNode.querySelector(':scope > [data-action="rule"]');
             const currentName = (nameEl?.textContent || "").trim();
             if (currentName) ruleNode.rule = currentName;
@@ -446,7 +460,10 @@ var save = async function () {
 export var download = function (data, filename, exportAsText) {
     var a = document.createElement("a");
     if (exportAsText || a.download === void 0 || !URL.createObjectURL) {
-        chrome.runtime.sendMessage({ cmd: "open", url: "data:text/plain;charset=utf-8," + encodeURIComponent(data) });
+        chrome.runtime.sendMessage({
+            cmd: "open",
+            url: "data:text/plain;charset=utf-8," + encodeURIComponent(data)
+        });
         return;
     }
     var blobUrl = URL.createObjectURL(new Blob([data], { type: "text/plain" }));
@@ -515,7 +532,7 @@ export function onValueChange(e) {
         if (value !== undefined && String(value) !== baseline) input_changes[id] = true;
         else delete input_changes[id];
     }
-    if (!Object.keys(input_changes).some(k => k !== "form_reset")) {
+    if (!Object.keys(input_changes).some((k) => k !== "form_reset")) {
         delete input_changes["form_reset"];
     }
     syncSaveAlert();
@@ -549,7 +566,7 @@ function updateSavedValues() {
         }
     }
     if (typeof SieveUI !== "undefined" && SieveUI.loaded) {
-        document.querySelectorAll("#sieve_container > div").forEach(ruleNode => {
+        document.querySelectorAll("#sieve_container > div").forEach((ruleNode) => {
             delete ruleNode.dataset.newRule;
         });
     }
@@ -568,26 +585,43 @@ function optionsPageSearch() {
         var regex = new RegExp(str.trim() || ".", "i");
         input.style.color = "";
         $("clear_options_search").style.visibility = "visible";
-        $("settings_sec").style.display = $("tools_sec").style.display = $("grants_sec").style.display = "";
+        $("settings_sec").style.display =
+            $("tools_sec").style.display =
+            $("grants_sec").style.display =
+                "";
         $("sieve_sec").style.display = $("info_sec").style.display = "none";
-        $("nav_menu").querySelectorAll("a.active").forEach(a => a.classList.remove("active"));
+        $("nav_menu")
+            .querySelectorAll("a.active")
+            .forEach((a) => a.classList.remove("active"));
 
-        var rows = document.querySelectorAll("#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, .sub_shortcuts li, .shortcut-row");
+        var rows = document.querySelectorAll(
+            "#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, .sub_shortcuts li, .shortcut-row"
+        );
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
-            var text = (row.textContent || "") + " " +
-                [...row.querySelectorAll("input, textarea, select")].map(inp =>
-                    [
-                        inp.placeholder,
-                        inp.title,
-                        inp.type !== "checkbox" && inp.type !== "radio" && inp.value || ''
-                    ].filter(Boolean).join(" ")
-                ).join(" ");
+            var text =
+                (row.textContent || "") +
+                " " +
+                [...row.querySelectorAll("input, textarea, select")]
+                    .map((inp) =>
+                        [
+                            inp.placeholder,
+                            inp.title,
+                            (inp.type !== "checkbox" && inp.type !== "radio" && inp.value) || ""
+                        ]
+                            .filter(Boolean)
+                            .join(" ")
+                    )
+                    .join(" ");
             var matched = regex.test(text);
             row.classList[matched ? "remove" : "add"]("hidden");
         }
-        document.querySelectorAll(".shortcut-group").forEach(group => group.classList.toggle("hidden", !group.querySelector(".shortcut-row:not(.hidden)")));
-    } catch (e) {
+        document
+            .querySelectorAll(".shortcut-group")
+            .forEach((group) =>
+                group.classList.toggle("hidden", !group.querySelector(".shortcut-row:not(.hidden)"))
+            );
+    } catch {
         input.style.color = "red";
     }
 }
@@ -597,8 +631,9 @@ function clearOptionsSearch() {
     $("clear_options_search").style.visibility = "hidden";
     if (!input) return;
 
-    var hiddenRows =
-        document.querySelectorAll("#settings_sec .prow.hidden, #tools_sec .prow.hidden, #grants_sec .prow.hidden, .sub_shortcuts li.hidden, .shortcut-row.hidden, .shortcut-group.hidden");
+    var hiddenRows = document.querySelectorAll(
+        "#settings_sec .prow.hidden, #tools_sec .prow.hidden, #grants_sec .prow.hidden, .sub_shortcuts li.hidden, .shortcut-row.hidden, .shortcut-group.hidden"
+    );
     var wasSearching = !!input.value || !!hiddenRows.length;
     input.value = "";
     input.style.color = "";
@@ -606,14 +641,19 @@ function clearOptionsSearch() {
 
     if (!wasSearching) return;
 
-    hiddenRows.forEach(row => row.classList.remove("hidden"));
+    hiddenRows.forEach((row) => row.classList.remove("hidden"));
     var hash = (location.hash.slice(1) || "settings").split("?")[0].split("/")[0];
 
-    ["settings", "tools", "sieve", "grants", "info"]
-        .forEach(sec => $(sec + "_sec").style.display = sec === hash ? "" : "none");
+    ["settings", "tools", "sieve", "grants", "info"].forEach((sec) => {
+        $(sec + "_sec").style.display = sec === hash ? "" : "none";
+    });
 
-    $("nav_menu").querySelectorAll("a").forEach(a => a.classList.remove("active"));
-    $("nav_menu").querySelector("a[href='#" + hash + "']").classList.add("active");
+    $("nav_menu")
+        .querySelectorAll("a")
+        .forEach((a) => a.classList.remove("active"));
+    $("nav_menu")
+        .querySelector("a[href='#" + hash + "']")
+        .classList.add("active");
 }
 
 window.onhashchange = function () {
@@ -633,8 +673,7 @@ window.onhashchange = function () {
     section = $(hash + "_sec") || $("settings_sec");
     if (!section.lng_loaded)
         if (hash === "sieve") {
-            chrome.runtime.sendMessage({ cmd: "cfg_get", keys: ["sieve"] })
-            .then(d => {
+            chrome.runtime.sendMessage({ cmd: "cfg_get", keys: ["sieve"] }).then((d) => {
                 d = d.data || d;
                 cfg.sieve = d.cfg.sieve;
                 SieveUI.load();
@@ -645,7 +684,8 @@ window.onhashchange = function () {
         } else if (hash === "grants")
             section.querySelector(".action_buttons").onclick = function (e) {
                 if (e.target.dataset.action === "show-details") {
-                    $("grants_help").style.display = $("grants_help").style.display === "block" ? "none" : "block";
+                    $("grants_help").style.display =
+                        $("grants_help").style.display === "block" ? "none" : "block";
                 }
             };
         else if (hash === "info") {
@@ -659,17 +699,29 @@ window.onhashchange = function () {
                         break;
                 }
             }; */
-            if (args[0]) $(args[0] === "0" ? "app_installed" : "app_updated").style.display = "block";
+            if (args[0])
+                $(args[0] === "0" ? "app_installed" : "app_updated").style.display = "block";
             // section.querySelector("h3:not([data-lng])").textContent = " v" + app.version;
-            chrome.runtime.sendMessage({ cmd: "getLocaleList" })
-            .then(response => {
+            chrome.runtime.sendMessage({ cmd: "getLocaleList" }).then((response) => {
                 var alpha2,
                     td2,
                     locales = [];
                 var lng_map = function (el, idx) {
-                    el.name = (el.name || el.fullname || "") + (el.fullname && el.name ? " (" + el.fullname + ")" : "") || el.email || el.web;
+                    el.name =
+                        (el.name || el.fullname || "") +
+                            (el.fullname && el.name ? " (" + el.fullname + ")" : "") ||
+                        el.email ||
+                        el.web;
                     if (idx) td2.nodes.push(", ");
-                    td2.nodes.push(el.email || el.web ? { tag: "a", attrs: { href: el.email ? "mailto:" + el.email : el.web }, text: el.name } : el.name);
+                    td2.nodes.push(
+                        el.email || el.web
+                            ? {
+                                  tag: "a",
+                                  attrs: { href: el.email ? "mailto:" + el.email : el.web },
+                                  text: el.name
+                              }
+                            : el.name
+                    );
                 };
                 var locales_json = JSON.parse(response);
                 for (alpha2 in locales_json) {
@@ -680,11 +732,13 @@ window.onhashchange = function () {
                         nodes: [
                             {
                                 tag: "td",
-                                attrs: locales_json[alpha2]["%"] ? { title: locales_json[alpha2]["%"] + "%" } : null,
-                                text: alpha2 + ", " + locales_json[alpha2].name,
+                                attrs: locales_json[alpha2]["%"]
+                                    ? { title: locales_json[alpha2]["%"] + "%" }
+                                    : null,
+                                text: alpha2 + ", " + locales_json[alpha2].name
                             },
-                            td2,
-                        ],
+                            td2
+                        ]
                     });
                     if (locales_json[alpha2].translators) {
                         td2.nodes = [];
@@ -699,7 +753,8 @@ window.onhashchange = function () {
         section.style.display = "";
     }
     if (menu.active) menu.active.classList.remove("active");
-    if ((menu.active = menu.querySelector('a[href="#' + hash + '"]'))) menu.active.classList.add("active");
+    if ((menu.active = menu.querySelector('a[href="#' + hash + '"]')))
+        menu.active.classList.add("active");
     if ($(hash + "_sec")) {
         chrome.storage.local.set({ active_options_page: hash });
     }
@@ -717,15 +772,22 @@ window.addEventListener(
         tmp.textContent = app.name + " v" + app.version;
 
         var menu = $("nav_menu");
-        processLNG(document.querySelectorAll('body'));
-        if ((tmp = document.querySelectorAll('input[type="color"] + output + input[type="range"], textarea[name="tls_sendToHosts"]'))) {
+        processLNG(document.querySelectorAll("body"));
+        if (
+            (tmp = document.querySelectorAll(
+                'input[type="color"] + output + input[type="range"], textarea[name="tls_sendToHosts"]'
+            ))
+        ) {
             var range_onchange = function () {
                 this.parentNode.firstElementChild.style.opacity = this.value;
             };
             [].forEach.call(tmp, function (el) {
                 if (el.nodeName === "TEXTAREA")
                     el.oninput = function () {
-                        this.rows = Math.min((this.value.match(/(?:\n|\r\n?)/g) || []).length + 1, 10);
+                        this.rows = Math.min(
+                            (this.value.match(/(?:\n|\r\n?)/g) || []).length + 1,
+                            10
+                        );
                     };
                 else el.onchange = range_onchange;
             });
@@ -739,13 +801,13 @@ window.addEventListener(
         };
 
         $("options_search").onkeydown = function (e) {
-            if (e.code === 'Escape') {
+            if (e.code === "Escape") {
                 if (this.value) {
                     clearOptionsSearch();
                 } else {
                     this.blur();
                 }
-            } else if (e.code === 'Enter') {
+            } else if (e.code === "Enter") {
                 clearTimeout(this.timer);
                 optionsPageSearch();
             }
@@ -813,7 +875,10 @@ window.addEventListener(
                     input_changes["form_reset"] = true;
                     syncSaveAlert();
                     setTimeout(function () {
-                        [].forEach.call(document.querySelectorAll('output + input[type="range"]') || [], fill_output);
+                        [].forEach.call(
+                            document.querySelectorAll('output + input[type="range"]') || [],
+                            fill_output
+                        );
                     }, 15);
                     return;
                 }
@@ -867,13 +932,17 @@ window.addEventListener(
                         return;
                     }
                     await chrome.storage.local.clear();
-                    await chrome.storage.local.set({ open_settings: true })
+                    await chrome.storage.local.set({ open_settings: true });
                     chrome.runtime.reload();
                     break;
             }
         });
 
-        document.querySelectorAll(".expand").forEach(el => el.addEventListener("click", e => e.target.classList.add("expanded")));
+        document
+            .querySelectorAll(".expand")
+            .forEach((el) =>
+                el.addEventListener("click", (e) => e.target.classList.add("expanded"))
+            );
         [].forEach.call(document.body.querySelectorAll(".action_buttons") || [], function (el) {
             el.onmousedown = function (e) {
                 e.preventDefault();
@@ -886,7 +955,9 @@ window.addEventListener(
         ShortcutEditor.load(cfg.keybindings);
         updateSavedValues();
         $("hz_singleArrowTimeJumpInAlbum").addEventListener("change", ShortcutEditor.render);
-        document.querySelector('[name="hz_actTrigger"]').addEventListener("change", ShortcutEditor.render);
+        document
+            .querySelector('[name="hz_actTrigger"]')
+            .addEventListener("change", ShortcutEditor.render);
         applyCustomCssOptions();
 
         const { active_options_page } = await chrome.storage.local.get("active_options_page");
@@ -928,7 +999,12 @@ window.addEventListener(
             event.preventDefault();
             switch (this.dataset.type) {
                 case "scripts":
-                    chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id + "#:~:text=Allow%20user%20scripts" });
+                    chrome.tabs.create({
+                        url:
+                            "chrome://extensions/?id=" +
+                            chrome.runtime.id +
+                            "#:~:text=Allow%20user%20scripts"
+                    });
                     break;
                 case "firefox":
                     chrome.permissions.request({ permissions: ["userScripts"] });
@@ -949,12 +1025,16 @@ window.addEventListener(
     false
 );
 
-document.addEventListener("keydown", function (e) {
-    if (e.code === "KeyS" && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        $("save_button").click();
-    }
-}, true);
+document.addEventListener(
+    "keydown",
+    function (e) {
+        if (e.code === "KeyS" && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            $("save_button").click();
+        }
+    },
+    true
+);
 
 window.addEventListener("beforeunload", function (e) {
     if (hasUnsavedChanges()) {
@@ -975,7 +1055,7 @@ async function checkUserScripts() {
             chrome.runtime.sendMessage({ cmd: "loadScripts" });
             showErrorMsg();
         }
-    } catch(error) {
+    } catch (error) {
         showErrorMsg(error);
     }
 

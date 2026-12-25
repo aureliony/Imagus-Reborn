@@ -12,7 +12,16 @@ import "ace-builds/src-noconflict/keybinding-vscode";
 import "./ace-mode-regex.js";
 import beautify from "js-beautify";
 import { app, cfg, buildNodes, Port, readCfg } from "../common/app.mjs";
-import { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert } from "./options.mjs";
+import {
+    input_changes,
+    $,
+    _,
+    color_trans,
+    ImprtHandler,
+    download,
+    onValueChange,
+    syncSaveAlert
+} from "./options.mjs";
 import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.mjs";
 
 const js_beautify = beautify.js;
@@ -52,7 +61,8 @@ export var sieve_sec,
                     var visibles = document.querySelectorAll("#sieve_container > div:not(.hidden)");
                     if (visibles.length === 1) {
                         visibles[0].classList.toggle("opened");
-                        if (!visibles[0].querySelector(":scope > .action_buttons")) SieveUI.genData(visibles[0]);
+                        if (!visibles[0].querySelector(":scope > .action_buttons"))
+                            SieveUI.genData(visibles[0]);
                     } else if (visibles.length > 1) {
                         visibles[0].querySelector(':scope > [data-action="rule"]')?.click();
                     }
@@ -66,49 +76,53 @@ export var sieve_sec,
                 SieveUI.search_f.focus();
                 SieveUI.search();
             });
-            document.addEventListener("keydown", function (e) {
-                if (!document.location.hash.startsWith("#sieve")) return;
-                if (e.code === "KeyC" && e.ctrlKey && e.shiftKey) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rule = e.target.closest?.(".opened");
-                    if (rule) {
-                        SieveUI.export(e, [rule], true);
-                        SieveUI.flashAction(rule, "copy");
+            document.addEventListener(
+                "keydown",
+                function (e) {
+                    if (!document.location.hash.startsWith("#sieve")) return;
+                    if (e.code === "KeyC" && e.ctrlKey && e.shiftKey) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const rule = e.target.closest?.(".opened");
+                        if (rule) {
+                            SieveUI.export(e, [rule], true);
+                            SieveUI.flashAction(rule, "copy");
+                        }
+                        return;
                     }
-                    return;
-                }
-                if (e.code === "KeyE" && e.ctrlKey && e.shiftKey) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rule = e.target.closest?.(".opened");
-                    if (rule) {
-                        SieveUI.export({}, [rule], false);
-                        SieveUI.flashAction(rule, "export");
+                    if (e.code === "KeyE" && e.ctrlKey && e.shiftKey) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const rule = e.target.closest?.(".opened");
+                        if (rule) {
+                            SieveUI.export({}, [rule], false);
+                            SieveUI.flashAction(rule, "export");
+                        }
+                        return;
                     }
-                    return;
-                }
-                if (e.code === "KeyF" && e.ctrlKey && e.shiftKey) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rule = e.target.closest?.(".opened");
-                    const editors = rule?.querySelectorAll(".ace_editor");
-                    editors?.forEach(pre => SieveUI.formatEditor(pre));
-                    if (editors?.length) SieveUI.flashAction(rule, "format");
-                    return;
-                }
-                if (e.altKey && e.key === "Enter") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rule = e.target.closest?.(".opened") ||
-                        sieve_container.querySelector(":scope > div.opened");
-                    if (rule) {
-                        SieveUI.toggleFullscreen(rule);
-                        SieveUI.flashAction(rule, "fullscreen");
+                    if (e.code === "KeyF" && e.ctrlKey && e.shiftKey) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const rule = e.target.closest?.(".opened");
+                        const editors = rule?.querySelectorAll(".ace_editor");
+                        editors?.forEach((pre) => SieveUI.formatEditor(pre));
+                        if (editors?.length) SieveUI.flashAction(rule, "format");
+                        return;
                     }
-                    return;
-                }
-            }, true);
+                    if (e.altKey && e.key === "Enter") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const rule =
+                            e.target.closest?.(".opened") ||
+                            sieve_container.querySelector(":scope > div.opened");
+                        if (rule) {
+                            SieveUI.toggleFullscreen(rule);
+                            SieveUI.flashAction(rule, "fullscreen");
+                        }
+                    }
+                },
+                true
+            );
             document.addEventListener("keydown", function (e) {
                 if (!document.location.hash.startsWith("#sieve")) return;
                 if (e.key === "Escape" && !e.ctrlKey && !e.metaKey) {
@@ -130,9 +144,12 @@ export var sieve_sec,
                         rname === "" &&
                         !ruleNode.rule &&
                         t.nextElementSibling.textContent &&
-                        [].every.call(ruleNode.querySelectorAll('input[type="text"], textarea'), function (el) {
-                            return el.value.trim() === "";
-                        })
+                        [].every.call(
+                            ruleNode.querySelectorAll('input[type="text"], textarea'),
+                            function (el) {
+                                return el.value.trim() === "";
+                            }
+                        )
                     ) {
                         SieveUI.clearRuleDirty(ruleNode);
                         ruleNode.parentNode.removeChild(ruleNode);
@@ -144,10 +161,15 @@ export var sieve_sec,
 
                         if (rname) {
                             rname = rname.replace(/\s+/g, " ").substring(0, 50);
-                            const currentName = ruleNode.dataset.newRule === "1" ? "" : (ruleNode.rule || "");
+                            const currentName =
+                                ruleNode.dataset.newRule === "1" ? "" : ruleNode.rule || "";
                             if (currentName !== rname) {
                                 const dupeInDom = [...sieve_container.children].some(
-                                    el => el !== ruleNode && el.querySelector(':scope > [data-action="rule"]')?.textContent.trim() === rname
+                                    (el) =>
+                                        el !== ruleNode &&
+                                        el
+                                            .querySelector(':scope > [data-action="rule"]')
+                                            ?.textContent.trim() === rname
                                 );
                                 if (dupeInDom) {
                                     color_trans(t, "red");
@@ -162,7 +184,9 @@ export var sieve_sec,
                             t.className = "";
                             SieveUI.syncRuleDirty(ruleNode);
                             if (e.key === "Enter") {
-                                const firstField = ruleNode.querySelector('input[type="text"], .ace_text-input');
+                                const firstField = ruleNode.querySelector(
+                                    'input[type="text"], .ace_text-input'
+                                );
                                 if (firstField) firstField.focus();
                             }
                         } else if (e.key === "Escape") {
@@ -172,7 +196,10 @@ export var sieve_sec,
                             SieveUI.syncRuleDirty(ruleNode);
                         }
                     }
-                } else if (e.code === "KeyI" && (e.ctrlKey || e.metaKey) || e.key === "Insert" && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
+                } else if (
+                    (e.code === "KeyI" && (e.ctrlKey || e.metaKey)) ||
+                    (e.key === "Insert" && !(e.ctrlKey || e.metaKey || e.shiftKey))
+                ) {
                     e.preventDefault();
                     document.querySelector("[data-action='import-rules']").click();
                 } else if (e.code === "KeyE" && (e.ctrlKey || e.metaKey)) {
@@ -184,10 +211,16 @@ export var sieve_sec,
                 } else if (e.key === "Delete" && (e.ctrlKey || e.metaKey)) {
                     e.preventDefault();
                     SieveUI.remove();
-                } else if (t.isContentEditable || t.nodeName === "INPUT" || t.nodeName === "TEXTAREA") {
-                    return;
+                } else if (
+                    t.isContentEditable ||
+                    t.nodeName === "INPUT" ||
+                    t.nodeName === "TEXTAREA"
+                ) {
+                    // Leave Escape/Delete to editable controls.
                 } else if (e.key === "Escape" && !(e.ctrlKey || e.metaKey)) {
-                    sieve_container.querySelectorAll("div.selected").forEach(el => el.classList.remove("selected"));
+                    sieve_container
+                        .querySelectorAll("div.selected")
+                        .forEach((el) => el.classList.remove("selected"));
                 } else if (e.key === "Delete" && !(e.ctrlKey || e.metaKey)) {
                     e.preventDefault();
                     SieveUI.remove();
@@ -196,10 +229,11 @@ export var sieve_sec,
             window.addEventListener("resize", function () {
                 const fullscreenRule = sieve_container.querySelector(":scope > div.fullscreen");
                 if (fullscreenRule) SieveUI.fitFullscreenEditors(fullscreenRule);
-                else sieve_container.querySelectorAll(".ace_editor.tar_small").forEach(pre => {
-                    const editor = pre.env?.editor;
-                    if (editor && pre.dataset.isCode !== "true") SieveUI.fitEditor(pre, editor);
-                });
+                else
+                    sieve_container.querySelectorAll(".ace_editor.tar_small").forEach((pre) => {
+                        const editor = pre.env?.editor;
+                        if (editor && pre.dataset.isCode !== "true") SieveUI.fitEditor(pre, editor);
+                    });
             });
             sieve_container.addEventListener("input", function (e) {
                 if (e.target.matches('[data-action="rule"]')) {
@@ -260,7 +294,11 @@ export var sieve_sec,
                             ignored_rules.push(name);
                             continue;
                         }
-                        rule = SieveUI.genEntry(name, local_sieve[name], visible_rules[name]?.classList.contains("opened"));
+                        rule = SieveUI.genEntry(
+                            name,
+                            local_sieve[name],
+                            visible_rules[name]?.classList.contains("opened")
+                        );
                         if (visible_rules[name]) {
                             sieve_container.replaceChild(rule, visible_rules[name]);
                         } else sfrag.appendChild(rule);
@@ -271,7 +309,8 @@ export var sieve_sec,
                         }
                     }
                     if (sfrag.childNodes.length)
-                        if (sieve_container.firstElementChild) sieve_container.insertBefore(sfrag, sieve_container.firstElementChild);
+                        if (sieve_container.firstElementChild)
+                            sieve_container.insertBefore(sfrag, sieve_container.firstElementChild);
                         else sieve_container.appendChild(sfrag);
                 }
                 if (SieveUI.loaded) {
@@ -280,7 +319,8 @@ export var sieve_sec,
                     if (prepared) SieveUI.sieve = prepared;
                     syncSaveAlert();
                 } else SieveUI.sieve = local_sieve;
-                if (ignored_rules && ignored_rules.length) console.log(app.name, "Ignored rules:", ignored_rules);
+                if (ignored_rules && ignored_rules.length)
+                    console.log(app.name, "Ignored rules:", ignored_rules);
             } catch (ex) {
                 console.error(ex);
             }
@@ -319,20 +359,29 @@ export var sieve_sec,
                 if (!ignore_dupes && !opt_name && !hasMatch) {
                     rules[i].classList.remove("hidden");
                     rules[i].classList.add("opened");
-                    if (!rules[i].querySelector(":scope > .action_buttons")) SieveUI.genData(rules[i]);
+                    if (!rules[i].querySelector(":scope > .action_buttons"))
+                        SieveUI.genData(rules[i]);
                     rules[i].scrollIntoView({ block: "center" });
                     alert(_("SIV_ERR_EMPTYRULE"));
                     rule.contentEditable = true;
                     rule.focus();
                     return null;
                 }
-                if (!opt_name && (!rule.nextElementSibling.textContent || [].some.call(rules[i].querySelectorAll('input[type="text"], textarea, pre'), some_func))) {
+                if (
+                    !opt_name &&
+                    (!rule.nextElementSibling.textContent ||
+                        [].some.call(
+                            rules[i].querySelectorAll('input[type="text"], textarea, pre'),
+                            some_func
+                        ))
+                ) {
                     alert(_("SIV_ERR_EMPTYNAME"));
                     rule.contentEditable = true;
                     rule.focus();
                     return null;
                 }
-                if (!ignore_dupes && output[opt_name]) dupes.push(opt_name.replace(/[[\]{}()*+?.\\^$|]/g, "\\$&"));
+                if (!ignore_dupes && output[opt_name])
+                    dupes.push(opt_name.replace(/[[\]{}()*+?.\\^$|]/g, "\\$&"));
                 output[opt_name] = true;
             }
             if (!ignore_dupes && dupes.length) {
@@ -368,7 +417,8 @@ export var sieve_sec,
                     } else if (!ignore_dupes) {
                         rules[i].classList.remove("hidden");
                         rules[i].classList.add("opened");
-                        if (!rules[i].querySelector(":scope > .action_buttons")) SieveUI.genData(rules[i]);
+                        if (!rules[i].querySelector(":scope > .action_buttons"))
+                            SieveUI.genData(rules[i]);
                         rules[i].scrollIntoView({ block: "center" });
                         alert(_("SIV_ERR_MISSINGFIELDS"));
                         return null;
@@ -403,7 +453,9 @@ export var sieve_sec,
                                         rules[i].classList.add("opened");
                                         params[j].style.outline = "2px solid #e53935";
                                         params[j].scrollIntoView({ block: "center" });
-                                        alert(`Invalid "${name}" in rule "${opt_name}":\n${err.message}`);
+                                        alert(
+                                            `Invalid "${name}" in rule "${opt_name}":\n${err.message}`
+                                        );
                                         params[j].env?.editor?.focus();
                                         return null;
                                     }
@@ -438,14 +490,20 @@ export var sieve_sec,
             return output;
         },
         countRules: function (msg) {
-            const countTotal = sieve_sec.querySelectorAll("#sieve_container > div:not(.hidden)")?.length;
-            const countActive = sieve_sec.querySelectorAll("#sieve_container > div:not(.hidden, .disabled)")?.length;
+            const countTotal = sieve_sec.querySelectorAll(
+                "#sieve_container > div:not(.hidden)"
+            )?.length;
+            const countActive = sieve_sec.querySelectorAll(
+                "#sieve_container > div:not(.hidden, .disabled)"
+            )?.length;
             const cntEl = $("sieve_count");
             cntEl.textContent = `${countTotal} (${countActive})`;
             if (countTotal) {
                 this.info_container.style.display = "none";
             } else {
-                this.info_container.textContent = _(msg || (this.search_f.value.trim() ? "NOMATCH" : "EMPTY"));
+                this.info_container.textContent = _(
+                    msg || (this.search_f.value.trim() ? "NOMATCH" : "EMPTY")
+                );
                 this.info_container.style.display = "block";
             }
         },
@@ -458,15 +516,49 @@ export var sieve_sec,
 
             buildNodes(container, [
                 {
-                    tag: "div", attrs: { class: "action_buttons" },
+                    tag: "div",
+                    attrs: { class: "action_buttons" },
                     nodes: [
-                        { tag: "span", attrs: { title: _("SIV_REN_RULE"), "data-action": "rename" } },
-                        { tag: "span", attrs: { title: _("SIV_TOG_RULE"), "data-action": "toggle" } },
-                        { tag: "span", attrs: { title: _("SIV_DEL_RULE"), "data-action": "delete" } },
-                        { tag: "span", attrs: { title: _("SIV_EXP_RULE") + " [Ctrl+Shift+E]", "data-action": "export" } },
-                        { tag: "span", attrs: { title: _("SIV_COPY_RULE") + " [Ctrl+Shift+C]", "data-action": "copy" } },
-                        { tag: "span", attrs: { title: _("SIV_FORMAT_JS") + " [Ctrl+Shift+F]", "data-action": "format" } },
-                        { tag: "span", attrs: { title: _("SIV_FULL_RULE") + " [Alt+Enter]", "data-action": "fullscreen" } },
+                        {
+                            tag: "span",
+                            attrs: { title: _("SIV_REN_RULE"), "data-action": "rename" }
+                        },
+                        {
+                            tag: "span",
+                            attrs: { title: _("SIV_TOG_RULE"), "data-action": "toggle" }
+                        },
+                        {
+                            tag: "span",
+                            attrs: { title: _("SIV_DEL_RULE"), "data-action": "delete" }
+                        },
+                        {
+                            tag: "span",
+                            attrs: {
+                                title: _("SIV_EXP_RULE") + " [Ctrl+Shift+E]",
+                                "data-action": "export"
+                            }
+                        },
+                        {
+                            tag: "span",
+                            attrs: {
+                                title: _("SIV_COPY_RULE") + " [Ctrl+Shift+C]",
+                                "data-action": "copy"
+                            }
+                        },
+                        {
+                            tag: "span",
+                            attrs: {
+                                title: _("SIV_FORMAT_JS") + " [Ctrl+Shift+F]",
+                                "data-action": "format"
+                            }
+                        },
+                        {
+                            tag: "span",
+                            attrs: {
+                                title: _("SIV_FULL_RULE") + " [Alt+Enter]",
+                                "data-action": "fullscreen"
+                            }
+                        }
                     ]
                 }
             ]);
@@ -481,13 +573,26 @@ export var sieve_sec,
                             tag: "div",
                             attrs: { class: "regex-editor-field" },
                             nodes: [
-                                { tag: "pre", attrs: { "data-name": "link", placeholder: "link", class: "tar_small" } },
-                            ],
+                                {
+                                    tag: "pre",
+                                    attrs: {
+                                        "data-name": "link",
+                                        placeholder: "link",
+                                        class: "tar_small"
+                                    }
+                                }
+                            ]
                         },
-                        { tag: "input", attrs: { type: "checkbox", id: "link_dc", "data-name": "link_dc" } },
+                        {
+                            tag: "input",
+                            attrs: { type: "checkbox", id: "link_dc", "data-name": "link_dc" }
+                        },
                         { tag: "label", attrs: { class: "checkbox" } },
-                        { tag: "input", attrs: { type: "checkbox", id: "link_loop", "data-name": "link_loop" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        {
+                            tag: "input",
+                            attrs: { type: "checkbox", id: "link_loop", "data-name": "link_loop" }
+                        },
+                        { tag: "label", attrs: { class: "checkbox" } }
                     ]
                 },
                 {
@@ -499,9 +604,16 @@ export var sieve_sec,
                             tag: "div",
                             attrs: { class: "regex-editor-field" },
                             nodes: [
-                                { tag: "pre", attrs: { "data-name": "url", placeholder: "url", class: "tar_small" } },
-                            ],
-                        },
+                                {
+                                    tag: "pre",
+                                    attrs: {
+                                        "data-name": "url",
+                                        placeholder: "url",
+                                        class: "tar_small"
+                                    }
+                                }
+                            ]
+                        }
                     ]
                 },
                 {
@@ -513,9 +625,16 @@ export var sieve_sec,
                             tag: "div",
                             attrs: { class: "regex-editor-field" },
                             nodes: [
-                                { tag: "pre", attrs: { "data-name": "res", placeholder: "res", class: "tar_code" } },
-                            ],
-                        },
+                                {
+                                    tag: "pre",
+                                    attrs: {
+                                        "data-name": "res",
+                                        placeholder: "res",
+                                        class: "tar_code"
+                                    }
+                                }
+                            ]
+                        }
                     ]
                 },
                 { tag: "hr" },
@@ -527,9 +646,12 @@ export var sieve_sec,
                         {
                             tag: "label",
                             nodes: [
-                                { tag: "input", attrs: { type: "checkbox", "data-name": "useimg" } },
+                                {
+                                    tag: "input",
+                                    attrs: { type: "checkbox", "data-name": "useimg" }
+                                },
                                 { tag: "label", attrs: { class: "checkbox" } },
-                                " " + _("SIV_USEIMG"),
+                                " " + _("SIV_USEIMG")
                             ]
                         }
                     ]
@@ -543,13 +665,26 @@ export var sieve_sec,
                             tag: "div",
                             attrs: { class: "regex-editor-field" },
                             nodes: [
-                                { tag: "pre", attrs: { "data-name": "img", placeholder: "img", class: "tar_small" } },
-                            ],
+                                {
+                                    tag: "pre",
+                                    attrs: {
+                                        "data-name": "img",
+                                        placeholder: "img",
+                                        class: "tar_small"
+                                    }
+                                }
+                            ]
                         },
-                        { tag: "input", attrs: { type: "checkbox", id: "img_dc", "data-name": "img_dc" } },
+                        {
+                            tag: "input",
+                            attrs: { type: "checkbox", id: "img_dc", "data-name": "img_dc" }
+                        },
                         { tag: "label", attrs: { class: "checkbox" } },
-                        { tag: "input", attrs: { type: "checkbox", id: "img_loop", "data-name": "img_loop" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        {
+                            tag: "input",
+                            attrs: { type: "checkbox", id: "img_loop", "data-name": "img_loop" }
+                        },
+                        { tag: "label", attrs: { class: "checkbox" } }
                     ]
                 },
                 {
@@ -561,9 +696,16 @@ export var sieve_sec,
                             tag: "div",
                             attrs: { class: "regex-editor-field" },
                             nodes: [
-                                { tag: "pre", attrs: { "data-name": "to", placeholder: "to", class: "tar_code" } },
-                            ],
-                        },
+                                {
+                                    tag: "pre",
+                                    attrs: {
+                                        "data-name": "to",
+                                        placeholder: "to",
+                                        class: "tar_code"
+                                    }
+                                }
+                            ]
+                        }
                     ]
                 },
                 { tag: "hr" },
@@ -572,20 +714,29 @@ export var sieve_sec,
                     attrs: { class: "rule_line" },
                     nodes: [
                         { tag: "label", nodes: ["Note:"] },
-                        { tag: "textarea", attrs: { id: "note" + c, "data-name": "note", placeholder: "note", class: "" } },
+                        {
+                            tag: "textarea",
+                            attrs: {
+                                id: "note" + c,
+                                "data-name": "note",
+                                placeholder: "note",
+                                class: ""
+                            }
+                        }
                     ]
                 }
             ]);
             vals = vals.querySelectorAll("input, textarea, [data-name]");
             for (const el of vals) {
-                if (el.id?.includes('_')) {
+                if (el.id?.includes("_")) {
                     const inp_name = el.id.split("_");
-                    el.defChecked = el.checked = !!(sd[inp_name[1]] && sd[inp_name[1]] & (inp_name[0] === "img" ? 2 : 1));
+                    el.defChecked = el.checked = !!(
+                        sd[inp_name[1]] && sd[inp_name[1]] & (inp_name[0] === "img" ? 2 : 1)
+                    );
                     el.id += c;
                     el.nextSibling.setAttribute("for", el.id);
                     el.nextSibling.title = _("SIV_" + inp_name[1].toUpperCase());
-
-                } else if (el.nodeName === 'PRE' && el.dataset.name) {
+                } else if (el.nodeName === "PRE" && el.dataset.name) {
                     let value = sd[el.dataset.name] || "";
                     let small = el.classList.contains("tar_small");
                     let isCode = value.startsWith(":");
@@ -608,11 +759,11 @@ export var sieve_sec,
                         indentedSoftWrap: isCode,
                         enableBasicAutocompletion: true,
                         enableSnippets: true,
-                        enableLiveAutocompletion: !small,
+                        enableLiveAutocompletion: !small
                     });
                     editor.session.setOptions({
                         wrap: true,
-                        wrapMethod: isCode ? "code" : "text",
+                        wrapMethod: isCode ? "code" : "text"
                     });
                     editor.renderer.setScrollMargin(4, 4, 0, 0);
                     editor.setKeyboardHandler("ace/keyboard/vscode");
@@ -629,7 +780,6 @@ export var sieve_sec,
                     if (small && !isCode) SieveUI.fitEditor(el, editor);
                     SieveUI.setupResizeHandle(el, editor);
                     if (!isCode) SieveUI.setupRegexTest(el, editor);
-
                 } else if (el.dataset.name) {
                     if (el.type === "checkbox") {
                         el.defChecked = el.checked = !!sd[el.dataset.name];
@@ -646,7 +796,7 @@ export var sieve_sec,
             container.rule = name;
             buildNodes(container, [
                 { tag: "span", attrs: { "data-action": "rule" } },
-                { tag: "div", attrs: { "data-form": "1" } },
+                { tag: "div", attrs: { "data-form": "1" } }
             ]);
             if (name) container.firstChild.textContent = name;
             if (open) this.genData(container, data);
@@ -664,12 +814,18 @@ export var sieve_sec,
             const nameEl = ruleNode.querySelector(':scope > [data-action="rule"]');
             const name = (nameEl?.textContent || "").trim();
             const isNew = ruleNode.dataset.newRule === "1";
-            const savedName = isNew ? "" : (ruleNode.dataset.origRule || ruleNode.rule || "");
+            const savedName = isNew ? "" : ruleNode.dataset.origRule || ruleNode.rule || "";
             let cfgSieve = cfg?.sieve;
             if (typeof cfgSieve === "string") {
-                try { cfgSieve = JSON.parse(cfgSieve); } catch (_) { cfgSieve = null; }
+                try {
+                    cfgSieve = JSON.parse(cfgSieve);
+                } catch {
+                    cfgSieve = null;
+                }
             }
-            const savedRule = savedName ? (cfgSieve?.[savedName] || this.sieve?.[savedName] || null) : null;
+            const savedRule = savedName
+                ? cfgSieve?.[savedName] || this.sieve?.[savedName] || null
+                : null;
 
             let fieldsDirty = false;
             const params = ruleNode.querySelectorAll("[data-name]");
@@ -691,9 +847,12 @@ export var sieve_sec,
                             break;
                         }
                     } else {
-                        const rawVal = el.env?.editor ? el.env.editor.getValue() : (el.value || "");
+                        const rawVal = el.env?.editor ? el.env.editor.getValue() : el.value || "";
                         const savedVal = savedRule?.[dname] || "";
-                        if (rawVal.replace(/\r\n?/g, "\n").trim() !== String(savedVal).replace(/\r\n?/g, "\n").trim()) {
+                        if (
+                            rawVal.replace(/\r\n?/g, "\n").trim() !==
+                            String(savedVal).replace(/\r\n?/g, "\n").trim()
+                        ) {
                             fieldsDirty = true;
                             break;
                         }
@@ -703,11 +862,11 @@ export var sieve_sec,
 
             const disabledChanged = isNew
                 ? ruleNode.classList.contains("disabled")
-                : (!!savedRule && ruleNode.classList.contains("disabled") !== !!savedRule.off);
+                : !!savedRule && ruleNode.classList.contains("disabled") !== !!savedRule.off;
 
             const isDirty = isNew
                 ? Boolean(name || fieldsDirty || disabledChanged)
-                : (name !== savedName || fieldsDirty || disabledChanged);
+                : name !== savedName || fieldsDirty || disabledChanged;
 
             if (isDirty) input_changes[key] = true;
             else delete input_changes[key];
@@ -719,7 +878,7 @@ export var sieve_sec,
             entry.dataset.uid = String(++this.cntr);
             sieve_container.insertBefore(entry, sieve_container.firstElementChild);
             var rd = sieve_container.firstElementChild,
-            rd_fc = rd.querySelector(':scope > [data-action="rule"]');
+                rd_fc = rd.querySelector(':scope > [data-action="rule"]');
             rd_fc.click();
             rd.querySelector('[data-action="rename"]').click();
             this.countRules();
@@ -745,7 +904,9 @@ export var sieve_sec,
                     let currentIndex = 0;
                     while ((child = child.previousElementSibling)) currentIndex++;
                     SieveUI.select(
-                        sieve_container.children[SieveUI.lastClicked].classList.contains("selected") ? "add" : "remove",
+                        sieve_container.children[SieveUI.lastClicked].classList.contains("selected")
+                            ? "add"
+                            : "remove",
                         Math.min(SieveUI.lastClicked, currentIndex),
                         Math.max(SieveUI.lastClicked, currentIndex) + 1
                     );
@@ -755,45 +916,44 @@ export var sieve_sec,
                     while ((child = child.previousElementSibling)) SieveUI.lastClicked++;
                     e.target.parentNode.classList.toggle("selected");
                     e.preventDefault();
-                } else if (!e.target.isContentEditable &&
+                } else if (
+                    !e.target.isContentEditable &&
                     (!e.clientX || Math.abs(SieveUI.lastXY[0] - e.clientX) < 4) &&
                     (!e.clientY || Math.abs(SieveUI.lastXY[1] - e.clientY) < 4)
                 ) {
                     e.target.parentNode.classList.toggle("opened");
                     e.target.parentNode.classList.remove("fullscreen");
                     document.documentElement.classList.remove("sieve-fullscreen");
-                    if (!e.target.parentNode.querySelector(":scope > .action_buttons")) SieveUI.genData(e.target.parentNode);
+                    if (!e.target.parentNode.querySelector(":scope > .action_buttons"))
+                        SieveUI.genData(e.target.parentNode);
                 }
-
             } else if (action === "delete") {
                 SieveUI.remove([target.closest(".opened")]);
-
             } else if (action === "toggle") {
                 SieveUI.disable([target.closest(".opened")]);
-
             } else if (action === "export") {
                 SieveUI.export(e, [target.closest(".opened")]);
-
             } else if (action === "copy") {
                 SieveUI.export(e, [target.closest(".opened")], true);
-
             } else if (action === "rename") {
                 SieveUI.renameRule(target.closest(".opened"));
-
             } else if (action === "format") {
-                target.closest(".opened")?.querySelectorAll(".ace_editor").forEach(pre => SieveUI.formatEditor(pre));
-
+                target
+                    .closest(".opened")
+                    ?.querySelectorAll(".ace_editor")
+                    .forEach((pre) => SieveUI.formatEditor(pre));
             } else if (action === "fullscreen") {
                 SieveUI.toggleFullscreen(target.closest(".opened"));
             }
         },
         toggleFullscreen: function (ruleNode, expanded) {
             if (!ruleNode) return;
-            const isExpanded = typeof expanded === "boolean" ? expanded : !ruleNode.classList.contains("fullscreen");
+            const isExpanded =
+                typeof expanded === "boolean"
+                    ? expanded
+                    : !ruleNode.classList.contains("fullscreen");
             ruleNode.classList.toggle("fullscreen", isExpanded);
             document.documentElement.classList.toggle("sieve-fullscreen", isExpanded);
-
-            const button = ruleNode.querySelector('[data-action="fullscreen"]');
 
             let saveButton = ruleNode.querySelector('[data-action="save-rule"]');
             if (isExpanded) {
@@ -824,10 +984,14 @@ export var sieve_sec,
                 saveButton.remove();
             }
 
-            ruleNode.querySelectorAll(".ace_editor").forEach(pre => {
+            ruleNode.querySelectorAll(".ace_editor").forEach((pre) => {
                 const editor = pre.env?.editor;
                 if (!editor) return;
-                if (!isExpanded && pre.classList.contains("tar_small") && pre.dataset.isCode !== "true") {
+                if (
+                    !isExpanded &&
+                    pre.classList.contains("tar_small") &&
+                    pre.dataset.isCode !== "true"
+                ) {
                     this.fitEditor(pre, editor);
                 } else if (!isExpanded) {
                     pre.style.height = "";
@@ -838,7 +1002,7 @@ export var sieve_sec,
         },
         fitFullscreenEditors: function (ruleNode) {
             if (!ruleNode?.classList.contains("fullscreen")) return;
-            ruleNode.querySelectorAll(".ace_editor").forEach(pre => {
+            ruleNode.querySelectorAll(".ace_editor").forEach((pre) => {
                 const editor = pre.env?.editor;
                 if (!editor) return;
                 this.fitEditor(pre, editor, Math.floor(window.innerHeight * 0.5));
@@ -856,13 +1020,16 @@ export var sieve_sec,
                 e.stopPropagation();
                 const startY = e.clientY;
                 const startHeight = pre.getBoundingClientRect().height;
-                const maximum = pre.closest(".fullscreen") ?
-                    Math.floor(window.innerHeight * 0.5) :
-                    window.innerHeight;
+                const maximum = pre.closest(".fullscreen")
+                    ? Math.floor(window.innerHeight * 0.5)
+                    : window.innerHeight;
                 const minimum = pre.classList.contains("tar_code") ? 110 : 25;
 
                 const move = function (moveEvent) {
-                    const height = Math.min(maximum, Math.max(minimum, startHeight + moveEvent.clientY - startY));
+                    const height = Math.min(
+                        maximum,
+                        Math.max(minimum, startHeight + moveEvent.clientY - startY)
+                    );
                     pre.style.height = `${height}px`;
                     editor.resize();
                 };
@@ -877,16 +1044,18 @@ export var sieve_sec,
         setupRegexTest: function (pre, editor) {
             let button = pre.parentElement?.querySelector(":scope > .regex-test-button");
             if (!button) {
-                buildNodes(pre.parentElement, [{
-                    tag: "button",
-                    attrs: {
-                        type: "button",
-                        class: "regex-test-button",
-                        title: _("SIV_TEST_REGEX"),
-                        "aria-label": _("SIV_TEST_REGEX"),
-                    },
-                    text: ".*",
-                }]);
+                buildNodes(pre.parentElement, [
+                    {
+                        tag: "button",
+                        attrs: {
+                            type: "button",
+                            class: "regex-test-button",
+                            title: _("SIV_TEST_REGEX"),
+                            "aria-label": _("SIV_TEST_REGEX")
+                        },
+                        text: ".*"
+                    }
+                ]);
                 button = pre.parentElement.querySelector(":scope > .regex-test-button");
             }
             button.onclick = function (e) {
@@ -896,42 +1065,55 @@ export var sieve_sec,
             };
         },
         openRegexTest: function (pre, editor) {
-            buildNodes(document.body, [{
-                tag: "dialog",
-                attrs: { class: "regex-test-dialog" },
-                nodes: [
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-test-header" },
-                        nodes: [
-                            { tag: "h3", text: _("SIV_TEST_REGEX") },
-                            {
-                                tag: "div",
-                                attrs: { class: "regex-test-buttons" },
-                                nodes: [
-                                    { tag: "button", attrs: { type: "button", class: "regex-test-apply" }, text: _("SIV_APPLY") },
-                                    { tag: "button", attrs: { type: "button", class: "regex-test-cancel" }, text: _("SIV_CANCEL") },
-                                ],
-                            },
-                        ],
-                    },
-                    {
-                        tag: "label",
-                        nodes: [
-                            _("SIV_REGEX"),
-                            { tag: "pre", attrs: { class: "regex-test-pattern" } },
-                        ],
-                    },
-                    {
-                        tag: "label",
-                        nodes: [
-                            _("SIV_TEST_STRING"),
-                            { tag: "textarea", attrs: { class: "regex-test-input" } },
-                        ],
-                    },
-                    { tag: "div", attrs: { class: "regex-test-results", "aria-live": "polite" } },
-                ],
-            }]);
+            buildNodes(document.body, [
+                {
+                    tag: "dialog",
+                    attrs: { class: "regex-test-dialog" },
+                    nodes: [
+                        {
+                            tag: "div",
+                            attrs: { class: "regex-test-header" },
+                            nodes: [
+                                { tag: "h3", text: _("SIV_TEST_REGEX") },
+                                {
+                                    tag: "div",
+                                    attrs: { class: "regex-test-buttons" },
+                                    nodes: [
+                                        {
+                                            tag: "button",
+                                            attrs: { type: "button", class: "regex-test-apply" },
+                                            text: _("SIV_APPLY")
+                                        },
+                                        {
+                                            tag: "button",
+                                            attrs: { type: "button", class: "regex-test-cancel" },
+                                            text: _("SIV_CANCEL")
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            tag: "label",
+                            nodes: [
+                                _("SIV_REGEX"),
+                                { tag: "pre", attrs: { class: "regex-test-pattern" } }
+                            ]
+                        },
+                        {
+                            tag: "label",
+                            nodes: [
+                                _("SIV_TEST_STRING"),
+                                { tag: "textarea", attrs: { class: "regex-test-input" } }
+                            ]
+                        },
+                        {
+                            tag: "div",
+                            attrs: { class: "regex-test-results", "aria-live": "polite" }
+                        }
+                    ]
+                }
+            ]);
 
             const dialog = document.body.lastElementChild;
             const regexField = dialog.querySelector(".regex-test-pattern");
@@ -958,11 +1140,11 @@ export var sieve_sec,
                 value: editor.getValue(),
                 tabSize: 2,
                 enableBasicAutocompletion: true,
-                enableLiveAutocompletion: true,
+                enableLiveAutocompletion: true
             });
             regexEditor.session.setOptions({
                 wrap: true,
-                wrapMethod: "text",
+                wrapMethod: "text"
             });
             regexEditor.setKeyboardHandler("ace/keyboard/vscode");
 
@@ -986,11 +1168,13 @@ export var sieve_sec,
                 try {
                     regex = new RegExp(pattern, caseInsensitive ? "gi" : "g");
                 } catch (error) {
-                    buildNodes(results, [{
-                        tag: "div",
-                        attrs: { class: "regex-test-error" },
-                        text: _("SIV_INVALID_REGEX") + ": " + error.message,
-                    }]);
+                    buildNodes(results, [
+                        {
+                            tag: "div",
+                            attrs: { class: "regex-test-error" },
+                            text: _("SIV_INVALID_REGEX") + ": " + error.message
+                        }
+                    ]);
                     return;
                 }
 
@@ -1005,24 +1189,27 @@ export var sieve_sec,
                         if (match[0] === "") regex.lastIndex++;
                     }
 
-                    buildNodes(results, [{
-                        tag: "div",
-                        attrs: { class: "regex-test-row" },
-                        nodes: [
-                            {
-                                tag: "div",
-                                attrs: { class: "regex-test-sample" },
-                                text: `${index + 1}: ${testString}`,
-                            },
-                            {
-                                tag: "div",
-                                attrs: {
-                                    class: "regex-test-status" +
-                                        (matches.length ? " matched" : " no-match"),
+                    buildNodes(results, [
+                        {
+                            tag: "div",
+                            attrs: { class: "regex-test-row" },
+                            nodes: [
+                                {
+                                    tag: "div",
+                                    attrs: { class: "regex-test-sample" },
+                                    text: `${index + 1}: ${testString}`
                                 },
-                            },
-                        ],
-                    }]);
+                                {
+                                    tag: "div",
+                                    attrs: {
+                                        class:
+                                            "regex-test-status" +
+                                            (matches.length ? " matched" : " no-match")
+                                    }
+                                }
+                            ]
+                        }
+                    ]);
 
                     const row = results.lastElementChild;
                     const status = row.querySelector(".regex-test-status");
@@ -1032,19 +1219,23 @@ export var sieve_sec,
                         status.textContent = _("SIV_MATCH") + ` (${matches.length})`;
                         const matchNodes = [];
                         matches.forEach(function (item) {
-                            let matchText = item[0] ?
-                                `${_("SIV_MATCHED_TEXT")}: ${item[0]}` :
-                                _("SIV_MATCHED_EMPTY");
+                            let matchText = item[0]
+                                ? `${_("SIV_MATCHED_TEXT")}: ${item[0]}`
+                                : _("SIV_MATCHED_EMPTY");
                             if (item.length > 1) {
-                                matchText += "\n" +
-                                    item.slice(1).map(function (group, groupIndex) {
-                                        return `${_("SIV_GROUP")} ${groupIndex + 1}: ${group === undefined ? _("SIV_UNDEFINED") : group}`;
-                                    }).join("\n");
+                                matchText +=
+                                    "\n" +
+                                    item
+                                        .slice(1)
+                                        .map(function (group, groupIndex) {
+                                            return `${_("SIV_GROUP")} ${groupIndex + 1}: ${group === undefined ? _("SIV_UNDEFINED") : group}`;
+                                        })
+                                        .join("\n");
                             }
                             matchNodes.push({
                                 tag: "div",
                                 attrs: { class: "regex-test-match" },
-                                text: matchText,
+                                text: matchText
                             });
                         });
                         buildNodes(status, matchNodes);
@@ -1064,7 +1255,7 @@ export var sieve_sec,
                     textArea.value = value;
                     onValueChange({
                         target: textArea,
-                        stopPropagation: function () {},
+                        stopPropagation: function () {}
                     });
                 }
 
@@ -1081,13 +1272,17 @@ export var sieve_sec,
                 event.preventDefault();
                 closeDialog();
             });
-            dialog.addEventListener("keydown", function (event) {
-                if (event.ctrlKey && event.key === "Enter") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    applyRegex();
-                }
-            }, true);
+            dialog.addEventListener(
+                "keydown",
+                function (event) {
+                    if (event.ctrlKey && event.key === "Enter") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        applyRegex();
+                    }
+                },
+                true
+            );
             let backdropPressed = false;
             dialog.addEventListener("pointerdown", function (event) {
                 const rect = dialog.getBoundingClientRect();
@@ -1120,9 +1315,9 @@ export var sieve_sec,
             const screenLines = editor.session.getScreenLength();
             const minimum = pre.classList.contains("tar_code") ? 110 : 25;
             const needed = Math.ceil(screenLines * lineHeight + 12);
-            const height = maximum ?
-                Math.min(maximum, Math.max(minimum, needed)) :
-                Math.max(minimum, needed);
+            const height = maximum
+                ? Math.min(maximum, Math.max(minimum, needed))
+                : Math.max(minimum, needed);
             pre.style.height = `${height}px`;
             editor.resize();
         },
@@ -1131,8 +1326,11 @@ export var sieve_sec,
             SieveUI.lastXY = [e.clientX, e.clientY];
             var div = e.target.closest("#sieve_container > div"),
                 list;
-            if (e.target.isContentEditable || !e.target.matches("[data-action='rule']") ||
-                div.classList.contains("opened") || e.button !== 0
+            if (
+                e.target.isContentEditable ||
+                !e.target.matches("[data-action='rule']") ||
+                div.classList.contains("opened") ||
+                e.button !== 0
             ) {
                 return;
             }
@@ -1144,7 +1342,8 @@ export var sieve_sec,
             e.preventDefault();
 
             document.onmousemove = function (e) {
-                if (Math.abs(SieveUI.lastXY[0] - e.clientX) < 4 &&
+                if (
+                    Math.abs(SieveUI.lastXY[0] - e.clientX) < 4 &&
                     Math.abs(SieveUI.lastXY[1] - e.clientY) < 4
                 ) {
                     return;
@@ -1155,17 +1354,22 @@ export var sieve_sec,
                 if (target) {
                     sieve_container.insertBefore(
                         placeholder,
-                        target.previousElementSibling === placeholder ? target.nextElementSibling : target
+                        target.previousElementSibling === placeholder
+                            ? target.nextElementSibling
+                            : target
                     );
                 }
                 if (div.classList.contains("move")) return;
                 sieve_container.classList.add("moving");
                 div.classList.add("move");
-                list = sieve_container.querySelectorAll((div.classList.contains("selected") ? ".selected, " : "") + ".move");
-                for (let i = 0; i < list.length; ++i) if (div !== list[i]) {
-                    list[i].classList.add("move_multi");
-                    list[i].classList.remove("opened");
-                }
+                list = sieve_container.querySelectorAll(
+                    (div.classList.contains("selected") ? ".selected, " : "") + ".move"
+                );
+                for (let i = 0; i < list.length; ++i)
+                    if (div !== list[i]) {
+                        list[i].classList.add("move_multi");
+                        list[i].classList.remove("opened");
+                    }
             };
 
             document.onmouseup = function (e) {
@@ -1208,11 +1412,14 @@ export var sieve_sec,
                 exp = sieve;
             }
             exp = JSON.stringify(exp, null, 2);
-            const name = !selected.length ? `sieve` : selected.length === 1 ? `${selected[0].rule}` : `rules`;
+            const name = !selected.length
+                ? `sieve`
+                : selected.length === 1
+                  ? `${selected[0].rule}`
+                  : `rules`;
             if (exp !== "{}") {
                 if (copy) {
-                    navigator.clipboard.writeText(exp)
-                    .catch(err => {
+                    navigator.clipboard.writeText(exp).catch((err) => {
                         console.error("Failed to copy to clipboard:", err);
                         alert("Failed to copy to clipboard.");
                     });
@@ -1241,7 +1448,10 @@ export var sieve_sec,
                     list = [];
                 }
             }
-            let names = [...list].map(d => d.querySelector('[data-action="rule"]').textContent).join(", ") || _("ALLRULES");
+            let names =
+                [...list]
+                    .map((d) => d.querySelector('[data-action="rule"]').textContent)
+                    .join(", ") || _("ALLRULES");
             if (!confirm(_("DELITEMS") + "\n\n" + names)) return;
 
             let removedSavedRule = false;
@@ -1303,10 +1513,10 @@ export var sieve_sec,
             editor.setValue(
                 // options: https://beautifier.io
                 js_beautify(value, {
-                    "indent_size": "2",
-                    "keep_array_indentation": true,
-                    "space_before_conditional": true,
-                    "brace_style": "none,preserve-inline",
+                    indent_size: "2",
+                    keep_array_indentation: true,
+                    space_before_conditional: true,
+                    brace_style: "none,preserve-inline"
                 }),
                 -1
             );
@@ -1318,14 +1528,18 @@ export var sieve_sec,
             button.classList.remove("action-flash");
             void button.offsetWidth;
             button.classList.add("action-flash");
-            button.addEventListener("animationend", () => button.classList.remove("action-flash"), { once: true });
+            button.addEventListener("animationend", () => button.classList.remove("action-flash"), {
+                once: true
+            });
         },
 
         openSiteRule: function (domain, expand) {
             if (!domain) return;
             this.search_f.value = domain;
             this.search();
-            const visibleRules = sieve_container.querySelectorAll("#sieve_container > div:not(.hidden)");
+            const visibleRules = sieve_container.querySelectorAll(
+                "#sieve_container > div:not(.hidden)"
+            );
             if (visibleRules.length !== 1) return;
 
             const rule = visibleRules[0];
@@ -1363,23 +1577,41 @@ export var sieve_sec,
                 while (i--) {
                     let name = list[i].querySelector(":scope > [data-action='rule']")?.textContent;
                     if (name) {
-                        const rule = SieveUI.sieve[list[i].dataset.origRule || list[i].rule || name] || cfg.sieve[name] || {};
-                        let matched =
-                            isTwoSpaceAdded ?
-                                what.test([name, rule.to, rule.url, rule.img, rule.link, rule.res, rule.note]
-                                    .filter(Boolean).join(" ").replace(/\n/g, " ")) :
-                            isOneSpaceAdded ?
-                                what.test(`${name} ${rule.note}`.replace(/\n/g, " ")) :
-                                what.test(name);
+                        const rule =
+                            SieveUI.sieve[list[i].dataset.origRule || list[i].rule || name] ||
+                            cfg.sieve[name] ||
+                            {};
+                        let matched = isTwoSpaceAdded
+                            ? what.test(
+                                  [
+                                      name,
+                                      rule.to,
+                                      rule.url,
+                                      rule.img,
+                                      rule.link,
+                                      rule.res,
+                                      rule.note
+                                  ]
+                                      .filter(Boolean)
+                                      .join(" ")
+                                      .replace(/\n/g, " ")
+                              )
+                            : isOneSpaceAdded
+                              ? what.test(`${name} ${rule.note}`.replace(/\n/g, " "))
+                              : what.test(name);
                         if (invert) matched = !matched;
                         list[i].classList[matched ? "remove" : "add"]("hidden");
                     }
                 }
                 if (/^\d+$/.test(str)) {
-                    sieve_container.querySelectorAll(":scope > div:not(.disabled)")?.[parseInt(str, 10)]?.classList.remove("hidden");
+                    sieve_container
+                        .querySelectorAll(":scope > div:not(.disabled)")
+                        ?.[parseInt(str, 10)]?.classList.remove("hidden");
                 }
                 SieveUI.countRules();
-                document.querySelector(".clear_search").style.visibility = str ? "visible" : "hidden";
+                document.querySelector(".clear_search").style.visibility = str
+                    ? "visible"
+                    : "hidden";
                 SieveUI.search_f.style.color = "";
             } catch (error) {
                 console.error(error);
@@ -1393,7 +1625,12 @@ export var sieve_sec,
                 return;
             }
 
-            if (local || !cfg.sieve || !Object.keys(cfg.sieve).length || confirm(_("SIV_UPDALERT"))) {
+            if (
+                local ||
+                !cfg.sieve ||
+                !Object.keys(cfg.sieve).length ||
+                confirm(_("SIV_UPDALERT"))
+            ) {
                 sieve_container.textContent = "";
                 SieveUI.countRules("LOADING");
                 let res = await Port.send({ cmd: "update_sieve", local: !!local });
@@ -1413,13 +1650,18 @@ export var sieve_sec,
 
         checkUpdate: async function () {
             // assume that Sieve updates from GitHub repo
-            const [, user, repo] = /https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)/i.exec(cfg.sieveRepository) || [];
+            const [, user, repo] =
+                /https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)/i.exec(
+                    cfg.sieveRepository
+                ) || [];
             if (!user || !repo) return;
             const conf = await chrome.storage.local.get({ sieveUpdateLast: 0 });
             const lastCheck = new Date(Number(conf.sieveUpdateLast));
 
             // get date of last commit
-            const res = await fetch(`https://api.github.com/repos/${user}/${repo}/commits?per_page=1`);
+            const res = await fetch(
+                `https://api.github.com/repos/${user}/${repo}/commits?per_page=1`
+            );
             if (!res.ok) return;
             const data = await res.json();
             const commitDate = new Date(data[0]?.commit?.committer?.date);

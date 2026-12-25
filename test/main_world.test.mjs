@@ -6,16 +6,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
 
-const plain = value => JSON.parse(JSON.stringify(value));
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function createBridgeEnvironments(mainVars = {}) {
     const attrs = new Map();
     const listeners = new Map();
 
     const documentElement = {
-        getAttribute: name => (attrs.has(name) ? attrs.get(name) : null),
+        getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
         setAttribute: (name, value) => attrs.set(name, String(value)),
-        removeAttribute: name => attrs.delete(name),
+        removeAttribute: (name) => attrs.delete(name)
     };
 
     const sharedDocument = {
@@ -29,15 +29,18 @@ function createBridgeEnvironments(mainVars = {}) {
                 fn(event);
             }
             return true;
-        },
+        }
     };
 
     const mainWindow = { ...mainVars };
     const mainContext = vm.createContext({
         window: mainWindow,
-        document: sharedDocument,
+        document: sharedDocument
     });
-    const mainCode = fs.readFileSync(new URL("../src/content/main_world.js", import.meta.url), "utf8");
+    const mainCode = fs.readFileSync(
+        new URL("../src/content/main_world.js", import.meta.url),
+        "utf8"
+    );
     vm.runInContext(mainCode, mainContext, { filename: "src/content/main_world.js" });
 
     const userWindow = {};
@@ -47,7 +50,7 @@ function createBridgeEnvironments(mainVars = {}) {
         Event,
         navigator: { userAgent: "Chrome" },
         location: { protocol: "https:" },
-        chrome: { runtime: {} },
+        chrome: { runtime: {} }
     });
     const appPath = fileURLToPath(new URL("../src/common/app.mjs", import.meta.url));
     const appSource = fs.readFileSync(appPath, "utf8");
@@ -55,12 +58,12 @@ function createBridgeEnvironments(mainVars = {}) {
         stdin: {
             contents: `${appSource}\nglobalThis.getMainWorldVar = getMainWorldVar;\n`,
             resolveDir: path.dirname(appPath),
-            loader: "js",
+            loader: "js"
         },
         bundle: true,
         write: false,
         format: "iife",
-        target: ["es2020"],
+        target: ["es2020"]
     });
     vm.runInContext(appBundle.outputFiles[0].text, userContext, { filename: "src/common/app.mjs" });
 
@@ -69,7 +72,7 @@ function createBridgeEnvironments(mainVars = {}) {
         mainWindow,
         mainContext,
         mainCode,
-        getMainWorldVar: userContext.getMainWorldVar,
+        getMainWorldVar: userContext.getMainWorldVar
     };
 }
 
@@ -80,7 +83,7 @@ test("reads top-level and nested variables from MAIN world window", () => {
         boolVal: false,
         nullVal: null,
         nested: { deep: { items: [{ id: 1 }, { id: 2 }], "a.b.c": 10 } },
-        "dotted.key": { "inner.key": "direct" },
+        "dotted.key": { "inner.key": "direct" }
     });
 
     assert.equal(getMainWorldVar("strVal"), "hello");
@@ -101,12 +104,12 @@ test("returns undefined for missing, invalid, or unserializable targets", () => 
         enumerable: true,
         get() {
             throw new Error("denied");
-        },
+        }
     });
 
     const { getMainWorldVar, attrs } = createBridgeEnvironments({
         fn: () => 123,
-        throwingObj,
+        throwingObj
     });
 
     assert.equal(getMainWorldVar("doesNotExist"), undefined);
@@ -130,7 +133,7 @@ test("handles circular references, shared DAG objects, and BigInt", () => {
         name: "root",
         a: { tag: "ok" },
         b: { tag: "ok" },
-        big: "9007199254740993",
+        big: "9007199254740993"
     });
 });
 
@@ -142,7 +145,7 @@ test("duplicate injection of main_world.js does not register duplicate listeners
         get() {
             getterCalls += 1;
             return getterCalls;
-        },
+        }
     });
 
     vm.runInContext(mainCode, mainContext, { filename: "src/content/main_world.js" });

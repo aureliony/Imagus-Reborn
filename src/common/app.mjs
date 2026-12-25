@@ -9,8 +9,9 @@ export function setCfg(val) {
 
 window.catchEvent = {};
 export const app = {};
-export const platform = navigator.userAgent.includes('Firefox') ? "firefox" : "chrome";
-const isExtensionPage = typeof location !== "undefined" && location.protocol.endsWith("-extension:");
+export const platform = navigator.userAgent.includes("Firefox") ? "firefox" : "chrome";
+const isExtensionPage =
+    typeof location !== "undefined" && location.protocol.endsWith("-extension:");
 
 export function getMainWorldVar(path) {
     if (typeof document === "undefined") return undefined;
@@ -18,7 +19,7 @@ export function getMainWorldVar(path) {
     const isValidArray =
         Array.isArray(path) &&
         path.length > 0 &&
-        path.every(k => typeof k === "string" || typeof k === "number");
+        path.every((k) => typeof k === "string" || typeof k === "number");
     if (!isValidString && !isValidArray) return undefined;
 
     const root = document.documentElement;
@@ -114,7 +115,7 @@ export const Port = {
             if (this.listener) {
                 this.port.onMessage.addListener(this.listener);
             }
-        } catch (e) {
+        } catch {
             this.port = null;
         }
     },
@@ -147,7 +148,7 @@ export const Port = {
         } else {
             return chrome.runtime.sendMessage(message);
         }
-    },
+    }
 };
 
 if (useUserScriptPort) {
@@ -155,7 +156,20 @@ if (useUserScriptPort) {
 }
 
 export async function readCfg() {
-    let resp = await Port.send({ cmd: "cfg_get", keys: ["hz", "keybindings", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdateLast", "sieveRepository"] });
+    let resp = await Port.send({
+        cmd: "cfg_get",
+        keys: [
+            "hz",
+            "keybindings",
+            "keys",
+            "tls",
+            "grants",
+            "grantUrls",
+            "sieve",
+            "sieveUpdateLast",
+            "sieveRepository"
+        ]
+    });
 
     if (!resp?.cfg) return;
     setCfg(resp.cfg);
@@ -208,7 +222,7 @@ export const shortcut = {
         120: "F9",
         121: "F10",
         122: "F11",
-        123: "F12",
+        123: "F12"
     },
     keys2: {
         16: "shift",
@@ -221,7 +235,7 @@ export const shortcut = {
         37: "Left",
         38: "Up",
         39: "Right",
-        40: "Down",
+        40: "Down"
     },
     isModifier: function (e) {
         return e.which > 15 && e.which < 19;
@@ -232,7 +246,13 @@ export const shortcut = {
         if (this.isModifier(e) || [91, 92, 93, 224].includes(e.which)) return "";
         const [keyName] = this.key(e);
         if (!keyName) return "";
-        return (e.ctrlKey ? "ctrl+" : "") + (e.shiftKey ? "shift+" : "") + (e.altKey ? "alt+" : "") + (e.metaKey ? "meta+" : "") + keyName;
+        return (
+            (e.ctrlKey ? "ctrl+" : "") +
+            (e.shiftKey ? "shift+" : "") +
+            (e.altKey ? "alt+" : "") +
+            (e.metaKey ? "meta+" : "") +
+            keyName
+        );
     },
     key: function (e, simple) {
         const mod =
@@ -249,7 +269,10 @@ export const shortcut = {
             return [];
         }
 
-        const k = this.keys1[e.which] || (!simple && this.keys2[e.which]) || String.fromCharCode(e.which).toUpperCase();
+        const k =
+            this.keys1[e.which] ||
+            (!simple && this.keys2[e.which]) ||
+            String.fromCharCode(e.which).toUpperCase();
         return [k, mod + k];
-    },
+    }
 };

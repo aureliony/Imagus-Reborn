@@ -1,4 +1,4 @@
-import * as acorn from "acorn";
+import { parse } from "acorn";
 
 export function transformToAsync(code) {
     const asyncFuncNames = new Set();
@@ -44,7 +44,7 @@ export function transformToAsync(code) {
         changed = false;
 
         // 1. Parse AST with Acorn
-        let ast = acorn.parse(transformed, {
+        let ast = parse(transformed, {
             ecmaVersion: "latest",
             sourceType: "module",
             allowAwaitOutsideFunction: true,
@@ -114,7 +114,10 @@ export function transformToAsync(code) {
             ) {
                 const arg = node.arguments[0];
                 const isAsyncCallback =
-                    (arg && (arg.type === "ArrowFunctionExpression" || arg.type === "FunctionExpression") && (arg.async || funcsToMakeAsync.has(arg))) ||
+                    (arg &&
+                        (arg.type === "ArrowFunctionExpression" ||
+                            arg.type === "FunctionExpression") &&
+                        (arg.async || funcsToMakeAsync.has(arg))) ||
                     (arg && arg.type === "Identifier" && asyncFuncNames.has(arg.name));
 
                 if (isAsyncCallback) {
@@ -122,9 +125,10 @@ export function transformToAsync(code) {
                     const methodStart = node.callee.property.start;
                     const methodEnd = node.callee.property.end;
 
-                    const newCall = transformed.slice(node.start, methodStart) +
-                                    `${method}Async` +
-                                    transformed.slice(methodEnd, node.end);
+                    const newCall =
+                        transformed.slice(node.start, methodStart) +
+                        `${method}Async` +
+                        transformed.slice(methodEnd, node.end);
 
                     if (parent?.type !== "AwaitExpression") {
                         edits.push({
@@ -151,7 +155,6 @@ export function transformToAsync(code) {
                     replacement: `(await ${transformed.slice(node.start, node.end)})`
                 });
                 makeEnclosingAsync(enclosingFunc);
-                return;
             }
         });
 
@@ -162,7 +165,10 @@ export function transformToAsync(code) {
             let lastStart = Infinity;
             for (const edit of edits) {
                 if (edit.end <= lastStart) {
-                    transformed = transformed.slice(0, edit.start) + edit.replacement + transformed.slice(edit.end);
+                    transformed =
+                        transformed.slice(0, edit.start) +
+                        edit.replacement +
+                        transformed.slice(edit.end);
                     lastStart = edit.start;
                     changed = true;
                 }

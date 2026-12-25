@@ -5,7 +5,11 @@ import { Keybindings } from "../common/keybindings.mjs";
 import { LegacyKeys } from "../common/keybindings-legacy.mjs";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.mjs";
 
-export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageReload, shortcutActions }) {
+export function createShortcutMethods(
+    PVI,
+    win,
+    { isDisabled, enableUntilPageReload, shortcutActions }
+) {
     return {
         trackModifierTap: function (e) {
             if (e.repeat) return;
@@ -51,7 +55,9 @@ export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageRel
             if (!PVI.pauseIsDown) return;
             if (shortcut.key(e)[0] !== PVI.pauseKey) return;
 
-            PVI.PLAYER.options({ inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay });
+            PVI.PLAYER.options({
+                inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
+            });
             PVI.PLAYER.controls(cfg.hz.hideControlsDelay >= 0 || PVI.PLAYER._isAudio);
             PVI.PLAYER.userActive(PVI.PLAYER._isAudio || cfg.hz.hideControlsDelay === 0);
             if (PVI.pauseIsDown === 1) {
@@ -77,7 +83,7 @@ export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageRel
                     chrome.runtime.sendMessage({
                         cmd: "from_frame",
                         action: "key_action",
-                        event: serializeEvent(e),
+                        event: serializeEvent(e)
                     });
                     // a release ends a tap in its own listener (keyup_modifierTap)
                     if (e.type !== "keyup") {
@@ -131,7 +137,7 @@ export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageRel
                 album: !!PVI.TRG?.IMGS_album,
                 video: PVI.isVideo(),
                 image: PVI.CNT === PVI.IMG,
-                singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum,
+                singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
             };
         },
 
@@ -147,7 +153,11 @@ export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageRel
         // context.
         runShortcutAction: function (actionId, e = {}) {
             if (PVI.iFrame) {
-                chrome.runtime.sendMessage({ cmd: "from_frame", shortcutAction: actionId, event: serializeEvent(e) });
+                chrome.runtime.sendMessage({
+                    cmd: "from_frame",
+                    shortcutAction: actionId,
+                    event: serializeEvent(e)
+                });
                 return;
             }
             if (!e.repeat && PVI.keyup_freeze_on) PVI.keyup_freeze();
@@ -160,16 +170,30 @@ export function createShortcutMethods(PVI, win, { isDisabled, enableUntilPageRel
             PVI.keymap = Keybindings.createKeymap(cfg.keybindings);
             // LEGACY-KEYS: sieve rules may read the old single-key settings
             cfg.keys = LegacyKeys.view(PVI.keymap);
-        },
+        }
 
         // for backward compatibility with Extension rule
     };
 }
 
-export function createShortcutActions(PVI, win, {
-    seekMediaBy, changeMediaVolume, changeMediaSpeed, stepMediaFrame,
-    flip, rotate, copyImg, copyUrls, openTab, download, imageSendTo, setResizeMode,
-}) {
+export function createShortcutActions(
+    PVI,
+    win,
+    {
+        seekMediaBy,
+        changeMediaVolume,
+        changeMediaSpeed,
+        stepMediaFrame,
+        flip,
+        rotate,
+        copyImg,
+        copyUrls,
+        openTab,
+        download,
+        imageSendTo,
+        setResizeMode
+    }
+) {
     var shortcutActions = {
         "popup.reset": function () {
             if (PVI.state < 3 && PVI.fireHide) {
@@ -299,10 +323,15 @@ export function createShortcutActions(PVI, win, {
         "media.previousFrame": function () {
             stepMediaFrame(-1);
         },
-        ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(tenths => ["media.jumpTo" + tenths * 10, function () {
-            PVI.PLAYER.currentTime(PVI.PLAYER.duration() * (tenths / 10));
-            PVI.PLAYER.userActive(true);
-        }])),
+        ...Object.fromEntries(
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => [
+                "media.jumpTo" + tenths * 10,
+                function () {
+                    PVI.PLAYER.currentTime(PVI.PLAYER.duration() * (tenths / 10));
+                    PVI.PLAYER.userActive(true);
+                }
+            ])
+        ),
         "view.sizeNatural": function (e) {
             setResizeMode(RESIZE_MODE.ORIG, e);
         },
@@ -349,7 +378,9 @@ export function createShortcutActions(PVI, win, {
             rotate(true);
         },
         "caption.wrap": function () {
-            if (PVI.CAP) PVI.CAP.style.whiteSpace = PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
+            if (PVI.CAP)
+                PVI.CAP.style.whiteSpace =
+                    PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
             cfg.hz.capWrapByDef = !cfg.hz.capWrapByDef;
             Port.send({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
         },
@@ -402,9 +433,8 @@ export function createShortcutActions(PVI, win, {
         "media.mute": function () {
             if (PVI.CNT !== PVI.VIDEOJS) return false;
             PVI.PLAYER.muted(!PVI.PLAYER.muted());
-        },
+        }
     };
-
 
     return shortcutActions;
 }

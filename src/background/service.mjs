@@ -10,7 +10,7 @@ var cachedSieveRes = [],
     cachedPrefs = {},
     asyncRequest = "";
 
-const platform = navigator.userAgent.includes('Firefox') ? "firefox" : "chrome";
+const platform = navigator.userAgent.includes("Firefox") ? "firefox" : "chrome";
 
 const userScriptPorts = new Map();
 
@@ -46,7 +46,7 @@ function sendTabMessage(tabId, message, options) {
             const port = userScriptPorts.get(`${tabId}:${options.frameId}`);
             try {
                 port?.postMessage(message);
-            } catch (e) {
+            } catch {
                 userScriptPorts.delete(`${tabId}:${options.frameId}`);
             }
         } else {
@@ -54,7 +54,7 @@ function sendTabMessage(tabId, message, options) {
                 if (key.startsWith(`${tabId}:`)) {
                     try {
                         port.postMessage(message);
-                    } catch (e) {
+                    } catch {
                         userScriptPorts.delete(key);
                     }
                 }
@@ -68,16 +68,36 @@ function sendTabMessage(tabId, message, options) {
 const _ = function (msg) {
     try {
         return chrome.i18n.getMessage(msg) || msg;
-    } catch (err) {
+    } catch {
         return msg;
     }
 };
 
 const scriptMessages = {
-    "INVALID_URL": "", "DOWNLOAD_FAILED": "", "HIDE_TOOLBAR": "", "SAVE": "", "OPEN_IN_NEW_TAB": "", "GALLERY": "", "GOTO_SEARCH": "", "ROTATE_RIGHT": "",
-    "PREFERENCES": "", "CANNOT_FIND_URL": "", "ADD_TO_IGNORE_LIST": "", "COPY_URL": "", "COPY_CAPTION": "", "DOWNLOAD_START": "", "DOWNLOAD_DONE": "",
-    "COPY_IMG": "", "COPY_IMG_START": "", "COPY_IMG_DONE": "", "COPY_IMG_FAIL": "", "COPY_URL_DONE": "", "COPY_URLS_DONE": "", "COPY_CAPTION_DONE": "",
-    "FULLSCREEN": "", "SC_FULLSCREEN": "",
+    INVALID_URL: "",
+    DOWNLOAD_FAILED: "",
+    HIDE_TOOLBAR: "",
+    SAVE: "",
+    OPEN_IN_NEW_TAB: "",
+    GALLERY: "",
+    GOTO_SEARCH: "",
+    ROTATE_RIGHT: "",
+    PREFERENCES: "",
+    CANNOT_FIND_URL: "",
+    ADD_TO_IGNORE_LIST: "",
+    COPY_URL: "",
+    COPY_CAPTION: "",
+    DOWNLOAD_START: "",
+    DOWNLOAD_DONE: "",
+    COPY_IMG: "",
+    COPY_IMG_START: "",
+    COPY_IMG_DONE: "",
+    COPY_IMG_FAIL: "",
+    COPY_URL_DONE: "",
+    COPY_URLS_DONE: "",
+    COPY_CAPTION_DONE: "",
+    FULLSCREEN: "",
+    SC_FULLSCREEN: ""
 };
 for (let key in scriptMessages) {
     scriptMessages[key] = _(key) || key;
@@ -85,7 +105,9 @@ for (let key in scriptMessages) {
 
 var cfg = {
     sessionGet: (keys, callback) => {
-        return callback ? chrome.storage.session.get(keys, callback) : chrome.storage.session.get(keys);
+        return callback
+            ? chrome.storage.session.get(keys, callback)
+            : chrome.storage.session.get(keys);
     },
     sessionSet: (items) => {
         return chrome.storage.session.set(items);
@@ -99,7 +121,7 @@ var cfg = {
             try {
                 if (!items[key]) throw new Error();
                 items[key] = JSON.parse(items[key]);
-            } catch (error) {
+            } catch {
                 delete items[key];
             }
         }
@@ -115,22 +137,25 @@ var cfg = {
     },
     async remove(keys) {
         return chrome.storage.local.remove(keys);
-    },
+    }
 };
 
 function withBaseURI(base, relative, secure) {
-    if (relative[0] === '/' && relative[1] === '/') {
+    if (relative[0] === "/" && relative[1] === "/") {
         return secure ? base.slice(0, base.indexOf(":") + 1) + relative : relative;
     } else if (/^[\w-]{2,20}:/i.test(relative)) {
         return relative;
     } else {
-        const regex = relative[0] === '/' ? /(\/\/[^/]+)\/.*/ : /(\/)[^/]*(?:[?#].*)?$/;
+        const regex = relative[0] === "/" ? /(\/\/[^/]+)\/.*/ : /(\/)[^/]*(?:[?#].*)?$/;
         return base.replace(regex, "$1") + relative;
     }
 }
 
 async function updateSieve(local, updateState) {
-    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = await cfg.get(["sieveRepository", "sieve"]);
+    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = await cfg.get([
+        "sieveRepository",
+        "sieve"
+    ]);
     local = local || !sieveRepoUrl;
 
     try {
@@ -166,11 +191,18 @@ async function updateSieve(local, updateState) {
             await cfg.set({ sieveUpdateLast: Date.now() });
         }
         deinitTabs();
-        console.info(manifest.name + ": Sieve updated from " + (local ? "local" : "remote") + " repository.");
+        console.info(
+            manifest.name + ": Sieve updated from " + (local ? "local" : "remote") + " repository."
+        );
         return { updated_sieve: newSieve };
-
     } catch (error) {
-        console.warn(manifest.name + ": Sieve failed to update from " + (local ? "local" : "remote") + " repository! | ", error.message);
+        console.warn(
+            manifest.name +
+                ": Sieve failed to update from " +
+                (local ? "local" : "remote") +
+                " repository! | ",
+            error.message
+        );
 
         if (!local) {
             const data = await cfg.get("sieve");
@@ -193,7 +225,7 @@ function cacheSieve(newSieve) {
         var rule = newSieve[ruleName];
         if ((!rule.link && !rule.img) || (rule.img && !rule.to && !rule.res)) continue;
         try {
-            if (rule.off) throw ruleName + " is off";
+            if (rule.off) throw new Error(ruleName + " is off");
             if (rule.res)
                 if (/^:\n/.test(rule.res)) {
                     cachedSieveRes[cachedSieve.length] = rule.res.slice(2);
@@ -212,7 +244,8 @@ function cacheSieve(newSieve) {
             else console.info(ex);
             continue;
         }
-        if (rule.to && rule.to.indexOf("\n") > 0 && rule.to.indexOf(":\n") !== 0) rule.to = rule.to.split("\n");
+        if (rule.to && rule.to.indexOf("\n") > 0 && rule.to.indexOf(":\n") !== 0)
+            rule.to = rule.to.split("\n");
         delete rule.note;
         cachedSieve.push(rule);
     }
@@ -226,7 +259,7 @@ async function toggleIgnoreElementMenu(enabled) {
 
     try {
         await chrome.contextMenus.remove("ignore-element");
-    } catch (err) {
+    } catch {
         // It's fine if the menu doesn't exist yet.
     }
 
@@ -244,19 +277,23 @@ async function openEditSiteRule(tabUrl) {
     try {
         const hostname = new URL(tabUrl).hostname.toLowerCase().replace(/\.+$/, "");
         domain = hostname.replace(/^www\./, "").split(".")[0];
-    } catch {}
+    } catch {
+        // Invalid tab URL; fall back to opening the sieve tab without a filter.
+    }
 
     let url = `${chrome.runtime.getURL("options/options.html")}#sieve`;
     if (domain) {
         url += `?filter=${encodeURIComponent(domain)}&expand=1`;
     }
     const { screen } = await chrome.storage.local.get("screen");
-    const pos = screen ? {
-        left: screen.availLeft + Math.round(screen.availWidth / 2),
-        top: screen.availTop,
-        width: Math.round(screen.availWidth / 2),
-        height: screen.availHeight
-    } : {};
+    const pos = screen
+        ? {
+              left: screen.availLeft + Math.round(screen.availWidth / 2),
+              top: screen.availTop,
+              width: Math.round(screen.availWidth / 2),
+              height: screen.availHeight
+          }
+        : {};
     chrome.windows.create({ type: "popup", url, ...pos });
 }
 
@@ -288,7 +325,9 @@ async function updatePrefs(prefs, callback) {
         let isChanged = false;
         if (key === "keybindings") {
             // replaced as a whole, so removing an action's override restores its defaults
-            newPrefs[key] = Keybindings.sanitizeOverrides(prefs[key] ?? storedPrefs[key] ?? defaults[key]);
+            newPrefs[key] = Keybindings.sanitizeOverrides(
+                prefs[key] ?? storedPrefs[key] ?? defaults[key]
+            );
             isChanged = true;
         } else if (typeof defaults[key] === "object") {
             isChanged = true;
@@ -297,13 +336,14 @@ async function updatePrefs(prefs, callback) {
             } else {
                 newPrefs[key] = Object.assign({}, defaults[key], storedPrefs[key], prefs[key]);
                 for (let subKey in defaults[key]) {
-                    if (newPrefs[key][subKey] === undefined ||
-                        typeof newPrefs[key][subKey] !== typeof defaults[key][subKey])
-                    {
+                    if (
+                        newPrefs[key][subKey] === undefined ||
+                        typeof newPrefs[key][subKey] !== typeof defaults[key][subKey]
+                    ) {
                         newPrefs[key][subKey] =
                             cachedPrefs?.[key]?.[subKey] !== undefined
-                            ? cachedPrefs[key][subKey]
-                            : defaults[key][subKey];
+                                ? cachedPrefs[key][subKey]
+                                : defaults[key][subKey];
                     }
                 }
             }
@@ -329,7 +369,7 @@ async function updatePrefs(prefs, callback) {
             if (grants[i].op !== ";") {
                 processedGrants.push({
                     op: grants[i].op,
-                    url: grants[i].op.length === 2 ? RegExp(grants[i].url, "i") : grants[i].url,
+                    url: grants[i].op.length === 2 ? RegExp(grants[i].url, "i") : grants[i].url
                 });
             }
         }
@@ -414,8 +454,10 @@ function onMessage(message, sender, sendResponse) {
             break;
         case "savePrefs":
             updatePrefs(msg.prefs)
-            .then(context.postMessage)
-            .catch(error => context.postMessage({ error: error.message || error.toString() }));
+                .then(context.postMessage)
+                .catch((error) =>
+                    context.postMessage({ error: error.message || error.toString() })
+                );
             break;
         case "update_sieve":
             updateSieve(msg.local).then(context.postMessage);
@@ -445,8 +487,8 @@ function onMessage(message, sender, sendResponse) {
 
         case "get_file":
             fetch(`${chrome.runtime.getURL(message.file)}`)
-                .then(r => r.text())
-                .then(text => sendResponse(text));
+                .then((r) => r.text())
+                .then((text) => sendResponse(text));
             break;
 
         case "transform_to_async":
@@ -477,7 +519,7 @@ function onMessage(message, sender, sendResponse) {
                 cmd: "resolved",
                 id: msg.id,
                 m: null,
-                params: msg.params,
+                params: msg.params
             };
             const rule = cachedPrefs.sieve[data.params.rule.id];
 
@@ -507,14 +549,19 @@ function onMessage(message, sender, sendResponse) {
             fetch(msg.url, {
                 method: postData ? "POST" : "GET",
                 body: postData,
-                headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {},
+                headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
             })
                 .then((fetchResp) => {
                     const contentType = fetchResp.headers.get("Content-Type");
                     if (/^(image|video|audio)\//i.test(contentType)) {
                         data.m = msg.url;
                         data.noloop = true;
-                        console.warn(chrome.runtime.getManifest().name + ": rule " + data.params.rule.id + " matched against an image file");
+                        console.warn(
+                            chrome.runtime.getManifest().name +
+                                ": rule " +
+                                data.params.rule.id +
+                                " matched against an image file"
+                        );
                         context.postMessage(data);
                         return null;
                     }
@@ -525,7 +572,11 @@ function onMessage(message, sender, sendResponse) {
                     let base = body.slice(0, 4096);
                     const baseHrefMatch = /<base\s+href\s*=\s*("[^"]+"|'[^']+')/.exec(base);
                     base = baseHrefMatch
-                        ? withBaseURI(msg.url, baseHrefMatch[1].slice(1, -1).replace(/&amp;/g, "&"), true)
+                        ? withBaseURI(
+                              msg.url,
+                              baseHrefMatch[1].slice(1, -1).replace(/&amp;/g, "&"),
+                              true
+                          )
                         : msg.url;
 
                     if (rule.res === 1) {
@@ -546,7 +597,13 @@ function onMessage(message, sender, sendResponse) {
                         group = group.test(source)
                             ? source.replace(group, (match, pre, idx) => {
                                   return idx < data.params.length && pre !== "\\"
-                                      ? pre + (data.params[idx] ? data.params[idx].replace(/[/\\^$-.+*?|(){}[\]]/g, "\\$&") : "")
+                                      ? pre +
+                                            (data.params[idx]
+                                                ? data.params[idx].replace(
+                                                      /[/\\^$-.+*?|(){}[\]]/g,
+                                                      "\\$&"
+                                                  )
+                                                : "")
                                       : match;
                               })
                             : source;
@@ -557,7 +614,11 @@ function onMessage(message, sender, sendResponse) {
                     if (match) {
                         const loopParam = data.params.rule.loop_param;
                         let matchedUrl = match[1] ?? match[0];
-                        if (rule.dc && (("link" === loopParam && rule.dc !== 2) || ("img" === loopParam && rule.dc > 1))) {
+                        if (
+                            rule.dc &&
+                            (("link" === loopParam && rule.dc !== 2) ||
+                                ("img" === loopParam && rule.dc > 1))
+                        ) {
                             try {
                                 matchedUrl = decodeURIComponent(decodeURIComponent(matchedUrl));
                             } catch {
@@ -565,16 +626,26 @@ function onMessage(message, sender, sendResponse) {
                             }
                         }
                         data.m = withBaseURI(base, matchedUrl.replace(/&amp;/g, "&"));
-                        if ((match[2] && (match = match.slice(1))) || (patterns[1] && (match = patterns[1].exec(body)))) {
+                        if (
+                            (match[2] && (match = match.slice(1))) ||
+                            (patterns[1] && (match = patterns[1].exec(body)))
+                        ) {
                             data.m = [data.m, match.filter((val, idx) => idx && val).join(" - ")];
                         }
                     } else {
-                        console.info(chrome.runtime.getManifest().name + ": no match for " + data.params.rule.id);
+                        console.info(
+                            chrome.runtime.getManifest().name +
+                                ": no match for " +
+                                data.params.rule.id
+                        );
                     }
                     context.postMessage(data);
                 })
                 .catch((err) => {
-                    console.warn(chrome.runtime.getManifest().name + ": resolve failed for " + msg.url, err);
+                    console.warn(
+                        chrome.runtime.getManifest().name + ": resolve failed for " + msg.url,
+                        err
+                    );
                     context.postMessage(data);
                 });
             break;
@@ -593,15 +664,17 @@ async function deinitTabs() {
 // Produces a filename that passes both browsers' downloads API validation, which rejects
 // (rather than fixes) names that their own sanitizers would change.
 function sanitizeFilename(filename) {
-    return filename
-        // invisible format characters (e.g., the zero-width joiner in emoji sequences)
-        .replace(/\p{Cf}/gu, "")
-        // invalid chars (\ / : * ? " < > |), control chars, and line/paragraph separators
-        .replace(/[\\/:*?"<>|\p{Cc}\p{Zl}\p{Zp}]/gu, "_")
-        // Firefox normalizes other space separators (e.g., no-break space) to a plain space
-        .replace(/\p{Zs}/gu, " ")
-        // leading/trailing whitespace, periods, and tildes
-        .replace(/^[\s.~]+|[\s.~]+$/gu, "");
+    return (
+        filename
+            // invisible format characters (e.g., the zero-width joiner in emoji sequences)
+            .replace(/\p{Cf}/gu, "")
+            // invalid chars (\ / : * ? " < > |), control chars, and line/paragraph separators
+            .replace(/[\\/:*?"<>|\p{Cc}\p{Zl}\p{Zp}]/gu, "_")
+            // Firefox normalizes other space separators (e.g., no-break space) to a plain space
+            .replace(/\p{Zs}/gu, " ")
+            // leading/trailing whitespace, periods, and tildes
+            .replace(/^[\s.~]+|[\s.~]+$/gu, "")
+    );
 }
 
 function getDownloadDirectory(msg) {
@@ -631,7 +704,8 @@ function getDownloadDirectory(msg) {
 
 // Media extensions that a sieve-supplied filename may already end with.  Any other trailing
 // ".something" (e.g., "Mr. Bean") is treated as part of the name.
-const mediaFileExtension = /\.(?:jpe?g|jfif|png|apng|gif|webp|avif|heic|heif|bmp|svg|tiff?|ico|mp4|m4v|webm|mov|mkv|ogv|avi|mp3|m4a|aac|ogg|oga|opus|flac|wav)$/i;
+const mediaFileExtension =
+    /\.(?:jpe?g|jfif|png|apng|gif|webp|avif|heic|heif|bmp|svg|tiff?|ico|mp4|m4v|webm|mov|mkv|ogv|avi|mp3|m4a|aac|ogg|oga|opus|flac|wav)$/i;
 
 const downloadItems = {};
 async function download(msg, tab, sendResponse) {
@@ -648,14 +722,13 @@ async function download(msg, tab, sendResponse) {
     const dir = getDownloadDirectory(msg);
     if (dir && platform === "firefox") {
         if (!filename) {
-            filename = await getFilenameFromHeaders(msg.url) || getFilenameFromUrl(msg.url);
+            filename = (await getFilenameFromHeaders(msg.url)) || getFilenameFromUrl(msg.url);
         }
 
         filename = filename && sanitizeFilename(filename);
         if (filename) {
             filename = `${dir}/${filename}`;
         }
-
     } else if (filename) {
         filename = sanitizeFilename(filename);
     }
@@ -692,9 +765,9 @@ function getFilenameFromUrl(url) {
     try {
         const urlObj = new URL(url);
         const pathname = urlObj.pathname;
-        const lastSegment = pathname.substring(pathname.lastIndexOf('/') + 1);
+        const lastSegment = pathname.substring(pathname.lastIndexOf("/") + 1);
         return lastSegment || undefined;
-    } catch (error) {
+    } catch {
         return undefined;
     }
 }
@@ -705,7 +778,7 @@ async function getFilenameFromHeaders(url) {
         const disposition = resp.headers.get("Content-Disposition") || "";
         const match = /filename[^;=\n]*=["']?([^"';\n]*)/.exec(disposition);
         return match?.[1];
-    } catch (error) {
+    } catch {
         return undefined;
     }
 }
@@ -718,7 +791,7 @@ function enableRenaming() {
 
 function disableRenaming() {
     if (platform === "firefox") return;
-    if (!Object.values(downloadItems).some(i => !i.suggested)) {
+    if (!Object.values(downloadItems).some((i) => !i.suggested)) {
         chrome.downloads.onDeterminingFilename?.removeListener(suggestName);
     }
 }
@@ -744,7 +817,7 @@ function suggestName(item, suggest) {
     const fn = msg.filename || item.filename;
     suggest({
         filename: fn ? (dir ? `${dir}/${fn}` : fn) : undefined,
-        conflictAction: "uniquify",
+        conflictAction: "uniquify"
     });
     entry.suggested = true;
     disableRenaming();
@@ -755,7 +828,11 @@ chrome.downloads.onChanged.addListener(function (delta) {
     if (!entry) return;
     const { msg, sendResponse } = entry;
 
-    if (!msg.alterDownload && ((delta.error && !delta.error.current?.startsWith("USER_")) || /\.html?$/.exec(delta.filename?.current))) {
+    if (
+        !msg.alterDownload &&
+        ((delta.error && !delta.error.current?.startsWith("USER_")) ||
+            /\.html?$/.exec(delta.filename?.current))
+    ) {
         // calceling download of HTML files, most probably an error page
         chrome.downloads.cancel(delta.id);
         chrome.downloads.erase({ id: delta.id });
@@ -791,7 +868,10 @@ function registerContentScripts() {
 
 async function doRegisterContentScripts() {
     try {
-        await chrome.userScripts.configureWorld({ csp: "script-src 'self' 'unsafe-eval'", messaging: true });
+        await chrome.userScripts.configureWorld({
+            csp: "script-src 'self' 'unsafe-eval'",
+            messaging: true
+        });
 
         await chrome.runtime.onUserScriptMessage?.addListener(onMessage);
         await chrome.userScripts.unregister();
@@ -802,9 +882,7 @@ async function doRegisterContentScripts() {
                 matches: ["<all_urls>"],
                 runAt: "document_start",
                 world: "MAIN",
-                js: [
-                    { file: "content/main_world.js" },
-                ],
+                js: [{ file: "content/main_world.js" }]
             },
             {
                 id: "content.js",
@@ -812,12 +890,10 @@ async function doRegisterContentScripts() {
                 matches: ["<all_urls>"],
                 runAt: "document_idle",
                 world: "USER_SCRIPT",
-                js: [
-                    { file: "content/content.js" },
-                ],
-            },
+                js: [{ file: "content/content.js" }]
+            }
         ]);
-    } catch(error) {
+    } catch (error) {
         if (/is already registered|Duplicate script ID/.test(error?.message)) {
             return;
         }
@@ -833,7 +909,7 @@ async function doRegisterContentScripts() {
 chrome.alarms.onAlarm.addListener(autoUpdateSieve);
 setTimeout(autoUpdateSieve, 20_000);
 async function autoUpdateSieve(alarm) {
-    const ALARM_ID = 'alarm-sieve-update';
+    const ALARM_ID = "alarm-sieve-update";
     if (alarm?.name && alarm.name !== ALARM_ID) return;
 
     alarm = await chrome.alarms.get(ALARM_ID);
@@ -841,7 +917,7 @@ async function autoUpdateSieve(alarm) {
         await chrome.alarms.create(ALARM_ID, { periodInMinutes: 60 });
     }
 
-    let { sieveUpdateNext } = await cfg.get("sieveUpdateNext") || {};
+    let { sieveUpdateNext } = (await cfg.get("sieveUpdateNext")) || {};
     const now = Date.now();
 
     if (sieveUpdateNext && sieveUpdateNext <= now) {
@@ -853,7 +929,7 @@ async function autoUpdateSieve(alarm) {
     }
 
     if (!sieveUpdateNext) {
-        cfg.set({ sieveUpdateNext: now + 7*24*60*60*1000 });
+        cfg.set({ sieveUpdateNext: now + 7 * 24 * 60 * 60 * 1000 });
     }
 }
 
@@ -869,7 +945,7 @@ function initTab(sender, sendResponse) {
             keybindings: cachedPrefs.keybindings,
             grantUrls: cachedPrefs.grantUrls,
             app: { name: manifest.name, version: manifest.version },
-            messages: scriptMessages,
+            messages: scriptMessages
         }
     };
 
@@ -915,13 +991,11 @@ async function toggleTab(tab) {
     updateBadge(tab.id, tab.url);
 
     // init/deinit tabs with the same origin
-    let tabs = await chrome.tabs.query({ url: new URL(tab.url).origin + "/*" }) || [];
-    tabs.forEach(t =>
-        sendTabMessage(t.id,
-            {
-                cmd: toAllow ? "enable" : "disable",
-            }
-        )
+    let tabs = (await chrome.tabs.query({ url: new URL(tab.url).origin + "/*" })) || [];
+    tabs.forEach((t) =>
+        sendTabMessage(t.id, {
+            cmd: toAllow ? "enable" : "disable"
+        })
     );
 }
 
@@ -931,29 +1005,28 @@ function openUrl(msg, sender) {
     for (const url of urls) {
         if (!url || typeof url !== "string") continue;
         if (msg.inWindow) {
-            chrome.windows.create({
-                type: "popup",
-                url: url,
-                top: msg.top,
-                left: msg.left,
-                width: msg.width,
-                height: msg.height,
-            })
-            .catch(() => {
-                chrome.windows.create({
+            chrome.windows
+                .create({
                     type: "popup",
                     url: url,
+                    top: msg.top,
+                    left: msg.left,
+                    width: msg.width,
+                    height: msg.height
                 })
-            });
-
+                .catch(() => {
+                    chrome.windows.create({
+                        type: "popup",
+                        url: url
+                    });
+                });
         } else {
             let tabOptions = { url, active };
             if (sender?.tab?.id) {
                 tabOptions.openerTabId = sender.tab.id;
                 tabOptions.index = sender.tab.index + 1;
             }
-            chrome.tabs.create(tabOptions)
-            .catch(() => {
+            chrome.tabs.create(tabOptions).catch(() => {
                 delete tabOptions.openerTabId;
                 chrome.tabs.create(tabOptions);
             });
@@ -999,11 +1072,11 @@ async function grantsRemove(url) {
     let { grants } = await cfg.get("grants");
     grants ||= [];
 
-    grants = grants.filter(grant =>
-        grant.url !== url.host + "/" &&
-        grant.url !== url.origin + "/" ||
-        grant.op.length > 1 ||
-        grant.op[0] !== "!"
+    grants = grants.filter(
+        (grant) =>
+            (grant.url !== url.host + "/" && grant.url !== url.origin + "/") ||
+            grant.op.length > 1 ||
+            grant.op[0] !== "!"
     );
     await updatePrefs({ grants: grants });
 }
@@ -1012,7 +1085,7 @@ function updateBadge(tabId, tabUrl) {
     if (!tabUrl) return;
     if (grantsIsBlocked(tabUrl)) {
         chrome.action.setBadgeText({ text: "X", tabId: tabId });
-        chrome.action.setBadgeBackgroundColor({color: "#ff8080ff", tabId: tabId });
+        chrome.action.setBadgeBackgroundColor({ color: "#ff8080ff", tabId: tabId });
         chrome.action.setBadgeTextColor({ color: "#FFF", tabId: tabId });
     } else {
         chrome.action.setBadgeText({ text: "", tabId: tabId });
@@ -1033,11 +1106,13 @@ chrome.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
 });
 
 // update badge on tab activation
-chrome.tabs.onActivated.addListener(async function(info) {
+chrome.tabs.onActivated.addListener(async function (info) {
     updateBadge(info.tabId, (await chrome.tabs.get(info.tabId)).url);
 });
 
-chrome.action.setTitle({ title: `${manifest.name} v${manifest.version}\nClick to toggle on this site` });
+chrome.action.setTitle({
+    title: `${manifest.name} v${manifest.version}\nClick to toggle on this site`
+});
 updatePrefs(null, registerContentScripts);
 chrome.runtime.onStartup.addListener(updatePrefs);
 chrome.runtime.onInstalled.addListener(function (e) {
@@ -1074,7 +1149,7 @@ if (chrome.contextMenus) {
             for (const id of ["open-options", "edit-site-rule"]) {
                 try {
                     await chrome.contextMenus.remove(id);
-                } catch (err) {
+                } catch {
                     // It's fine if the menu item doesn't exist yet.
                 }
             }
@@ -1121,5 +1196,7 @@ cfg.get("open_settings", ({ open_settings }) => {
 
 // this will be used as substitution for XMLHttpRequest
 fetch(`${chrome.runtime.getURL("/content/async_request.js")}`)
-    .then(r => r.text())
-    .then(text => asyncRequest = text);
+    .then((r) => r.text())
+    .then((text) => {
+        asyncRequest = text;
+    });

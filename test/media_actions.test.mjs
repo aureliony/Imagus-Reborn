@@ -4,7 +4,13 @@ import test from "node:test";
 test("media-actions.download() handles missing href and boolean IMGS_c", async () => {
     globalThis.window ??= globalThis;
     const sent = [];
-    globalThis.chrome = { runtime: { sendMessage: async m => { sent.push(m); } } };
+    globalThis.chrome = {
+        runtime: {
+            sendMessage: async (m) => {
+                sent.push(m);
+            }
+        }
+    };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
 
@@ -16,9 +22,14 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
             IMG: {},
             stack: {},
             isVideo: () => false,
-            showMsg: () => {},
+            showMsg: () => {}
         };
-        const helpers = createMediaActionHelpers(PVI, { location: { hostname: "www.example.com" } }, {}, { _: s => s });
+        const helpers = createMediaActionHelpers(
+            PVI,
+            { location: { hostname: "www.example.com" } },
+            {},
+            { _: (s) => s }
+        );
         await assert.doesNotReject(() => helpers.download(null, {}));
     }
 
@@ -40,8 +51,13 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
         VID: {},
         IMG: {},
         isVideo: () => false,
-        showMsg: () => {},
+        showMsg: () => {}
     };
-    const { getAlbumClean } = createMediaActionHelpers(PVI, { location: { hostname: "example.com" } }, {}, { _: s => s });
+    const { getAlbumClean } = createMediaActionHelpers(
+        PVI,
+        { location: { hostname: "example.com" } },
+        {},
+        { _: (s) => s }
+    );
     assert.deepEqual(getAlbumClean(), ["https://example.com/2.jpg"]);
 });

@@ -32,7 +32,11 @@ export function createGalleryMethods(PVI) {
                         idx = RegExp(idx, "i");
                         s = album[0];
                         i = s + 1;
-                        for (i = i < album.length ? i : 1; i !== s; ++i < album.length ? 0 : (i = 1))
+                        for (
+                            i = i < album.length ? i : 1;
+                            i !== s;
+                            ++i < album.length ? 0 : (i = 1)
+                        )
                             if (album[i][1] && idx.test(album[i][1])) {
                                 idx = i;
                                 break;
@@ -58,7 +62,11 @@ export function createGalleryMethods(PVI) {
             PVI.prepareCaption(PVI.TRG, album[idx][1]);
             PVI.set(album[idx][0]);
 
-            s = (s <= idx && !(s === 1 && idx === album.length - 1)) || (s === album.length - 1 && idx === 1) ? 1 : -1;
+            s =
+                (s <= idx && !(s === 1 && idx === album.length - 1)) ||
+                (s === album.length - 1 && idx === 1)
+                    ? 1
+                    : -1;
             i = 0;
             var until = cfg.hz.preload < 3 ? 1 : 3;
             while (i++ <= until) {
@@ -78,12 +86,10 @@ export function createGalleryMethods(PVI) {
             if (PVI.galleryState === 0) {
                 PVI.GLR.scrollTop = 0;
                 PVI.GLR.textContent = "";
-
             } else if (PVI.galleryState === 1) {
                 if (state === undefined) {
                     PVI.album(0);
                 }
-
             } else {
                 PVI.fzEnable();
                 PVI.PLAYER?.pause();
@@ -102,34 +108,49 @@ export function createGalleryMethods(PVI) {
 
                         nodes.push({
                             tag: "div",
-                            attrs: { class: video ? 'vid' : '' },
-                            nodes: [{
-                                tag: video && !preview ? "video" : "img",
-                                attrs: {
-                                    loading: "lazy",
-                                    preload: "metadata",
-                                    "data-idx": i,
-                                    src: preview || src
+                            attrs: { class: video ? "vid" : "" },
+                            nodes: [
+                                {
+                                    tag: video && !preview ? "video" : "img",
+                                    attrs: {
+                                        loading: "lazy",
+                                        preload: "metadata",
+                                        "data-idx": i,
+                                        src: preview || src
+                                    }
                                 }
-                            }]
+                            ]
                         });
                     }
                     buildNodes(PVI.GLR, nodes);
-                    setTimeout(() => PVI.GLR.scrollTop = 0, 100);
-
+                    setTimeout(() => {
+                        PVI.GLR.scrollTop = 0;
+                    }, 100);
                 } else if (state === undefined) {
-                    setTimeout(() => PVI.GLR.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({ block: "center" }), 100);
+                    setTimeout(
+                        () =>
+                            PVI.GLR.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({
+                                block: "center"
+                            }),
+                        100
+                    );
                 }
 
                 // calculate gallery dimensions
                 const GRID_SIZE = cfg.hz.galleryGridSize + 8;
                 const ratio = window.innerWidth / window.innerHeight;
-                const w = Math.max(1, Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio)));
+                const w = Math.max(
+                    1,
+                    Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio))
+                );
                 const h = Math.max(2, Math.ceil(album.length / w));
-                PVI.DIV.style.setProperty('--gallery-grid-size', `${cfg.hz.galleryGridSize}px`);
-                PVI.GLR._height = Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
-                PVI.GLR._width  = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth  / 1.2)) + 16;
-                PVI.set(`data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`);
+                PVI.DIV.style.setProperty("--gallery-grid-size", `${cfg.hz.galleryGridSize}px`);
+                PVI.GLR._height =
+                    Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
+                PVI.GLR._width = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth / 1.2)) + 16;
+                PVI.set(
+                    `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`
+                );
             }
         },
 
@@ -142,7 +163,7 @@ export function createGalleryMethods(PVI) {
             PVI.album("" + idx);
         },
 
-        hiResToggle: function(e) {
+        hiResToggle: function (e) {
             if (PVI.TRG.IMGS_HD_stack) {
                 if (PVI.CAP) PVI.CAP.style.display = "none";
                 PVI.TRG.IMGS_HD = !PVI.TRG.IMGS_HD;
@@ -165,6 +186,6 @@ export function createGalleryMethods(PVI) {
             PVI.show("load");
             PVI.hiResToggle();
             return true;
-        },
+        }
     };
 }

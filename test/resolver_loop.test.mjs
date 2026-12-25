@@ -8,7 +8,7 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     const { setCfg } = await import("../src/common/app.mjs");
     setCfg({
         hz: { debugRules: false, history: false },
-        sieve: [{ link: /^example\.com\/step1/i, to: "https://example.com/final.jpg" }],
+        sieve: [{ link: /^example\.com\/step1/i, to: "https://example.com/final.jpg" }]
     });
 
     const { createResolverMethods } = await import("../src/content/resolver.mjs");
@@ -16,13 +16,15 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
         rgxHTTPs: /^https?:\/\/(?:www\.)?/,
         pageProtocol: "https:",
         HLP: { href: "" },
-        httpPrepend: url => url,
-        normalizeURL: url => url,
+        httpPrepend: (url) => url,
+        normalizeURL: (url) => url,
         toFunction: () => true,
         _replace: (_rule, _addr, _http, _param, to) => to,
-        replace(rule, addr, http, param, trg) { return this._replace(rule, addr, http, param, rule.to, trg); },
+        replace(rule, addr, http, param, trg) {
+            return this._replace(rule, addr, http, param, rule.to, trg);
+        },
         getImages: () => null,
-        listen_attr_changes() {},
+        listen_attr_changes() {}
     };
     const win = { HTMLElement: class {}, location: { href: "https://other.example/" } };
     const doc = { body: {} };
@@ -30,7 +32,7 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
         isDisabled: () => false,
         isUrlIgnored: () => false,
         getElementsFromPoint: () => [],
-        getTopWinSize: () => [1920, 1080],
+        getTopWinSize: () => [1920, 1080]
     });
 
     assert.doesNotThrow(() => {

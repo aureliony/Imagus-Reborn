@@ -1,12 +1,12 @@
 "use strict";
 
 export const RESIZE_MODE = {
-    FIT:      "fit",
-    ORIG:     "orig",
-    FITW:     "fitw",
-    FITH:     "fith",
-    FITBOTH:  "fitboth",
-    ZOOMLOCK: "zoomlock",
+    FIT: "fit",
+    ORIG: "orig",
+    FITW: "fitw",
+    FITH: "fith",
+    FITBOTH: "fitboth",
+    ZOOMLOCK: "zoomlock"
 };
 
 export const rgxHash = /#(?![?!].).*/;
@@ -60,12 +60,20 @@ export function pdsp(e, d, p) {
 
 export function isTextInput(target) {
     const nodeName = target?.nodeName?.toUpperCase();
-    return !!target && (!!target.isContentEditable || nodeName === "INPUT" || nodeName === "TEXTAREA");
+    return (
+        !!target && (!!target.isContentEditable || nodeName === "INPUT" || nodeName === "TEXTAREA")
+    );
 }
 
 export function checkBG(imgs) {
     if (imgs)
-        if (Array.isArray((imgs = imgs.match(/\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g)))) {
+        if (
+            Array.isArray(
+                (imgs = imgs.match(
+                    /\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g
+                ))
+            )
+        ) {
             let i = imgs.length;
             while (i--) imgs[i] = imgs[i].slice(/'|"/.test(imgs[i][4]) ? 5 : 4);
             return imgs;
@@ -101,18 +109,18 @@ export function getElementsFromPoint(x, y, importantFirst = true, doc = document
     const elements = doc.elementsFromPoint(x, y);
     while (elements?.[0]?.shadowRoot && limit-- > 0) {
         let newElems = elements[0].shadowRoot.elementsFromPoint(x, y);
-        newElems = newElems.filter(e => elements[0].shadowRoot.contains(e));
+        newElems = newElems.filter((e) => elements[0].shadowRoot.contains(e));
         if (!newElems.length) break;
         elements.unshift(...newElems);
     }
 
     if (importantFirst) {
-        const importantTags = ['VIDEO', 'IMG', 'A'];
+        const importantTags = ["VIDEO", "IMG", "A"];
         elements.sort((a, b) => {
-            const A = a?.nodeName?.toUpperCase() || '';
-            const B = b?.nodeName?.toUpperCase() || '';
-            const aImportant = importantTags.includes(A) || A.includes('PLAYER');
-            const bImportant = importantTags.includes(B) || B.includes('PLAYER');
+            const A = a?.nodeName?.toUpperCase() || "";
+            const B = b?.nodeName?.toUpperCase() || "";
+            const aImportant = importantTags.includes(A) || A.includes("PLAYER");
+            const bImportant = importantTags.includes(B) || B.includes("PLAYER");
             return bImportant - aImportant;
         });
     }

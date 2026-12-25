@@ -14,12 +14,19 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
 
         const PVI = {
             TRG: { IMGS_album: "a1" },
-            stack: { a1: [1, ["https://example.com/1.jpg"], ["https://example.com/2.jpg"], ["https://example.com/3.jpg"]] },
+            stack: {
+                a1: [
+                    1,
+                    ["https://example.com/1.jpg"],
+                    ["https://example.com/2.jpg"],
+                    ["https://example.com/3.jpg"]
+                ]
+            },
             GLR: { style: {}, childElementCount: 1 },
             DIV: { style: { setProperty() {} } },
             fzEnable() {},
             resetNode() {},
-            set() {},
+            set() {}
         };
         const { gallery } = createGalleryMethods(PVI);
         gallery(2);

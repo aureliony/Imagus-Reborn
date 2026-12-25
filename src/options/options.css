@@ -93,7 +93,12 @@ body {
     flex-direction: column;
     overflow-y: scroll !important;
     height: auto !important;
-    font: 13px / 150% Verdana, Lucida Grande, Lucida Sans Unicode, Tahoma, sans-serif;
+    font:
+        13px / 150% Verdana,
+        Lucida Grande,
+        Lucida Sans Unicode,
+        Tahoma,
+        sans-serif;
     margin: 0 auto;
     min-height: 300px;
     padding: 0px 0px 10px;
@@ -299,7 +304,9 @@ nav > .active {
 .tip {
     border: 1px solid transparent;
     color: transparent;
-    font: 12px/150% Verdana, sans-serif;
+    font:
+        12px/150% Verdana,
+        sans-serif;
     line-height: 20px;
     height: 32px;
     left: -24px;
@@ -309,7 +316,10 @@ nav > .active {
     padding: 0px;
     position: absolute;
     top: 0px;
-    transition: visibility 0s 0.5s, opacity 0.5s, color 0.7s;
+    transition:
+        visibility 0s 0.5s,
+        opacity 0.5s,
+        color 0.7s;
     visibility: hidden;
     white-space: pre-line;
     width: 20px;
@@ -342,11 +352,15 @@ nav > .active {
     color: var(--surface);
     content: "?";
     display: inline-block;
-    font: 700 15px Verdana, sans-serif;
+    font:
+        700 15px Verdana,
+        sans-serif;
     margin-right: 0px;
     padding: 6px 6px;
     text-align: center;
-    text-shadow: 0 0 3px var(--text-primary), 0 0 3px var(--text-primary);
+    text-shadow:
+        0 0 3px var(--text-primary),
+        0 0 3px var(--text-primary);
     box-sizing: border-box;
     height: 100%;
 }
@@ -403,8 +417,8 @@ label {
     line-height: 20px;
     padding-top: 5px;
     padding-bottom: 5px;
-    text-wrap: balance;  /* Fallback; keep before `pretty` */
-    text-wrap: pretty;   /* Preferred; keep after `balance` */
+    text-wrap: balance; /* Fallback; keep before `pretty` */
+    text-wrap: pretty; /* Preferred; keep after `balance` */
 }
 /* key names, which labels set in bold, stay in one piece instead of breaking at a slash or space */
 .prow > label b {
@@ -460,22 +474,29 @@ textarea:not(.ace_text-input) {
     border-radius: 3px;
     box-sizing: border-box;
     color: var(--text-primary);
-    font: 13px Verdana, sans-serif;
+    font:
+        13px Verdana,
+        sans-serif;
     margin: 2px;
     padding: 3px;
-    transition: color 0.2s, border-color 0.2s;
+    transition:
+        color 0.2s,
+        border-color 0.2s;
 }
 .prow textarea {
     font-family: monospace;
 }
 .prow > label + textarea {
-  margin: -4px 2px 6px 0;
+    margin: -4px 2px 6px 0;
 }
 textarea:disabled {
     color: var(--text-faint);
 }
 code {
-    font: 13px Consolas, Monaco, monospace;
+    font:
+        13px Consolas,
+        Monaco,
+        monospace;
     transition: all 0s;
 }
 code {
@@ -533,7 +554,9 @@ label > .checkbox {
 }
 .checkbox:after {
     content: "✔";
-    font-family: Segoe UI Symbol, sans-serif;
+    font-family:
+        Segoe UI Symbol,
+        sans-serif;
     font-weight: 700;
     left: 4px;
     position: absolute;
@@ -629,29 +652,52 @@ h3 {
     animation: action-button-flash 0.6s ease-out;
 }
 @keyframes action-button-flash {
-    0%, 50% {
+    0%,
+    50% {
         background: var(--flash-surface);
         border-color: var(--flash-border);
         box-shadow: 0 0 5px var(--flash-border);
     }
 }
-.action_buttons [data-action="new-rule"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.action_buttons [data-action="new-rule"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+}
 .action_buttons [data-action="delete-rules"],
-.action_buttons [data-action="delete"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7'/%3E%3C/svg%3E"); }
+.action_buttons [data-action="delete"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M8 6V3h8v3M19 6l-1 15H6L5 6M10 10v7M14 10v7'/%3E%3C/svg%3E");
+}
 .action_buttons [data-action="toggle-rules"],
-.action_buttons [data-action="toggle"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M18 1H6a5 5 0 0 0 0 10h12a5 5 0 0 0 0-10zm0 8a3 3 0 1 1 3-3 3 3 0 0 1-3 3zm0 4H6a5 5 0 0 0 0 10h12a5 5 0 0 0 0-10zm-.2 9H6a4 4 0 0 1 0-8h11.8a4 4 0 1 1 0 8zM6 15a3 3 0 1 0 3 3 3 3 0 0 0-3-3zm0 5a2 2 0 1 1 2-2 2.003 2.003 0 0 1-2 2z' fill='%23000000'/%3E%3C/svg%3E"); }
+.action_buttons [data-action="toggle"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M18 1H6a5 5 0 0 0 0 10h12a5 5 0 0 0 0-10zm0 8a3 3 0 1 1 3-3 3 3 0 0 1-3 3zm0 4H6a5 5 0 0 0 0 10h12a5 5 0 0 0 0-10zm-.2 9H6a4 4 0 0 1 0-8h11.8a4 4 0 1 1 0 8zM6 15a3 3 0 1 0 3 3 3 3 0 0 0-3-3zm0 5a2 2 0 1 1 2-2 2.003 2.003 0 0 1-2 2z' fill='%23000000'/%3E%3C/svg%3E");
+}
 .action_buttons [data-action="import-rules"],
-.action_buttons [data-action="prefs-import"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5M5 21h14'/%3E%3C/svg%3E"); }
+.action_buttons [data-action="prefs-import"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5M5 21h14'/%3E%3C/svg%3E");
+}
 .action_buttons [data-action="export-rules"],
 .action_buttons [data-action="export"],
-.action_buttons [data-action="prefs-export"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M7 8l5-5 5 5M5 21h14'/%3E%3C/svg%3E"); }
+.action_buttons [data-action="prefs-export"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M7 8l5-5 5 5M5 21h14'/%3E%3C/svg%3E");
+}
 .action_buttons [data-action="copy-rules"],
-.action_buttons [data-action="copy"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='12' height='12' rx='2'/%3E%3Cpath d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'/%3E%3C/svg%3E"); }
-.action_buttons [data-action="update-rules"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.25589 16C3.8899 15.0291 3 13.4422 3 11.6493C3 9.20008 4.8 6.9375 7.5 6.5C8.34694 4.48637 10.3514 3 12.6893 3C15.684 3 18.1317 5.32251 18.3 8.25C19.8893 8.94488 21 10.6503 21 12.4969C21 14.0582 20.206 15.4339 19 16.2417M12 21V11M12 21L9 18M12 21L15 18'/%3E%3C/svg%3E"); }
-.action_buttons [data-action="show-details"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E"); }
-.action_buttons [data-action="rename"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E"); }
-.action_buttons [data-action="format"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 8 3 11.6923 7 16M17 8l4 3.6923L17 16M14 4l-4 16'/%3E%3C/svg%3E"); }
-.action_buttons [data-action="fullscreen"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E"); }
+.action_buttons [data-action="copy"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='12' height='12' rx='2'/%3E%3Cpath d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'/%3E%3C/svg%3E");
+}
+.action_buttons [data-action="update-rules"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.25589 16C3.8899 15.0291 3 13.4422 3 11.6493C3 9.20008 4.8 6.9375 7.5 6.5C8.34694 4.48637 10.3514 3 12.6893 3C15.684 3 18.1317 5.32251 18.3 8.25C19.8893 8.94488 21 10.6503 21 12.4969C21 14.0582 20.206 15.4339 19 16.2417M12 21V11M12 21L9 18M12 21L15 18'/%3E%3C/svg%3E");
+}
+.action_buttons [data-action="show-details"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E");
+}
+.action_buttons [data-action="rename"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
+}
+.action_buttons [data-action="format"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 8 3 11.6923 7 16M17 8l4 3.6923L17 16M14 4l-4 16'/%3E%3C/svg%3E");
+}
+.action_buttons [data-action="fullscreen"] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E");
+}
 #sieve_container .action_buttons > button[data-action="save-rule"] {
     background: linear-gradient(180deg, var(--surface), var(--surface-muted));
     border: 1px solid var(--border);
@@ -674,7 +720,10 @@ h3 {
     box-shadow: 0 1px 2px var(--shadow-half);
     font: 700 14px Arial;
     padding: 10px 0;
-    transition: border-color 0.3s, color 0.3s, box-shadow 0.3s;
+    transition:
+        border-color 0.3s,
+        color 0.3s,
+        box-shadow 0.3s;
     width: 95%;
 }
 .op_buttons {
@@ -751,7 +800,9 @@ button.alert {
     line-height: 18px;
     padding: 0px 4px;
     cursor: pointer;
-    transition: color 0.2s, border-color 0.2s;
+    transition:
+        color 0.2s,
+        border-color 0.2s;
     visibility: hidden;
 }
 span.clear_options_search:hover,
@@ -781,7 +832,9 @@ span.clear_search:hover {
     padding: 5px;
     text-align: center;
     text-overflow: ellipsis;
-    transition: color 0.2s, border-color 0.5s;
+    transition:
+        color 0.2s,
+        border-color 0.5s;
     white-space: nowrap;
 }
 #sieve_container > div > span[contenteditable="true"] {
@@ -958,7 +1011,10 @@ span.clear_search:hover {
     cursor: pointer;
     font: 700 14px Arial;
     padding: 10px 12px;
-    transition: border-color 0.3s, color 0.3s, box-shadow 0.3s;
+    transition:
+        border-color 0.3s,
+        color 0.3s,
+        box-shadow 0.3s;
 }
 .regex-test-buttons button:hover {
     border-color: var(--border-interactive);
@@ -993,7 +1049,9 @@ html.sieve-fullscreen body {
     display: block;
 }
 #sieve_container > .opened > span {
-    font: 700 16px Verdana, sans-serif;
+    font:
+        700 16px Verdana,
+        sans-serif;
     min-height: 18px;
     text-overflow: inherit;
     margin: 2px 190px 4px 0;
@@ -1045,11 +1103,11 @@ html.sieve-fullscreen body {
     resize: vertical;
     min-height: 95px;
     resize: both;
-    transition: min-height .1s;
+    transition: min-height 0.1s;
 }
 textarea.expand {
     height: 95px;
-    transition: min-height .2s;
+    transition: min-height 0.2s;
 }
 textarea.expanded {
     height: 50vh;
@@ -1062,7 +1120,7 @@ textarea.expanded {
 }
 #sieve_container > div .tar_code {
     min-height: 110px;
-    transition: min-height .1s;
+    transition: min-height 0.1s;
 }
 #sieve_container pre,
 #sieve_container input[type="text"],
@@ -1132,7 +1190,9 @@ textarea.expanded {
 #locales_table > tr:hover {
     border-collapse: separate;
     border-spacing: 25px 2px;
-    font: 13px Consolas, Monaco;
+    font:
+        13px Consolas,
+        Monaco;
     margin: 0 auto;
 }
 #locales_table th:first-child {
@@ -1253,15 +1313,15 @@ section.warning {
     border-top: 1px solid var(--border-soft);
 }
 .move-target {
-  float: left;
-  width: 20%;
-  display: none;
-  height: auto;
-  border: 2px dashed var(--border);
-  box-sizing: border-box;
+    float: left;
+    width: 20%;
+    display: none;
+    height: auto;
+    border: 2px dashed var(--border);
+    box-sizing: border-box;
 }
 #sieve_container.moving .move-target {
-  display: block;
+    display: block;
 }
 /* Shortcut editor (shortcuts.js).  The page is as wide as its widest visible section, so size
    containment has the editor take its section's width instead of setting it.  Otherwise, text that
@@ -1394,9 +1454,11 @@ section.warning {
     border-radius: 50%;
     background-color: var(--danger-dark);
     box-shadow:
-        inset 0  1px 1.5px var(--shadow-half),
-        inset 0 -1px 1.0px var(--surface);
-    transition: border-radius 0.15s ease, background-color 0.15s ease;
+        inset 0 1px 1.5px var(--shadow-half),
+        inset 0 -1px 1px var(--surface);
+    transition:
+        border-radius 0.15s ease,
+        background-color 0.15s ease;
 }
 .shortcut-record-button:hover .shortcut-record-icon {
     background-color: var(--danger);
@@ -1405,8 +1467,8 @@ section.warning {
     border-radius: 1.5px;
     background-color: var(--text-primary);
     box-shadow:
-        inset 0  1px 1.5px var(--shadow-half),
-        inset 0 -1px 1.0px var(--surface);
+        inset 0 1px 1.5px var(--shadow-half),
+        inset 0 -1px 1px var(--surface);
 }
 /* Even horizontal spacing for what sits just before an engraved divider: the search field's
    clear button, and the label of a labeled record button ("Add"). */
@@ -1522,26 +1584,27 @@ section.warning {
     animation: shortcut-chip-flash 0.9s ease-out;
 }
 @keyframes shortcut-chip-flash {
-    0%, 40% {
+    0%,
+    40% {
         background-color: var(--flash-surface);
         border-color: var(--flash-border);
     }
 }
 .shortcut-row .shortcut-remove {
-  border: 0;
-  color: var(--danger-dark);
-  padding: 0;
-  font-size: 24px;
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  transition: opacity 0.1s ease;
+    border: 0;
+    color: var(--danger-dark);
+    padding: 0;
+    font-size: 24px;
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    transition: opacity 0.1s ease;
 }
 .shortcut-chip:has(.shortcut-binding-note) .shortcut-remove {
-  right: 23px;
+    right: 23px;
 }
 .shortcut-chip:hover:not(:has(.shortcut-binding-note:hover)) .shortcut-remove {
-  opacity: 1;
+    opacity: 1;
 }
 .shortcut-row .shortcut-reset {
     border: 0;

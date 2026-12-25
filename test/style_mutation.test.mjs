@@ -10,7 +10,20 @@ test("shouldResetForStyleChange handles null oldValue without throwing", () => {
 
 test("shouldResetForStyleChange skips reset when backgroundImage is unchanged and no opacity", () => {
     const oldStyle = "background-image: url(https://example.com/a.jpg); color: red;";
-    assert.equal(shouldResetForStyleChange(oldStyle, 'url("https://example.com/a.jpg")', oldStyle), false);
-    assert.equal(shouldResetForStyleChange(oldStyle, 'url("https://example.com/b.jpg")', oldStyle), true);
-    assert.equal(shouldResetForStyleChange(oldStyle, 'url("https://example.com/a.jpg")', `${oldStyle} opacity: 1;`), true);
+    assert.equal(
+        shouldResetForStyleChange(oldStyle, 'url("https://example.com/a.jpg")', oldStyle),
+        false
+    );
+    assert.equal(
+        shouldResetForStyleChange(oldStyle, 'url("https://example.com/b.jpg")', oldStyle),
+        true
+    );
+    assert.equal(
+        shouldResetForStyleChange(
+            oldStyle,
+            'url("https://example.com/a.jpg")',
+            `${oldStyle} opacity: 1;`
+        ),
+        true
+    );
 });

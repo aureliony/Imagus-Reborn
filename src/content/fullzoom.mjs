@@ -32,7 +32,12 @@ export function createSetResizeMode(PVI, { transitionOnce }) {
     return setResizeMode;
 }
 
-export function createFullzoomMethods(PVI, win, doc, { transitionOnce, getMdownstart, setMdownstart, viewportDimensions, getWinSize }) {
+export function createFullzoomMethods(
+    PVI,
+    win,
+    doc,
+    { transitionOnce, getMdownstart, setMdownstart, viewportDimensions, getWinSize }
+) {
     return {
         toggleFullscreen: function () {
             if (doc.fullscreenElement) {
@@ -47,7 +52,13 @@ export function createFullzoomMethods(PVI, win, doc, { transitionOnce, getMdowns
             if (!e && PVI.fullZm) return;
             doc.removeEventListener("wheel", PVI.onPageScroll, true);
             // entering full-zoom animates, except when "Always view in full-zoom" does it automatically
-            if (!PVI.fullZm && (!cfg.hz.fzDefault || PVI.fzDefaultSuspended) && (e || !PVI.galleryState) && !noAnimation) transitionOnce();
+            if (
+                !PVI.fullZm &&
+                (!cfg.hz.fzDefault || PVI.fzDefaultSuspended) &&
+                (e || !PVI.galleryState) &&
+                !noAnimation
+            )
+                transitionOnce();
             PVI.fullZm = PVI.fullZm || cfg.hz.fzMode;
             if (e?.shiftKey) PVI.fullZm = PVI.fullZm === 1 ? 2 : 1;
             if (PVI.iFrame) return;
@@ -139,12 +150,14 @@ export function createFullzoomMethods(PVI, win, doc, { transitionOnce, getMdowns
             }
 
             if (PVI.VIDEOJS?.contains(target)) {
-                if (target.matches("video, .vjs-poster, .vjs-poster *") && target instanceof Element) {
+                if (
+                    target.matches("video, .vjs-poster, .vjs-poster *") &&
+                    target instanceof Element
+                ) {
                     const rect = target.getBoundingClientRect();
                     const y = e.clientY - rect.top - target.clientTop;
                     if (y < Math.min(PVI.CNT.clientHeight - 40, (2 * PVI.CNT.clientHeight) / 3)) {
                         PVI.DIV.click();
-
                     } else if (
                         y < PVI.CNT.clientHeight - 40 &&
                         y > (2 * PVI.CNT.clientHeight) / 3
@@ -157,21 +170,22 @@ export function createFullzoomMethods(PVI, win, doc, { transitionOnce, getMdowns
                     }
                     pdsp(e);
                 }
-
             } else if (PVI.DIV.contains(target) && PVI.GLR.childElementCount > 0) {
                 PVI.gallery();
-
             } else {
                 PVI.reset(true);
             }
 
-            if (target.IMGS_ || PVI.ROOT.shadowRoot.contains(target) || PVI.ROOT === target) pdsp(e);
+            if (target.IMGS_ || PVI.ROOT.shadowRoot.contains(target) || PVI.ROOT === target)
+                pdsp(e);
         },
 
         resize: function (x, xy_img) {
             const [winW, winH] = getWinSize();
             if (PVI.state !== 4 || !PVI.fullZm) return;
-            var s = PVI.TRG?.IMGS_SVG ? PVI.stack[PVI.IMG.src].slice() : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
+            var s = PVI.TRG?.IMGS_SVG
+                ? PVI.stack[PVI.IMG.src].slice()
+                : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
             var rot = PVI.popupRotation() % 180;
             viewportDimensions();
             if (rot) s.reverse();
@@ -221,9 +235,12 @@ export function createFullzoomMethods(PVI, win, doc, { transitionOnce, getMdowns
                         xy_img[0] /= k[rot ? 1 : 0];
                         xy_img[1] /= k[rot ? 0 : 1];
                     }
-                    x = typeof x === "number" ?
-                        Math.max(0.25, Math.min(4, Math.exp(-x * 0.002877))) :
-                        x === "+" ? 1.25 : 1/1.25;
+                    x =
+                        typeof x === "number"
+                            ? Math.max(0.25, Math.min(4, Math.exp(-x * 0.002877)))
+                            : x === "+"
+                              ? 1.25
+                              : 1 / 1.25;
                     s[0] = x * Math.max(16, k[rot ? 1 : 0]);
                     s[1] = x * Math.max(16, k[rot ? 0 : 1]);
                     if (xy_img) {
@@ -240,13 +257,15 @@ export function createFullzoomMethods(PVI, win, doc, { transitionOnce, getMdowns
                 const zoom = natW > 0 ? s[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {
                     cfg.hz.lockedZoom = zoom;
-                    Port.send({ cmd: "savePrefs", prefs: { hz: { lockedZoom: cfg.hz.lockedZoom } } });
+                    Port.send({
+                        cmd: "savePrefs",
+                        prefs: { hz: { lockedZoom: cfg.hz.lockedZoom } }
+                    });
                 }
             }
             if (!xy_img) xy_img = [true, null];
             xy_img.push(Math.floor(s[rot ? 1 : 0]), Math.ceil(s[rot ? 0 : 1]));
             PVI.m_move(xy_img, incrementalZoom);
-        },
-
+        }
     };
 }

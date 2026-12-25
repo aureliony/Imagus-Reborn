@@ -31,7 +31,7 @@ export const Keybindings = (() => {
         // the pop-up shows an image
         image: "SC_CONTEXT_IMAGE",
         // the option to seek videos in albums with single Right/Left presses is on
-        singleArrowSeek: "SC_CONTEXT_SINGLE_ARROW_SEEK",
+        singleArrowSeek: "SC_CONTEXT_SINGLE_ARROW_SEEK"
     };
 
     // Flags that describe settings rather than pop-up state.  Overlap analysis uses their
@@ -46,15 +46,15 @@ export const Keybindings = (() => {
         { id: "caption", labelMessage: "SC_GROUP_CAPTION" },
         { id: "save", labelMessage: "SC_GROUP_SAVE" },
         { id: "open", labelMessage: "SC_GROUP_OPEN" },
-        { id: "general", labelMessage: "SC_GROUP_GENERAL" },
+        { id: "general", labelMessage: "SC_GROUP_GENERAL" }
     ];
 
     // Right/Left seek a video, but in an album they step through the items instead, unless the
     // single-arrow option is on.
-    const seekInAlbumOnlyIfSet = key => ({
+    const seekInAlbumOnlyIfSet = (key) => ({
         key,
         when: "!album || singleArrowSeek",
-        noteMessage: "SC_NOTE_SEEK_IN_ALBUMS",
+        noteMessage: "SC_NOTE_SEEK_IN_ALBUMS"
     });
 
     // The order of this list is the priority order: when one chord is bound to several actions
@@ -69,88 +69,481 @@ export const Keybindings = (() => {
     //   Only defaults can narrow a binding this way; the editor adds plain bindings.
     // - `inTextInput: true`: runs even while typing, when shortcuts are otherwise off there.
     const ACTIONS = [
-        { id: "popup.reset", group: "popup", labelMessage: "SC_ACTION_POPUP_HIDE", when: "pending || popup", defaults: ["Esc"], inTextInput: true },
-        { id: "media.playPause", group: "media", labelMessage: "SC_ACTION_MEDIA_PLAY_PAUSE", when: "visible && video", defaults: ["Space", "ctrl+Space"] },
-        { id: "general.preload", group: "general", labelMessage: "SC_ACTION_GENERAL_PRELOAD", when: "", defaults: ["shift+alt+L"] },
-        { id: "general.toggleSite", group: "general", labelMessage: "SC_ACTION_GENERAL_TOGGLE_SITE", when: "", defaults: ["shift+alt+D"] },
-        { id: "view.fullscreen", group: "view", labelMessage: "SC_FULLSCREEN", when: "visible", defaults: ["F"] },
-        { id: "save.save", group: "save", labelMessage: "SC_ACTION_SAVE_SAVE", when: "popup", defaults: ["ctrl+S"] },
-        { id: "save.copyImage", group: "save", labelMessage: "SC_ACTION_SAVE_COPY_IMAGE", when: "visible", defaults: ["I"] },
-        { id: "save.copyUrl", group: "save", labelMessage: "SC_ACTION_SAVE_COPY_URL", when: "visible", defaults: ["ctrl+C"] },
-        { id: "view.zoomIn", group: "view", labelMessage: "SC_ACTION_VIEW_ZOOM_IN", when: "popup", defaults: ["+", "="] },
-        { id: "view.zoomOut", group: "view", labelMessage: "SC_ACTION_VIEW_ZOOM_OUT", when: "popup", defaults: ["-"] },
-        { id: "album.grid", group: "album", labelMessage: "SC_ACTION_ALBUM_GRID", when: "popup", defaults: ["A"] },
-        { id: "view.hiRes", group: "view", labelMessage: "SC_ACTION_VIEW_HI_RES", when: "popup", defaults: ["Tab"] },
-        { id: "view.hiResDefault", group: "view", labelMessage: "SC_ACTION_VIEW_HI_RES_DEFAULT", when: "popup", defaults: ["shift+Tab"] },
-        { id: "view.fullZoom", group: "view", labelMessage: "SC_ACTION_VIEW_FULL_ZOOM", when: "popup", defaults: ["Z", "Enter"] },
-        { id: "view.fullZoomOtherMode", group: "view", labelMessage: "SC_ACTION_VIEW_FULL_ZOOM_OTHER_MODE", when: "popup", defaults: ["shift+Z", "shift+Enter"] },
-        { id: "media.controls", group: "media", labelMessage: "SC_ACTION_MEDIA_CONTROLS", when: "popup && video", defaults: ["shift+Space"] },
-        { id: "media.forward", group: "media", labelMessage: "SC_ACTION_MEDIA_FORWARD", when: "popup && video", defaults: [seekInAlbumOnlyIfSet("Right"), "ctrl+Right"] },
-        { id: "media.back", group: "media", labelMessage: "SC_ACTION_MEDIA_BACK", when: "popup && video", defaults: [seekInAlbumOnlyIfSet("Left"), "ctrl+Left"] },
-        { id: "media.forwardLong", group: "media", labelMessage: "SC_ACTION_MEDIA_FORWARD_LONG", when: "popup && video", defaults: [seekInAlbumOnlyIfSet("shift+Right"), "ctrl+shift+Right"] },
-        { id: "media.backLong", group: "media", labelMessage: "SC_ACTION_MEDIA_BACK_LONG", when: "popup && video", defaults: [seekInAlbumOnlyIfSet("shift+Left"), "ctrl+shift+Left"] },
-        { id: "media.volumeUp", group: "media", labelMessage: "SC_ACTION_MEDIA_VOLUME_UP", when: "popup && video", defaults: ["Up", "ctrl+Up"] },
-        { id: "media.volumeDown", group: "media", labelMessage: "SC_ACTION_MEDIA_VOLUME_DOWN", when: "popup && video", defaults: ["Down", "ctrl+Down"] },
-        { id: "media.faster", group: "media", labelMessage: "SC_ACTION_MEDIA_FASTER", when: "popup && video", defaults: ["shift+Up"] },
-        { id: "media.slower", group: "media", labelMessage: "SC_ACTION_MEDIA_SLOWER", when: "popup && video", defaults: ["shift+Down"] },
-        { id: "album.next", group: "album", labelMessage: "SC_ACTION_ALBUM_NEXT", when: "popup && album", defaults: ["Space", "Right", "PgDn"] },
-        { id: "album.previous", group: "album", labelMessage: "SC_ACTION_ALBUM_PREVIOUS", when: "popup && album", defaults: ["shift+Space", "Left", "PgUp"] },
-        { id: "album.forward5", group: "album", labelMessage: "SC_ACTION_ALBUM_FORWARD5", when: "popup && album", defaults: ["shift+Right", "shift+PgDn"] },
-        { id: "album.back5", group: "album", labelMessage: "SC_ACTION_ALBUM_BACK5", when: "popup && album", defaults: ["shift+Left", "shift+PgUp"] },
-        { id: "album.first", group: "album", labelMessage: "SC_ACTION_ALBUM_FIRST", when: "popup && album", defaults: ["Home"] },
-        { id: "album.last", group: "album", labelMessage: "SC_ACTION_ALBUM_LAST", when: "popup && album", defaults: ["End"] },
-        { id: "album.jump", group: "album", labelMessage: "SC_ACTION_ALBUM_JUMP", when: "popup && album", defaults: ["shift+End"] },
-        { id: "media.nextFrame", group: "media", labelMessage: "SC_ACTION_MEDIA_NEXT_FRAME", when: "popup && video", defaults: ["."] },
-        { id: "media.previousFrame", group: "media", labelMessage: "SC_ACTION_MEDIA_PREVIOUS_FRAME", when: "popup && video", defaults: [","] },
-        ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(tenths => ({
+        {
+            id: "popup.reset",
+            group: "popup",
+            labelMessage: "SC_ACTION_POPUP_HIDE",
+            when: "pending || popup",
+            defaults: ["Esc"],
+            inTextInput: true
+        },
+        {
+            id: "media.playPause",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_PLAY_PAUSE",
+            when: "visible && video",
+            defaults: ["Space", "ctrl+Space"]
+        },
+        {
+            id: "general.preload",
+            group: "general",
+            labelMessage: "SC_ACTION_GENERAL_PRELOAD",
+            when: "",
+            defaults: ["shift+alt+L"]
+        },
+        {
+            id: "general.toggleSite",
+            group: "general",
+            labelMessage: "SC_ACTION_GENERAL_TOGGLE_SITE",
+            when: "",
+            defaults: ["shift+alt+D"]
+        },
+        {
+            id: "view.fullscreen",
+            group: "view",
+            labelMessage: "SC_FULLSCREEN",
+            when: "visible",
+            defaults: ["F"]
+        },
+        {
+            id: "save.save",
+            group: "save",
+            labelMessage: "SC_ACTION_SAVE_SAVE",
+            when: "popup",
+            defaults: ["ctrl+S"]
+        },
+        {
+            id: "save.copyImage",
+            group: "save",
+            labelMessage: "SC_ACTION_SAVE_COPY_IMAGE",
+            when: "visible",
+            defaults: ["I"]
+        },
+        {
+            id: "save.copyUrl",
+            group: "save",
+            labelMessage: "SC_ACTION_SAVE_COPY_URL",
+            when: "visible",
+            defaults: ["ctrl+C"]
+        },
+        {
+            id: "view.zoomIn",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_ZOOM_IN",
+            when: "popup",
+            defaults: ["+", "="]
+        },
+        {
+            id: "view.zoomOut",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_ZOOM_OUT",
+            when: "popup",
+            defaults: ["-"]
+        },
+        {
+            id: "album.grid",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_GRID",
+            when: "popup",
+            defaults: ["A"]
+        },
+        {
+            id: "view.hiRes",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_HI_RES",
+            when: "popup",
+            defaults: ["Tab"]
+        },
+        {
+            id: "view.hiResDefault",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_HI_RES_DEFAULT",
+            when: "popup",
+            defaults: ["shift+Tab"]
+        },
+        {
+            id: "view.fullZoom",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_FULL_ZOOM",
+            when: "popup",
+            defaults: ["Z", "Enter"]
+        },
+        {
+            id: "view.fullZoomOtherMode",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_FULL_ZOOM_OTHER_MODE",
+            when: "popup",
+            defaults: ["shift+Z", "shift+Enter"]
+        },
+        {
+            id: "media.controls",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_CONTROLS",
+            when: "popup && video",
+            defaults: ["shift+Space"]
+        },
+        {
+            id: "media.forward",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_FORWARD",
+            when: "popup && video",
+            defaults: [seekInAlbumOnlyIfSet("Right"), "ctrl+Right"]
+        },
+        {
+            id: "media.back",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_BACK",
+            when: "popup && video",
+            defaults: [seekInAlbumOnlyIfSet("Left"), "ctrl+Left"]
+        },
+        {
+            id: "media.forwardLong",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_FORWARD_LONG",
+            when: "popup && video",
+            defaults: [seekInAlbumOnlyIfSet("shift+Right"), "ctrl+shift+Right"]
+        },
+        {
+            id: "media.backLong",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_BACK_LONG",
+            when: "popup && video",
+            defaults: [seekInAlbumOnlyIfSet("shift+Left"), "ctrl+shift+Left"]
+        },
+        {
+            id: "media.volumeUp",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_VOLUME_UP",
+            when: "popup && video",
+            defaults: ["Up", "ctrl+Up"]
+        },
+        {
+            id: "media.volumeDown",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_VOLUME_DOWN",
+            when: "popup && video",
+            defaults: ["Down", "ctrl+Down"]
+        },
+        {
+            id: "media.faster",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_FASTER",
+            when: "popup && video",
+            defaults: ["shift+Up"]
+        },
+        {
+            id: "media.slower",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_SLOWER",
+            when: "popup && video",
+            defaults: ["shift+Down"]
+        },
+        {
+            id: "album.next",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_NEXT",
+            when: "popup && album",
+            defaults: ["Space", "Right", "PgDn"]
+        },
+        {
+            id: "album.previous",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_PREVIOUS",
+            when: "popup && album",
+            defaults: ["shift+Space", "Left", "PgUp"]
+        },
+        {
+            id: "album.forward5",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_FORWARD5",
+            when: "popup && album",
+            defaults: ["shift+Right", "shift+PgDn"]
+        },
+        {
+            id: "album.back5",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_BACK5",
+            when: "popup && album",
+            defaults: ["shift+Left", "shift+PgUp"]
+        },
+        {
+            id: "album.first",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_FIRST",
+            when: "popup && album",
+            defaults: ["Home"]
+        },
+        {
+            id: "album.last",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_LAST",
+            when: "popup && album",
+            defaults: ["End"]
+        },
+        {
+            id: "album.jump",
+            group: "album",
+            labelMessage: "SC_ACTION_ALBUM_JUMP",
+            when: "popup && album",
+            defaults: ["shift+End"]
+        },
+        {
+            id: "media.nextFrame",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_NEXT_FRAME",
+            when: "popup && video",
+            defaults: ["."]
+        },
+        {
+            id: "media.previousFrame",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_PREVIOUS_FRAME",
+            when: "popup && video",
+            defaults: [","]
+        },
+        ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => ({
             id: "media.jumpTo" + tenths * 10,
             group: "media",
-            labelMessage: tenths ? "SC_ACTION_MEDIA_JUMP_TO_PERCENT" : "SC_ACTION_MEDIA_JUMP_TO_START",
+            labelMessage: tenths
+                ? "SC_ACTION_MEDIA_JUMP_TO_PERCENT"
+                : "SC_ACTION_MEDIA_JUMP_TO_START",
             labelSubstitutions: tenths ? [String(tenths * 10)] : [],
             when: "popup && video",
-            defaults: ["shift+" + tenths],
+            defaults: ["shift+" + tenths]
         })),
-        { id: "view.sizeNatural", group: "view", labelMessage: "SC_MORIG", when: "popup", defaults: ["1"] },
-        { id: "view.sizeFit", group: "view", labelMessage: "SC_MFIT", when: "popup", defaults: ["2"] },
-        { id: "view.sizeFitWidth", group: "view", labelMessage: "SC_MFITW", when: "popup", defaults: ["4"] },
-        { id: "view.sizeFitHeight", group: "view", labelMessage: "SC_MFITH", when: "popup", defaults: ["5"] },
-        { id: "view.sizeFitBoth", group: "view", labelMessage: "SC_MFITBOTH", when: "popup", defaults: ["3"] },
-        { id: "view.sizeZoomLock", group: "view", labelMessage: "SC_MZOOMLOCK", when: "popup", defaults: ["0"] },
-        { id: "view.scaleUp", group: "view", labelMessage: "SC_ACTION_VIEW_SCALE_UP", when: "popup && !fullZm", defaults: ["`"] },
-        { id: "view.fullSpace", group: "view", labelMessage: "SC_ACTION_VIEW_FULL_SPACE", when: "popup", defaults: [] },
-        { id: "view.flipVertical", group: "view", labelMessage: "SC_FLIPV", when: "popup", defaults: ["Q"] },
-        { id: "view.flipHorizontal", group: "view", labelMessage: "SC_FLIPH", when: "popup", defaults: ["W"] },
-        { id: "view.rotateLeft", group: "view", labelMessage: "SC_ROTL", when: "popup", defaults: ["E"] },
-        { id: "view.rotateRight", group: "view", labelMessage: "SC_ROTR", when: "popup", defaults: ["R"] },
-        { id: "caption.wrap", group: "caption", labelMessage: "SC_ACTION_CAPTION_WRAP", when: "popup", defaults: ["C"] },
-        { id: "caption.cycle", group: "caption", labelMessage: "SC_ACTION_CAPTION_CYCLE", when: "popup", defaults: ["shift+C"] },
-        { id: "general.history", group: "general", labelMessage: "SC_ACTION_GENERAL_HISTORY", when: "popup", defaults: ["H"] },
-        { id: "general.autoHistory", group: "general", labelMessage: "SC_ACTION_GENERAL_AUTO_HISTORY", when: "popup", defaults: ["shift+H"] },
-        { id: "open.sendTo", group: "open", labelMessage: "SC_ACTION_OPEN_SEND_TO", when: "popup && image", defaults: ["S"] },
-        { id: "open.sendToBackground", group: "open", labelMessage: "SC_ACTION_OPEN_SEND_TO_BACKGROUND", when: "popup && image", defaults: ["shift+S"] },
-        { id: "open.tab", group: "open", labelMessage: "SC_ACTION_OPEN_TAB", when: "popup", defaults: ["O"] },
-        { id: "open.backgroundTab", group: "open", labelMessage: "SC_ACTION_OPEN_BACKGROUND_TAB", when: "popup", defaults: ["shift+O", "ctrl+shift+O"] },
-        { id: "open.window", group: "open", labelMessage: "SC_ACTION_OPEN_WINDOW", when: "visible", defaults: ["ctrl+O"] },
-        { id: "general.preferences", group: "general", labelMessage: "SC_PREFS", when: "popup", defaults: ["P"] },
-        { id: "general.editSiteRule", group: "general", labelMessage: "SC_ACTION_EDIT_SITE_RULE", when: "", defaults: [] },
-        { id: "media.mute", group: "media", labelMessage: "SC_ACTION_MEDIA_MUTE", when: "popup && video", defaults: ["M"] },
+        {
+            id: "view.sizeNatural",
+            group: "view",
+            labelMessage: "SC_MORIG",
+            when: "popup",
+            defaults: ["1"]
+        },
+        {
+            id: "view.sizeFit",
+            group: "view",
+            labelMessage: "SC_MFIT",
+            when: "popup",
+            defaults: ["2"]
+        },
+        {
+            id: "view.sizeFitWidth",
+            group: "view",
+            labelMessage: "SC_MFITW",
+            when: "popup",
+            defaults: ["4"]
+        },
+        {
+            id: "view.sizeFitHeight",
+            group: "view",
+            labelMessage: "SC_MFITH",
+            when: "popup",
+            defaults: ["5"]
+        },
+        {
+            id: "view.sizeFitBoth",
+            group: "view",
+            labelMessage: "SC_MFITBOTH",
+            when: "popup",
+            defaults: ["3"]
+        },
+        {
+            id: "view.sizeZoomLock",
+            group: "view",
+            labelMessage: "SC_MZOOMLOCK",
+            when: "popup",
+            defaults: ["0"]
+        },
+        {
+            id: "view.scaleUp",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_SCALE_UP",
+            when: "popup && !fullZm",
+            defaults: ["`"]
+        },
+        {
+            id: "view.fullSpace",
+            group: "view",
+            labelMessage: "SC_ACTION_VIEW_FULL_SPACE",
+            when: "popup",
+            defaults: []
+        },
+        {
+            id: "view.flipVertical",
+            group: "view",
+            labelMessage: "SC_FLIPV",
+            when: "popup",
+            defaults: ["Q"]
+        },
+        {
+            id: "view.flipHorizontal",
+            group: "view",
+            labelMessage: "SC_FLIPH",
+            when: "popup",
+            defaults: ["W"]
+        },
+        {
+            id: "view.rotateLeft",
+            group: "view",
+            labelMessage: "SC_ROTL",
+            when: "popup",
+            defaults: ["E"]
+        },
+        {
+            id: "view.rotateRight",
+            group: "view",
+            labelMessage: "SC_ROTR",
+            when: "popup",
+            defaults: ["R"]
+        },
+        {
+            id: "caption.wrap",
+            group: "caption",
+            labelMessage: "SC_ACTION_CAPTION_WRAP",
+            when: "popup",
+            defaults: ["C"]
+        },
+        {
+            id: "caption.cycle",
+            group: "caption",
+            labelMessage: "SC_ACTION_CAPTION_CYCLE",
+            when: "popup",
+            defaults: ["shift+C"]
+        },
+        {
+            id: "general.history",
+            group: "general",
+            labelMessage: "SC_ACTION_GENERAL_HISTORY",
+            when: "popup",
+            defaults: ["H"]
+        },
+        {
+            id: "general.autoHistory",
+            group: "general",
+            labelMessage: "SC_ACTION_GENERAL_AUTO_HISTORY",
+            when: "popup",
+            defaults: ["shift+H"]
+        },
+        {
+            id: "open.sendTo",
+            group: "open",
+            labelMessage: "SC_ACTION_OPEN_SEND_TO",
+            when: "popup && image",
+            defaults: ["S"]
+        },
+        {
+            id: "open.sendToBackground",
+            group: "open",
+            labelMessage: "SC_ACTION_OPEN_SEND_TO_BACKGROUND",
+            when: "popup && image",
+            defaults: ["shift+S"]
+        },
+        {
+            id: "open.tab",
+            group: "open",
+            labelMessage: "SC_ACTION_OPEN_TAB",
+            when: "popup",
+            defaults: ["O"]
+        },
+        {
+            id: "open.backgroundTab",
+            group: "open",
+            labelMessage: "SC_ACTION_OPEN_BACKGROUND_TAB",
+            when: "popup",
+            defaults: ["shift+O", "ctrl+shift+O"]
+        },
+        {
+            id: "open.window",
+            group: "open",
+            labelMessage: "SC_ACTION_OPEN_WINDOW",
+            when: "visible",
+            defaults: ["ctrl+O"]
+        },
+        {
+            id: "general.preferences",
+            group: "general",
+            labelMessage: "SC_PREFS",
+            when: "popup",
+            defaults: ["P"]
+        },
+        {
+            id: "general.editSiteRule",
+            group: "general",
+            labelMessage: "SC_ACTION_EDIT_SITE_RULE",
+            when: "",
+            defaults: []
+        },
+        {
+            id: "media.mute",
+            group: "media",
+            labelMessage: "SC_ACTION_MEDIA_MUTE",
+            when: "popup && video",
+            defaults: ["M"]
+        }
     ];
 
-    const actionById = new Map(ACTIONS.map((action, priority) => [action.id, { ...action, priority }]));
+    const actionById = new Map(
+        ACTIONS.map((action, priority) => [action.id, { ...action, priority }])
+    );
 
     // MARK: ---- Chords ----
 
     const MODIFIERS = ["ctrl", "shift", "alt", "meta"];
-    const MODIFIER_ALIASES = { ctrl: "ctrl", control: "ctrl", shift: "shift", alt: "alt", option: "alt", meta: "meta", cmd: "meta", command: "meta", win: "meta" };
+    const MODIFIER_ALIASES = {
+        ctrl: "ctrl",
+        control: "ctrl",
+        shift: "shift",
+        alt: "alt",
+        option: "alt",
+        meta: "meta",
+        cmd: "meta",
+        command: "meta",
+        win: "meta"
+    };
     const KEY_NAMES = [
-        "BS", "Tab", "Esc", "Space", "Ins", "Del", "Enter", "PgUp", "PgDn", "End", "Home",
-        "Left", "Up", "Right", "Down", "M1", "M3", "M4",
-        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+        "BS",
+        "Tab",
+        "Esc",
+        "Space",
+        "Ins",
+        "Del",
+        "Enter",
+        "PgUp",
+        "PgDn",
+        "End",
+        "Home",
+        "Left",
+        "Up",
+        "Right",
+        "Down",
+        "M1",
+        "M3",
+        "M4",
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "F8",
+        "F9",
+        "F10",
+        "F11",
+        "F12"
     ];
     const KEY_ALIASES = {
-        ...Object.fromEntries(KEY_NAMES.map(name => [name.toLowerCase(), name])),
-        backspace: "BS", escape: "Esc", insert: "Ins", delete: "Del", return: "Enter",
-        pageup: "PgUp", pagedown: "PgDn", arrowleft: "Left", arrowup: "Up", arrowright: "Right", arrowdown: "Down",
+        ...Object.fromEntries(KEY_NAMES.map((name) => [name.toLowerCase(), name])),
+        backspace: "BS",
+        escape: "Esc",
+        insert: "Ins",
+        delete: "Del",
+        return: "Enter",
+        pageup: "PgUp",
+        pagedown: "PgDn",
+        arrowleft: "Left",
+        arrowup: "Up",
+        arrowright: "Right",
+        arrowdown: "Down"
     };
 
     // Returns the canonical form of a chord, or null if it isn't valid.
@@ -167,14 +560,20 @@ export const Keybindings = (() => {
         } else if (text.endsWith("+")) {
             return null;
         }
-        const parts = text.split("+").map(part => part.trim()).filter(Boolean);
+        const parts = text
+            .split("+")
+            .map((part) => part.trim())
+            .filter(Boolean);
         if (keyName === null) {
             const lastPart = parts.pop();
             if (!lastPart) return null;
             const lastPartModifier = MODIFIER_ALIASES[lastPart.toLowerCase()];
             // a lone modifier is a tap of that modifier
             if (lastPartModifier && !parts.length) return lastPartModifier;
-            keyName = lastPart.length === 1 ? lastPart.toUpperCase() : KEY_ALIASES[lastPart.toLowerCase()] ?? null;
+            keyName =
+                lastPart.length === 1
+                    ? lastPart.toUpperCase()
+                    : (KEY_ALIASES[lastPart.toLowerCase()] ?? null);
             if (!keyName) return null;
         }
         const modifiers = new Set();
@@ -183,7 +582,11 @@ export const Keybindings = (() => {
             if (!modifier) return null;
             modifiers.add(modifier);
         }
-        return MODIFIERS.filter(modifier => modifiers.has(modifier)).map(modifier => modifier + "+").join("") + keyName;
+        return (
+            MODIFIERS.filter((modifier) => modifiers.has(modifier))
+                .map((modifier) => modifier + "+")
+                .join("") + keyName
+        );
     }
 
     function isTapChord(chord) {
@@ -192,26 +595,51 @@ export const Keybindings = (() => {
 
     function splitChord(chord) {
         if (isTapChord(chord)) return { modifiers: [], key: chord, tap: true };
-        const keyName = chord.endsWith("++") || chord === "+" ? "+" : chord.slice(chord.lastIndexOf("+") + 1);
+        const keyName =
+            chord.endsWith("++") || chord === "+" ? "+" : chord.slice(chord.lastIndexOf("+") + 1);
         const modifierText = chord.slice(0, chord.length - keyName.length);
         return { modifiers: modifierText.split("+").filter(Boolean), key: keyName, tap: false };
     }
 
     // Message names for the keys that have a name rather than a character, and for modifiers.
     const KEY_LABEL_MESSAGES = {
-        M1: "SC_KEY_MIDDLE_BUTTON", M3: "SC_KEY_BACK_BUTTON", M4: "SC_KEY_FORWARD_BUTTON",
-        BS: "SC_KEY_BACKSPACE", Tab: "SC_KEY_TAB", Esc: "SC_KEY_ESC", Space: "SC_KEY_SPACE", Enter: "SC_KEY_ENTER",
-        Ins: "SC_KEY_INSERT", Del: "SC_KEY_DELETE", Home: "SC_KEY_HOME", End: "SC_KEY_END",
-        PgUp: "SC_KEY_PAGE_UP", PgDn: "SC_KEY_PAGE_DOWN", Left: "SC_KEY_LEFT", Up: "SC_KEY_UP", Right: "SC_KEY_RIGHT", Down: "SC_KEY_DOWN",
+        M1: "SC_KEY_MIDDLE_BUTTON",
+        M3: "SC_KEY_BACK_BUTTON",
+        M4: "SC_KEY_FORWARD_BUTTON",
+        BS: "SC_KEY_BACKSPACE",
+        Tab: "SC_KEY_TAB",
+        Esc: "SC_KEY_ESC",
+        Space: "SC_KEY_SPACE",
+        Enter: "SC_KEY_ENTER",
+        Ins: "SC_KEY_INSERT",
+        Del: "SC_KEY_DELETE",
+        Home: "SC_KEY_HOME",
+        End: "SC_KEY_END",
+        PgUp: "SC_KEY_PAGE_UP",
+        PgDn: "SC_KEY_PAGE_DOWN",
+        Left: "SC_KEY_LEFT",
+        Up: "SC_KEY_UP",
+        Right: "SC_KEY_RIGHT",
+        Down: "SC_KEY_DOWN"
     };
-    const MODIFIER_LABEL_MESSAGES = { ctrl: "SC_KEY_CTRL", shift: "SC_KEY_SHIFT", alt: "SC_KEY_ALT", meta: "SC_KEY_META" };
-    const MAC_MODIFIER_LABEL_MESSAGES = { ...MODIFIER_LABEL_MESSAGES, alt: "SC_KEY_OPTION", meta: "SC_KEY_COMMAND" };
+    const MODIFIER_LABEL_MESSAGES = {
+        ctrl: "SC_KEY_CTRL",
+        shift: "SC_KEY_SHIFT",
+        alt: "SC_KEY_ALT",
+        meta: "SC_KEY_META"
+    };
+    const MAC_MODIFIER_LABEL_MESSAGES = {
+        ...MODIFIER_LABEL_MESSAGES,
+        alt: "SC_KEY_OPTION",
+        meta: "SC_KEY_COMMAND"
+    };
 
     // Human-readable chord text, e.g., "Ctrl+Shift+O", "Shift (tap)", "Middle click".  `localize`
     // looks up a message by name, with substitutions: (name, ...substitutions) → text.
     function formatChord(chord, { mac = false, localize }) {
         const { modifiers, key, tap } = splitChord(chord);
-        const modifierLabel = modifier => localize((mac ? MAC_MODIFIER_LABEL_MESSAGES : MODIFIER_LABEL_MESSAGES)[modifier]);
+        const modifierLabel = (modifier) =>
+            localize((mac ? MAC_MODIFIER_LABEL_MESSAGES : MODIFIER_LABEL_MESSAGES)[modifier]);
         if (tap) return localize("SC_KEY_TAP", modifierLabel(key));
         const keyLabel = KEY_LABEL_MESSAGES[key] ? localize(KEY_LABEL_MESSAGES[key]) : key;
         return [...modifiers.map(modifierLabel), keyLabel].join("+");
@@ -236,9 +664,10 @@ export const Keybindings = (() => {
         const tokens = text.match(/&&|\|\||[!()]|[A-Za-z]+|\S/g);
         let position = 0;
         const peek = () => tokens[position];
-        const take = expected => {
+        const take = (expected) => {
             const token = tokens[position++];
-            if (expected && token !== expected) throw new SyntaxError(`Expected "${expected}" in when expression "${text}"`);
+            if (expected && token !== expected)
+                throw new SyntaxError(`Expected "${expected}" in when expression "${text}"`);
             return token;
         };
         const parseExpression = () => {
@@ -247,7 +676,7 @@ export const Keybindings = (() => {
                 take();
                 terms.push(parseTerm());
             }
-            return terms.length === 1 ? terms[0] : context => terms.some(term => term(context));
+            return terms.length === 1 ? terms[0] : (context) => terms.some((term) => term(context));
         };
         const parseTerm = () => {
             const factors = [parseFactor()];
@@ -255,25 +684,29 @@ export const Keybindings = (() => {
                 take();
                 factors.push(parseFactor());
             }
-            return factors.length === 1 ? factors[0] : context => factors.every(factor => factor(context));
+            return factors.length === 1
+                ? factors[0]
+                : (context) => factors.every((factor) => factor(context));
         };
         const parseFactor = () => {
             const token = take();
             if (token === "!") {
                 const negated = parseFactor();
-                return context => !negated(context);
+                return (context) => !negated(context);
             }
             if (token === "(") {
                 const inner = parseExpression();
                 take(")");
                 return inner;
             }
-            if (!Object.hasOwn(CONTEXTS, token)) throw new SyntaxError(`Unknown context "${token}" in when expression "${text}"`);
-            return context => !!context[token];
+            if (!Object.hasOwn(CONTEXTS, token))
+                throw new SyntaxError(`Unknown context "${token}" in when expression "${text}"`);
+            return (context) => !!context[token];
         };
 
         const evaluate = parseExpression();
-        if (position !== tokens.length) throw new SyntaxError(`Unexpected "${peek()}" in when expression "${text}"`);
+        if (position !== tokens.length)
+            throw new SyntaxError(`Unexpected "${peek()}" in when expression "${text}"`);
         compiledWhen.set(text, evaluate);
         return evaluate;
     }
@@ -283,14 +716,16 @@ export const Keybindings = (() => {
     // formatChord().
     function describeWhen(expression, localize) {
         const tokens = (expression || "").match(/&&|\|\||[!()]|[A-Za-z]+/g) || [];
-        const flagLabel = token => Object.hasOwn(CONTEXTS, token) ? localize(CONTEXTS[token]) : token;
+        const flagLabel = (token) =>
+            Object.hasOwn(CONTEXTS, token) ? localize(CONTEXTS[token]) : token;
         const parts = [];
         for (let index = 0; index < tokens.length; index++) {
             const token = tokens[index];
             if (token === "&&") parts.push(" · ");
             else if (token === "||") parts.push(", " + localize("SC_CONTEXT_OR") + " ");
             // "not" wraps the flag, or the opening parenthesis, that follows it
-            else if (token === "!") parts.push(localize("SC_CONTEXT_NOT", flagLabel(tokens[++index] ?? "")));
+            else if (token === "!")
+                parts.push(localize("SC_CONTEXT_NOT", flagLabel(tokens[++index] ?? "")));
             else parts.push(flagLabel(token));
         }
         return parts.join("");
@@ -301,9 +736,17 @@ export const Keybindings = (() => {
     // `localize` is as for formatChord().
     function bindingNote(actionId, binding, localize) {
         if (!binding.when) return "";
-        const matchingDefault = actionById.get(actionId)?.defaults.find(entry =>
-            typeof entry === "object" && normalizeChord(entry.key) === binding.key && entry.when === binding.when);
-        return matchingDefault?.noteMessage ? localize(matchingDefault.noteMessage) : localize("SC_NOTE_ONLY_WHEN", describeWhen(binding.when, localize));
+        const matchingDefault = actionById
+            .get(actionId)
+            ?.defaults.find(
+                (entry) =>
+                    typeof entry === "object" &&
+                    normalizeChord(entry.key) === binding.key &&
+                    entry.when === binding.when
+            );
+        return matchingDefault?.noteMessage
+            ? localize(matchingDefault.noteMessage)
+            : localize("SC_NOTE_ONLY_WHEN", describeWhen(binding.when, localize));
     }
 
     function combineWhen(actionWhen, bindingWhen) {
@@ -336,26 +779,42 @@ export const Keybindings = (() => {
     }
 
     // A binding's chord and `when` together: what sets it apart from the action's other bindings.
-    const bindingIdentity = binding => binding.key + "\u0000" + binding.when;
+    const bindingIdentity = (binding) => binding.key + "\u0000" + binding.when;
 
     // Whether two lists hold the same bindings.  Order doesn't matter: it changes only the order
     // the shortcut editor lists them in.
     function bindingsEqual(firstList, secondList) {
         const firstIdentities = new Set(firstList.map(bindingIdentity));
         const secondIdentities = new Set(secondList.map(bindingIdentity));
-        return firstIdentities.size === secondIdentities.size && [...firstIdentities].every(identity => secondIdentities.has(identity));
+        return (
+            firstIdentities.size === secondIdentities.size &&
+            [...firstIdentities].every((identity) => secondIdentities.has(identity))
+        );
     }
 
     // Whether two sets of overrides store the same bindings for the same actions, in any order.
     function overridesEqual(first, second) {
         const actionIds = Object.keys(first);
-        return actionIds.length === Object.keys(second).length && actionIds.every(actionId =>
-            Object.hasOwn(second, actionId) && bindingsEqual(first[actionId].map(normalizeBinding), second[actionId].map(normalizeBinding)));
+        return (
+            actionIds.length === Object.keys(second).length &&
+            actionIds.every(
+                (actionId) =>
+                    Object.hasOwn(second, actionId) &&
+                    bindingsEqual(
+                        first[actionId].map(normalizeBinding),
+                        second[actionId].map(normalizeBinding)
+                    )
+            )
+        );
     }
 
     // Normalized once, and frozen, since callers share them.
-    const defaultBindingsByAction = new Map([...actionById.values()].map(action =>
-        [action.id, Object.freeze(action.defaults.map(entry => Object.freeze(normalizeBinding(entry))))]));
+    const defaultBindingsByAction = new Map(
+        [...actionById.values()].map((action) => [
+            action.id,
+            Object.freeze(action.defaults.map((entry) => Object.freeze(normalizeBinding(entry))))
+        ])
+    );
 
     function defaultBindings(actionId) {
         return defaultBindingsByAction.get(actionId);
@@ -365,13 +824,14 @@ export const Keybindings = (() => {
     // (written by a newer version) so a downgrade-and-upgrade round trip doesn't lose them.
     function sanitizeOverrides(overrides) {
         const sanitized = {};
-        if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) return sanitized;
+        if (!overrides || typeof overrides !== "object" || Array.isArray(overrides))
+            return sanitized;
         for (const [actionId, entries] of Object.entries(overrides)) {
             if (!Array.isArray(entries)) continue;
             const seen = new Set();
             sanitized[actionId] = entries
                 .map(normalizeBinding)
-                .filter(binding => {
+                .filter((binding) => {
                     if (!binding) return false;
                     const identity = bindingIdentity(binding);
                     if (seen.has(identity)) return false;
@@ -407,10 +867,16 @@ export const Keybindings = (() => {
 
         for (const action of actionById.values()) {
             const isOverridden = Object.hasOwn(sanitized, action.id);
-            const bindings = isOverridden ? sanitized[action.id].map(normalizeBinding) : defaultBindings(action.id);
+            const bindings = isOverridden
+                ? sanitized[action.id].map(normalizeBinding)
+                : defaultBindings(action.id);
             bindingsByAction.set(action.id, bindings);
             for (const binding of bindings) {
-                const entry = { action, binding, isActive: compileWhen(combineWhen(action.when, binding.when)) };
+                const entry = {
+                    action,
+                    binding,
+                    isActive: compileWhen(combineWhen(action.when, binding.when))
+                };
                 if (!entriesByChord.has(binding.key)) entriesByChord.set(binding.key, []);
                 entriesByChord.get(binding.key).push(entry);
             }
@@ -419,14 +885,14 @@ export const Keybindings = (() => {
             entries.sort((first, second) => first.action.priority - second.action.priority);
         }
 
-        const boundKeys = new Set([...entriesByChord.keys()].map(chord => splitChord(chord).key));
+        const boundKeys = new Set([...entriesByChord.keys()].map((chord) => splitChord(chord).key));
 
         return {
-            bindingsFor: actionId => bindingsByAction.get(actionId) || [],
-            entriesFor: chord => entriesByChord.get(chord) || [],
+            bindingsFor: (actionId) => bindingsByAction.get(actionId) || [],
+            entriesFor: (chord) => entriesByChord.get(chord) || [],
             chords: () => [...entriesByChord.keys()],
-            usesKey: keyName => boundKeys.has(keyName),
-            resolve: (chord, context, options) => resolve(entriesByChord, chord, context, options),
+            usesKey: (keyName) => boundKeys.has(keyName),
+            resolve: (chord, context, options) => resolve(entriesByChord, chord, context, options)
         };
     }
 
@@ -443,11 +909,13 @@ export const Keybindings = (() => {
     // MARK: ---- Overlap analysis ----
 
     function possibleContexts(settings) {
-        const stateFlags = Object.keys(CONTEXTS).filter(flag => !SETTING_CONTEXTS.has(flag));
+        const stateFlags = Object.keys(CONTEXTS).filter((flag) => !SETTING_CONTEXTS.has(flag));
         const contexts = [];
         for (let combination = 0; combination < 1 << stateFlags.length; combination++) {
             const context = { ...settings };
-            stateFlags.forEach((flag, bit) => context[flag] = !!(combination & (1 << bit)));
+            stateFlags.forEach((flag, bit) => {
+                context[flag] = !!(combination & (1 << bit));
+            });
             if (context.visible && !context.popup) continue;
             if (context.pending && context.popup) continue;
             if (context.fullZm && !context.visible) continue;
@@ -469,12 +937,12 @@ export const Keybindings = (() => {
             if (entries.length < 2) continue;
             entries.forEach((entry, index) => {
                 const higherEntries = entries.slice(0, index);
-                const activeContexts = contexts.filter(context => entry.isActive(context));
+                const activeContexts = contexts.filter((context) => entry.isActive(context));
                 if (!activeContexts.length || !higherEntries.length) return;
                 const winners = new Set();
                 let shadowedCount = 0;
                 for (const context of activeContexts) {
-                    const winner = higherEntries.find(higher => higher.isActive(context));
+                    const winner = higherEntries.find((higher) => higher.isActive(context));
                     if (!winner) continue;
                     shadowedCount++;
                     winners.add(winner.action.id);
@@ -485,7 +953,10 @@ export const Keybindings = (() => {
                     actionId: entry.action.id,
                     binding: entry.binding,
                     severity: shadowedCount === activeContexts.length ? "conflict" : "overlap",
-                    shadowedBy: [...winners].sort((first, second) => actionById.get(first).priority - actionById.get(second).priority),
+                    shadowedBy: [...winners].sort(
+                        (first, second) =>
+                            actionById.get(first).priority - actionById.get(second).priority
+                    )
                 });
             });
         }
@@ -493,13 +964,17 @@ export const Keybindings = (() => {
     }
 
     // Validates the registry once, so a typo fails loudly during development.
-    const groupIds = new Set(GROUPS.map(group => group.id));
+    const groupIds = new Set(GROUPS.map((group) => group.id));
     if (actionById.size !== ACTIONS.length) throw new Error("Duplicate action IDs in the registry");
     for (const action of ACTIONS) {
-        if (!groupIds.has(action.group)) throw new Error(`Unknown group for ${action.id}: ${action.group}`);
+        if (!groupIds.has(action.group))
+            throw new Error(`Unknown group for ${action.id}: ${action.group}`);
         compileWhen(action.when);
         for (const entry of action.defaults) {
-            if (!normalizeBinding(entry)) throw new Error(`Invalid default binding for ${action.id}: ${JSON.stringify(entry)}`);
+            if (!normalizeBinding(entry))
+                throw new Error(
+                    `Invalid default binding for ${action.id}: ${JSON.stringify(entry)}`
+                );
         }
     }
 
@@ -507,7 +982,7 @@ export const Keybindings = (() => {
         CONTEXTS,
         GROUPS,
         ACTIONS: [...actionById.values()],
-        getAction: actionId => actionById.get(actionId),
+        getAction: (actionId) => actionById.get(actionId),
         normalizeChord,
         compactBinding,
         bindingsEqual,
@@ -521,6 +996,6 @@ export const Keybindings = (() => {
         sanitizeOverrides,
         overridesFromBindings,
         createKeymap,
-        analyzeOverlaps,
+        analyzeOverlaps
     };
 })();

@@ -4,20 +4,25 @@ import { cfg } from "../common/app.mjs";
 
 export function isVideoUrl(src) {
     return (
-        /^[^?#]+\.(?:m(?:4[abprv]|p[34])|og[agv]|flac|webm|mov|mk[av]|f4v|mpd|m3u8)(?:$|[?#])/i.test(src) ||
-        /#(mp[34]|og[gv]|webm|video)$/i.test(src)
+        /^[^?#]+\.(?:m(?:4[abprv]|p[34])|og[agv]|flac|webm|mov|mk[av]|f4v|mpd|m3u8)(?:$|[?#])/i.test(
+            src
+        ) || /#(mp[34]|og[gv]|webm|video)$/i.test(src)
     );
 }
 
 export function getVideoMimeType(src) {
-    return /(#mp4|\.(f4v|mka|mp4)($|\?))/i.test(src) ? "video/mp4" :
-        /(#mp3|\.(wav))$/i.test(src) ? "audio/mp3" :
-        undefined;
+    return /(#mp4|\.(f4v|mka|mp4)($|\?))/i.test(src)
+        ? "video/mp4"
+        : /(#mp3|\.(wav))$/i.test(src)
+          ? "audio/mp3"
+          : undefined;
 }
 
 function inferVideoQualityLabel(url, fallbackIndex) {
     if (typeof url === "string") {
-        const match = url.match(/(?:^|[^\d])(2160|1440|1080|720|540|480|360|240|144)p(?:[^a-z0-9]|$)/i);
+        const match = url.match(
+            /(?:^|[^\d])(2160|1440|1080|720|540|480|360|240|144)p(?:[^a-z0-9]|$)/i
+        );
         if (match) return `${match[1]}p`;
         if (/(?:^|[^a-z0-9])(4k|uhd)(?:[^a-z0-9]|$)/i.test(url)) return "4K";
     }
@@ -59,7 +64,7 @@ export function buildVideoSources(entries, httpPrepend) {
         result.push({
             raw,
             url,
-            label: entry.label || inferVideoQualityLabel(url, result.length),
+            label: entry.label || inferVideoQualityLabel(url, result.length)
         });
     }
     return result;
@@ -117,7 +122,7 @@ export function registerManualQualityButton(vjs, qLevels, onSourceSelected) {
                     this.hide();
                     return;
                 }
-                const current = this.sources.find(s => s.url === activeUrl) || this.sources[0];
+                const current = this.sources.find((s) => s.url === activeUrl) || this.sources[0];
                 const btn = this.$(".vjs-button");
                 if (btn) btn.textContent = current.label;
                 this.update();
@@ -130,7 +135,7 @@ export function registerManualQualityButton(vjs, qLevels, onSourceSelected) {
                     const item = new MenuItem(this.player_, {
                         label: source.label,
                         selectable: true,
-                        selected: source.url === this.activeUrl,
+                        selected: source.url === this.activeUrl
                     });
                     item.on("click", () => {
                         if (source.url === this.activeUrl) return;
@@ -138,12 +143,12 @@ export function registerManualQualityButton(vjs, qLevels, onSourceSelected) {
                             time: this.player_.currentTime() || 0,
                             paused: this.player_.paused(),
                             rate: this.player_.playbackRate() || 1,
-                            muted: this.player_.muted(),
+                            muted: this.player_.muted()
                         };
                         onSourceSelected?.(source);
                         this.player_.src({
                             src: source.url,
-                            type: getVideoMimeType(source.raw),
+                            type: getVideoMimeType(source.raw)
                         });
                         this.setSources(this.sources, source.url);
                     });
@@ -159,13 +164,13 @@ export function registerManualQualityButton(vjs, qLevels, onSourceSelected) {
 
 export function createVideoMethods(PVI, { injectCss, injectJs }) {
     return {
-        openVideojs: async function(src, sources = []) {
+        openVideojs: async function (src, sources = []) {
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
             PVI.onVideojsReady = () => {
                 PVI.onVideojsReady = null;
                 PVI.CNT = PVI.VIDEOJS;
                 PVI.VIDEOJS.IMGS_src = src;
-                const cleanUrl = src.split('#')[0];
+                const cleanUrl = src.split("#")[0];
                 PVI.PLAYER._qualitySwitch = null;
                 PVI.PLAYER._manualSources = sources;
                 PVI.PLAYER.src({
@@ -213,11 +218,11 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                         overrideNative: true,
                         enableLowInitialPlaylist: false,
                         useNetworkInformationApi: false,
-                        limitRenditionByPlayerDimensions: false,
+                        limitRenditionByPlayerDimensions: false
                     },
                     nativeAudioTracks: false,
-                    nativeVideoTracks: false,
-                },
+                    nativeVideoTracks: false
+                }
             };
 
             // videojs.log.level('all');
@@ -242,14 +247,18 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                 });
                 if (qualityBtnName) {
                     const insertIdx = Math.max(0, PVI.PLAYER.controlBar.children().length - 1);
-                    PVI.manualQualityBtn = PVI.PLAYER.controlBar.addChild(qualityBtnName, {}, insertIdx);
+                    PVI.manualQualityBtn = PVI.PLAYER.controlBar.addChild(
+                        qualityBtnName,
+                        {},
+                        insertIdx
+                    );
                 }
 
                 const setSize = (width, height) => {
                     if (!PVI.PLAYER.isFullscreen() && width && height) {
                         PVI.setPlayerSize(width, height);
                     }
-                }
+                };
 
                 PVI.PLAYER.on("loadstart", () => {
                     PVI.show(true);
@@ -258,7 +267,7 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                     }
                 });
 
-                PVI.PLAYER.on("loadedmetadata", e => {
+                PVI.PLAYER.on("loadedmetadata", (e) => {
                     // select original audio
                     for (let aud of PVI.PLAYER.audioTracks()?.tracks_ || []) {
                         if (aud?.id?.toLowerCase().includes("original")) {
@@ -281,8 +290,11 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                         }
 
                         const vid =
-                            PVI.TRG?.IMGS_MEDIA?.nodeName === "VIDEO" ? PVI.TRG.IMGS_MEDIA :
-                            PVI.TRG?.nodeName === "VIDEO" ? PVI.TRG : null;
+                            PVI.TRG?.IMGS_MEDIA?.nodeName === "VIDEO"
+                                ? PVI.TRG.IMGS_MEDIA
+                                : PVI.TRG?.nodeName === "VIDEO"
+                                  ? PVI.TRG
+                                  : null;
                         if (vid) {
                             // pause the hovered video if it is not muted
                             if (!(vid.attributes?.muted || vid.muted || vid.volume === 0)) {
@@ -300,13 +312,15 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
 
                     PVI.PLAYER._isAudio = PVI.PLAYER.videoHeight() === 0;
                     PVI.PLAYER.audioPosterMode(PVI.PLAYER._isAudio);
-                    PVI.PLAYER.poster(!PVI.PLAYER._isAudio ? "" :
-                        `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`,
+                    PVI.PLAYER.poster(
+                        !PVI.PLAYER._isAudio
+                            ? ""
+                            : `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`
                     );
                     const controlsTimeout = PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay;
                     PVI.PLAYER.controls(PVI.PLAYER._isAudio || cfg.hz.hideControlsDelay >= 0);
                     PVI.PLAYER.options({
-                        inactivityTimeout: controlsTimeout,
+                        inactivityTimeout: controlsTimeout
                     });
                     PVI.PLAYER.cache_.inactivityTimeout = controlsTimeout;
                     PVI.PLAYER.userActive(false);
@@ -323,7 +337,7 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
                 PVI.PLAYER.on("playing", () => {
                     PVI.PLAYER.controls(PVI.PLAYER._isAudio || cfg.hz.hideControlsDelay >= 0);
                     PVI.PLAYER.options({
-                        inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay,
+                        inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
                     });
                     PVI.PLAYER.userActive(true);
                 });
@@ -358,8 +372,11 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
             });
         },
 
-        setPlayerSize: function(width, height) {
-            PVI.setPlayerNaturalSize(width || PVI.PLAYER.videoWidth(), height || PVI.PLAYER.videoHeight());
+        setPlayerSize: function (width, height) {
+            PVI.setPlayerNaturalSize(
+                width || PVI.PLAYER.videoWidth(),
+                height || PVI.PLAYER.videoHeight()
+            );
             PVI.onWinResize();
         },
 
@@ -367,7 +384,10 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
         // the shape of the picture as shown.  Without a size, it reuses the last one.
         setPlayerNaturalSize: function (width, height) {
             if (width && height) PVI.VIDEOJS.videoSize = [width, height];
-            const [videoWidth, videoHeight] = PVI.VIDEOJS.videoSize ?? [PVI.VIDEOJS.naturalWidth, PVI.VIDEOJS.naturalHeight];
+            const [videoWidth, videoHeight] = PVI.VIDEOJS.videoSize ?? [
+                PVI.VIDEOJS.naturalWidth,
+                PVI.VIDEOJS.naturalHeight
+            ];
             const isQuarterTurn = PVI.DIV.curdeg % 180 !== 0;
             PVI.VIDEOJS.naturalWidth = isQuarterTurn ? videoHeight : videoWidth;
             PVI.VIDEOJS.naturalHeight = isQuarterTurn ? videoWidth : videoHeight;
@@ -376,7 +396,6 @@ export function createVideoMethods(PVI, { injectCss, injectJs }) {
         // How far the pop-up itself is turned: a video turns inside its player instead.
         popupRotation: function () {
             return PVI.VIDEOJS && PVI.CNT === PVI.VIDEOJS ? 0 : PVI.DIV.curdeg;
-        },
-
+        }
     };
 }
