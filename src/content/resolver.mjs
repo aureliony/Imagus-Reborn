@@ -304,13 +304,14 @@ export function createResolverMethods(
             else if (rule.skip_resolve)
                 if (typeof cfg.sieve[rule.id].res === "function") {
                     params.url = [URL];
-                    return viewer.onMessage({
+                    viewer.onMessage({
                         cmd: "resolved",
-                        id: -1,
+                        id: viewer.resolving.push(trg) - 1,
                         m: false,
-                        return_url: true,
+                        return_url: false,
                         params: params
                     });
+                    return null;
                 } else delete rule.skip_resolve;
             if (
                 !cfg.hz.waitHide &&

@@ -439,6 +439,7 @@ export function createMediaLoader(
             if (viewer.state > 0) win.removeEventListener("mousemove", viewer.m_move, true);
             viewer.node = null;
             viewer.LDR_msg = null;
+            viewer.onVideojsReady = null;
             win.removeEventListener("wheel", viewer.onWheel, true);
             if (doc.fullscreenElement) doc.exitFullscreen();
 

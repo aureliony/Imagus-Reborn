@@ -266,7 +266,7 @@ export function createEventController(
             return;
         }
 
-        if (viewer.DIV.contains(e.target) || e.target === viewer.ROOT) {
+        if (viewer.DIV?.contains(e.target) || (viewer.ROOT && e.target === viewer.ROOT)) {
             pdsp(e, false);
         } else if (
             e.ctrlKey &&
@@ -372,7 +372,7 @@ export function createEventController(
         },
 
         isVideo: function () {
-            return viewer.CNT === viewer.VID || viewer.CNT === viewer.VIDEOJS;
+            return Boolean(viewer.CNT) && (viewer.CNT === viewer.VID || viewer.CNT === viewer.VIDEOJS);
         },
 
         isFullscreenVideo: function () {

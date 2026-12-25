@@ -198,6 +198,10 @@ export function createVideoMethods(viewer, { injectCss, injectJs }) {
                 viewer.videojsLoading = false;
                 throw err;
             }
+            if (!viewer.VID || !viewer.DIV) {
+                viewer.videojsLoading = false;
+                return;
+            }
             const playerOptions = {
                 autoplay: cfg.hz.autoplay ? "any" : false,
                 muted: false,
