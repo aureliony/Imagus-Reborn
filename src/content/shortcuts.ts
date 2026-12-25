@@ -4,14 +4,84 @@ import { Port, shortcut, cfg, sendRuntimeMessage } from "../common/app.ts";
 import { Keybindings } from "../common/keybindings.ts";
 import { LegacyKeys } from "../common/keybindings-legacy.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
+import type { KeyboardLikeEvent, Keymap, WhenContext } from "../types/config.ts";
+import type { AlbumList, MediaCache, ViewerState } from "../types/viewer.ts";
+
+type ShortcutEvent = KeyboardLikeEvent & {
+    target?: EventTarget | null;
+    defaultPrevented?: boolean;
+    timeStamp?: number;
+    preventDefault?(): void;
+    stopImmediatePropagation?(): void;
+};
+
+type ShortcutActionHandler = (e: ShortcutEvent) => boolean | void;
+
+interface ShortcutMethodsDeps {
+    isDisabled(): boolean;
+    enableUntilPageReload(): boolean;
+    shortcutActions: Record<string, ShortcutActionHandler>;
+}
+
+type ShortcutViewer = Pick<
+    ViewerState,
+    | "tappedModifier"
+    | "iFrame"
+    | "PLAYER"
+    | "pauseIsDown"
+    | "state"
+    | "fireHide"
+    | "LDR_msg"
+    | "fullZm"
+    | "TRG"
+    | "CNT"
+    | "IMG"
+    | "VIDEOJS"
+    | "keymap"
+    | "lastEvent"
+    | "lastScrollTRG"
+    | "freeze"
+> & {
+    pauseKey?: string;
+    playerIsPaused?: boolean;
+    keyup_freeze_on?: boolean;
+    SRC?: unknown;
+    cancelModifierTap(): void;
+    trackModifierTap(e: ShortcutEvent): void;
+    keyup_modifierTap(e: Event): void;
+    keyup_freeze(e?: ShortcutEvent): void;
+    keyup_pause(e: Event): void;
+    resolveShortcut(chord: string, e: ShortcutEvent): ReturnType<Keymap["resolve"]>;
+    shortcutContext(): WhenContext;
+    setCursorHint(e?: Event | null): void;
+    m_move(e?: Event | Array<number | boolean | null>): void;
+    m_over(e: { relatedTarget: HTMLElement | null }): void;
+    mover(e: { target: HTMLElement }): void;
+    load(src: unknown): void;
+    isVideo(): boolean;
+    isFullscreenVideo(): boolean;
+    reset(preventImmediateHover?: boolean): void;
+    preload(): void;
+    resize(mode?: string | number | false): void;
+    gallery(): void;
+    hiResToggle(e?: { shiftKey?: boolean }): void;
+    fzDisable(): void;
+    fzEnable(e?: { shiftKey?: boolean }): void;
+    album(idx: string | number | boolean, manual?: boolean): void;
+    show(): void;
+    toggleFullscreen(): void;
+    toggleCaptionWrap(): void;
+    cycleCaptionState(): boolean;
+    history(auto?: boolean): void;
+};
 
 export function createShortcutMethods(
-    viewer: any,
+    viewer: ShortcutViewer,
     win: Window,
-    { isDisabled, enableUntilPageReload, shortcutActions }: any
+    { isDisabled, enableUntilPageReload, shortcutActions }: ShortcutMethodsDeps
 ) {
     return {
-        trackModifierTap: function (e: any) {
+        trackModifierTap: function (e: ShortcutEvent) {
             if (e.repeat) return;
             // a new modifier press ends any earlier tap, so a second modifier makes it a chord
             viewer.cancelModifierTap();
@@ -36,63 +106,72 @@ export function createShortcutMethods(
             win.removeEventListener("mousedown", viewer.cancelModifierTap, true);
             win.removeEventListener("wheel", viewer.cancelModifierTap, true);
         },
-        keyup_modifierTap: function (e: any) {
+        keyup_modifierTap: function (e: ShortcutEvent) {
             const chord = viewer.tappedModifier;
             if (!chord || shortcut.key(e)[0] !== chord) return;
             viewer.cancelModifierTap();
             if (viewer.iFrame) {
-                sendRuntimeMessage({ cmd: "from_frame", event: serializeEvent(e) });
+                sendRuntimeMessage({
+                    cmd: "from_frame",
+                    event: serializeEvent(e as unknown as Record<string, unknown>)
+                });
                 return;
             }
             const match = viewer.resolveShortcut(chord, e);
             if (match) shortcutActions[match.action.id](e);
         },
-        keyup_freeze: function (e) {
+        keyup_freeze: function (e?: ShortcutEvent) {
             if (!e || shortcut.key(e)[0] === cfg.hz.actTrigger) {
                 viewer.freeze = !isDisabled();
                 viewer.keyup_freeze_on = false;
-                win.removeEventListener("keyup", viewer.keyup_freeze, true);
+                win.removeEventListener(
+                    "keyup",
+                    viewer.keyup_freeze as unknown as EventListener,
+                    true
+                );
             }
         },
 
-        keyup_pause: function (e) {
+        keyup_pause: function (e: ShortcutEvent) {
             if (!viewer.pauseIsDown) return;
             if (shortcut.key(e)[0] !== viewer.pauseKey) return;
 
-            if (!viewer.PLAYER) {
+            const player = viewer.PLAYER;
+            if (!player) {
                 viewer.pauseIsDown = 0;
                 win.removeEventListener("keyup", viewer.keyup_pause, true);
                 return;
             }
-            viewer.PLAYER.options({
-                inactivityTimeout: viewer.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
+            const hideDelay = cfg.hz.hideControlsDelay ?? 0;
+            player.options({
+                inactivityTimeout: player._isAudio ? 0 : hideDelay
             });
-            viewer.PLAYER.controls(cfg.hz.hideControlsDelay >= 0 || viewer.PLAYER._isAudio);
-            viewer.PLAYER.userActive(viewer.PLAYER._isAudio || cfg.hz.hideControlsDelay === 0);
+            player.controls(hideDelay >= 0 || Boolean(player._isAudio));
+            player.userActive(Boolean(player._isAudio) || hideDelay === 0);
             if (viewer.pauseIsDown === 1) {
-                viewer.playerIsPaused = !viewer.PLAYER.paused();
+                viewer.playerIsPaused = !player.paused();
             } else if (viewer.pauseIsDown === 2) {
-                viewer.PLAYER.playbackRate(1);
+                player.playbackRate(1);
             }
             if (viewer.playerIsPaused) {
-                viewer.PLAYER.pause();
+                player.pause();
             } else {
-                viewer.PLAYER.play();
+                player.play();
             }
             viewer.pauseIsDown = 0;
             win.removeEventListener("keyup", viewer.keyup_pause, true);
         },
 
-        key_action: function (e) {
+        key_action: function (e: ShortcutEvent) {
             if (!cfg) return;
-            if (e?.type) viewer.lastEvent = e;
+            if (e?.type) viewer.lastEvent = e as unknown as Event;
 
             if (viewer.iFrame) {
                 if (viewer.state >= 0 && !e.defaultPrevented) {
                     sendRuntimeMessage({
                         cmd: "from_frame",
                         action: "key_action",
-                        event: serializeEvent(e)
+                        event: serializeEvent(e as unknown as Record<string, unknown>)
                     });
                     // a release ends a tap in its own listener (keyup_modifierTap)
                     if (e.type !== "keyup") {
@@ -104,7 +183,7 @@ export function createShortcutMethods(
             }
 
             if (e.type === "keyup") {
-                viewer.setCursorHint(e);
+                viewer.setCursorHint(e as unknown as Event);
                 return;
             }
 
@@ -112,14 +191,19 @@ export function createShortcutMethods(
                 viewer.trackModifierTap(e);
                 if (viewer.keyup_freeze_on || typeof viewer.freeze === "number") return;
                 if (!e.repeat && viewer.fullZm && (e.shiftKey || e.altKey || e.ctrlKey))
-                    viewer.m_move(e);
+                    viewer.m_move(e as unknown as Event);
                 if (e.repeat || shortcut.key(e)[0] !== cfg.hz.actTrigger) return;
                 if (viewer.fireHide && viewer.state < 3)
                     if (isDisabled()) viewer.m_over({ relatedTarget: viewer.TRG });
-                    else viewer.load(viewer.SRC === null ? viewer.TRG.IMGS_c_resolved : viewer.SRC);
+                    else
+                        viewer.load(viewer.SRC === null ? viewer.TRG?.IMGS_c_resolved : viewer.SRC);
                 enableUntilPageReload();
                 viewer.keyup_freeze_on = true;
-                win.addEventListener("keyup", viewer.keyup_freeze, true);
+                win.addEventListener(
+                    "keyup",
+                    viewer.keyup_freeze as unknown as EventListener,
+                    true
+                );
                 return;
             }
 
@@ -135,7 +219,7 @@ export function createShortcutMethods(
             if (!chord || !viewer.keymap) return;
             const match = viewer.resolveShortcut(chord, e);
             if (!match) return;
-            if (shortcutActions[match.action.id](e) !== false) pdsp(e);
+            if (shortcutActions[match.action.id](e) !== false) pdsp(e as unknown as Event);
         },
 
         shortcutContext: function () {
@@ -152,26 +236,28 @@ export function createShortcutMethods(
         },
 
         // Finds the binding a chord runs right now, if any, for the key event `e`.
-        resolveShortcut: function (chord, e) {
+        resolveShortcut: function (chord: string, e: ShortcutEvent) {
             const inTextInput = !!cfg.hz.scOffInInput && isTextInput(e.target);
-            return viewer.keymap.resolve(chord, viewer.shortcutContext(), { inTextInput });
+            return viewer.keymap?.resolve(chord, viewer.shortcutContext(), { inTextInput }) ?? null;
         },
 
         // Runs an action directly, for the toolbar, the mouse wheel, and right-click full-zoom,
         // so they keep working however the action's keys are bound.  Like a key press, it's
         // forwarded from an iframe to the top frame, and it does nothing outside the action's
         // context.
-        runShortcutAction: function (actionId, e = {}) {
+        runShortcutAction: function (actionId: string, e: ShortcutEvent = { which: 0 }) {
             if (viewer.iFrame) {
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     shortcutAction: actionId,
-                    event: serializeEvent(e)
+                    event: serializeEvent(e as unknown as Record<string, unknown>)
                 });
                 return;
             }
             if (!e.repeat && viewer.keyup_freeze_on) viewer.keyup_freeze();
-            const isActive = Keybindings.compileWhen(Keybindings.getAction(actionId).when);
+            const action = Keybindings.getAction(actionId);
+            if (!action) return;
+            const isActive = Keybindings.compileWhen(action.when);
             if (!isActive(viewer.shortcutContext())) return;
             return shortcutActions[actionId](e);
         },
@@ -186,14 +272,25 @@ export function createShortcutMethods(
     };
 }
 
-/**
- * @param {object} viewer
- * @param {Window} win
- * @param {{ cache: ReturnType<import("./cache.ts").createMediaCache>, seekMediaBy: Function, changeMediaVolume: Function, changeMediaSpeed: Function, stepMediaFrame: Function, flip: Function, rotate: Function, copyImg: Function, copyUrls: Function, openTab: Function, download: Function, imageSendTo: Function, setResizeMode: Function }} deps
- */
+interface ShortcutActionsDeps {
+    cache: MediaCache;
+    seekMediaBy(seconds: number, e?: ShortcutEvent): void;
+    changeMediaVolume(delta: number): void;
+    changeMediaSpeed(delta: number): void;
+    stepMediaFrame(direction: number): void;
+    flip(ori: number): void;
+    rotate(deg: boolean): void;
+    copyImg(): void;
+    copyUrls(e?: ShortcutEvent): void;
+    openTab(e?: ShortcutEvent, how?: string): void;
+    download(msg: null, e?: ShortcutEvent): void;
+    imageSendTo(sf: { url?: string; active?: boolean }): void;
+    setResizeMode(mode: string, e?: ShortcutEvent): void;
+}
+
 export function createShortcutActions(
-    viewer,
-    win,
+    viewer: ShortcutViewer,
+    win: Window,
     {
         cache,
         seekMediaBy,
@@ -208,9 +305,9 @@ export function createShortcutActions(
         download,
         imageSendTo,
         setResizeMode
-    }
-) {
-    var shortcutActions = {
+    }: ShortcutActionsDeps
+): Record<string, ShortcutActionHandler> {
+    const shortcutActions: Record<string, ShortcutActionHandler> = {
         "popup.reset": function () {
             if (viewer.state < 3 && viewer.fireHide) {
                 viewer.m_over({ relatedTarget: viewer.TRG });
@@ -220,17 +317,19 @@ export function createShortcutActions(
             if (viewer.isFullscreenVideo()) return false;
             viewer.reset(true);
         },
-        "media.playPause": function (e) {
+        "media.playPause": function (e: ShortcutEvent) {
+            const player = viewer.PLAYER;
+            if (!player) return;
             if (e.repeat) {
                 // held down: play at double speed until it's released (see keyup_pause)
                 if (viewer.pauseIsDown === 1) {
                     viewer.pauseIsDown = 2;
-                    viewer.playerIsPaused = viewer.PLAYER.paused();
-                    viewer.PLAYER.play();
-                    viewer.PLAYER.playbackRate(2);
-                    viewer.PLAYER.options({ inactivityTimeout: 0 });
-                    viewer.PLAYER.controls(true);
-                    viewer.PLAYER.userActive(true);
+                    viewer.playerIsPaused = player.paused();
+                    player.play();
+                    player.playbackRate(2);
+                    player.options({ inactivityTimeout: 0 });
+                    player.controls(true);
+                    player.userActive(true);
                 }
             } else {
                 viewer.pauseIsDown = 1;
@@ -244,7 +343,7 @@ export function createShortcutActions(
         "general.toggleSite": function () {
             sendRuntimeMessage({ cmd: "toggle" });
         },
-        "save.save": function (e) {
+        "save.save": function (e: ShortcutEvent) {
             if (!e.repeat) {
                 download(null, e);
             }
@@ -252,7 +351,7 @@ export function createShortcutActions(
         "save.copyImage": function () {
             copyImg();
         },
-        "save.copyUrl": function (e) {
+        "save.copyUrl": function (e: ShortcutEvent) {
             copyUrls(e);
         },
         "view.zoomIn": function () {
@@ -278,18 +377,18 @@ export function createShortcutActions(
             viewer.fzEnable({ shiftKey: true });
         },
         "media.controls": function () {
-            viewer.PLAYER.controls(!viewer.PLAYER.controls());
+            if (viewer.PLAYER) viewer.PLAYER.controls(!viewer.PLAYER.controls());
         },
-        "media.forward": function (e) {
+        "media.forward": function (e: ShortcutEvent) {
             seekMediaBy(5, e);
         },
-        "media.back": function (e) {
+        "media.back": function (e: ShortcutEvent) {
             seekMediaBy(-5, e);
         },
-        "media.forwardLong": function (e) {
+        "media.forwardLong": function (e: ShortcutEvent) {
             seekMediaBy(15, e);
         },
-        "media.backLong": function (e) {
+        "media.backLong": function (e: ShortcutEvent) {
             seekMediaBy(-15, e);
         },
         "media.volumeUp": function () {
@@ -323,7 +422,9 @@ export function createShortcutActions(
             viewer.album(false, true);
         },
         "album.jump": function () {
-            const album = cache.getAlbum(viewer.TRG.IMGS_album);
+            const album = cache.getAlbum(viewer.TRG?.IMGS_album) as
+                | (AlbumList & { search?: string })
+                | undefined;
             if (!album) return;
             const search = prompt("#", album.search || "") || null;
             if (search) {
@@ -344,27 +445,28 @@ export function createShortcutActions(
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => [
                 "media.jumpTo" + tenths * 10,
                 function () {
+                    if (!viewer.PLAYER) return;
                     viewer.PLAYER.currentTime(viewer.PLAYER.duration() * (tenths / 10));
                     viewer.PLAYER.userActive(true);
                 }
             ])
         ),
-        "view.sizeNatural": function (e) {
+        "view.sizeNatural": function (e: ShortcutEvent) {
             setResizeMode(RESIZE_MODE.ORIG, e);
         },
-        "view.sizeFit": function (e) {
+        "view.sizeFit": function (e: ShortcutEvent) {
             setResizeMode(RESIZE_MODE.FIT, e);
         },
-        "view.sizeFitWidth": function (e) {
+        "view.sizeFitWidth": function (e: ShortcutEvent) {
             setResizeMode(RESIZE_MODE.FITW, e);
         },
-        "view.sizeFitHeight": function (e) {
+        "view.sizeFitHeight": function (e: ShortcutEvent) {
             setResizeMode(RESIZE_MODE.FITH, e);
         },
-        "view.sizeFitBoth": function (e) {
+        "view.sizeFitBoth": function (e: ShortcutEvent) {
             setResizeMode(RESIZE_MODE.FITBOTH, e);
         },
-        "view.sizeZoomLock": function (e) {
+        "view.sizeZoomLock": function (e: ShortcutEvent) {
             setResizeMode(RESIZE_MODE.ZOOMLOCK, e);
         },
         "view.scaleUp": function () {
@@ -409,18 +511,20 @@ export function createShortcutActions(
             viewer.history(true);
         },
         "open.sendTo": function () {
-            if (viewer.CNT === viewer.IMG) imageSendTo({ url: viewer.CNT.src, active: true });
+            if (viewer.CNT && viewer.CNT === viewer.IMG)
+                imageSendTo({ url: viewer.CNT.src, active: true });
         },
         "open.sendToBackground": function () {
-            if (viewer.CNT === viewer.IMG) imageSendTo({ url: viewer.CNT.src, active: false });
+            if (viewer.CNT && viewer.CNT === viewer.IMG)
+                imageSendTo({ url: viewer.CNT.src, active: false });
         },
-        "open.tab": function (e) {
+        "open.tab": function (e: ShortcutEvent) {
             openTab(e, "tab");
         },
-        "open.backgroundTab": function (e) {
+        "open.backgroundTab": function (e: ShortcutEvent) {
             openTab(e, "bg");
         },
-        "open.window": function (e) {
+        "open.window": function (e: ShortcutEvent) {
             openTab(e, "popup");
         },
         "general.preferences": function () {
@@ -432,7 +536,7 @@ export function createShortcutActions(
             if (!viewer.fullZm) viewer.reset();
         },
         "media.mute": function () {
-            if (viewer.CNT !== viewer.VIDEOJS) return false;
+            if (viewer.CNT !== viewer.VIDEOJS || !viewer.PLAYER) return false;
             viewer.PLAYER.muted(!viewer.PLAYER.muted());
         }
     };

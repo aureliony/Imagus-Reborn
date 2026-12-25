@@ -24,8 +24,8 @@ interface IframeMessagePayload {
 
 interface IframeBridgeDeps {
     cache: MediaCache;
-    onMouseDown(e: Record<string, unknown>): void;
-    onContextMenu(e: Record<string, unknown>): void;
+    onMouseDown(e: MouseEvent & { fromIframe?: boolean }): void;
+    onContextMenu(e: MouseEvent & { fromIframe?: boolean }): void;
 }
 
 /**
@@ -65,9 +65,9 @@ export function createIframeBridge(
                 } else if (event.type === "keydown" || d.action === "key_action") {
                     viewer.key_action(event);
                 } else if (event.type === "mousedown") {
-                    onMouseDown(event);
+                    onMouseDown(event as unknown as MouseEvent & { fromIframe?: boolean });
                 } else if (event.type === "contextmenu") {
-                    onContextMenu(event);
+                    onContextMenu(event as unknown as MouseEvent & { fromIframe?: boolean });
                 } else if (event.type === "keyup") {
                     viewer.keyup_modifierTap(event);
                 }

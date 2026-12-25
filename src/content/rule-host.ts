@@ -116,7 +116,7 @@ export function createRuleHost(
 
     function resetExtension() {
         viewer.EXTENSION = undefined;
-        for (const key of [...overrides.keys()]) {
+        for (const key of overrides.keys()) {
             if (key.endsWith("_original")) {
                 overrides.delete(key.slice(0, -9));
                 overrides.delete(key);

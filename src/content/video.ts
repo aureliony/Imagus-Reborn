@@ -112,17 +112,67 @@ export function stepMediaFrame(player: VideoJsPlayer, isAudio: boolean, directio
     }
 }
 
-export function registerManualQualityButton(vjs: any, qLevels: any, onSourceSelected: any) {
-    const MenuButton = vjs.getComponent("MenuButton");
-    const Menu = vjs.getComponent("Menu");
-    const MenuItem = vjs.getComponent("MenuItem");
+interface VideoSourceItem {
+    url: string;
+    label: string;
+    raw: string;
+}
+
+interface VideoJsComponentInstance {
+    player_: {
+        _qualitySwitch?: {
+            time: number;
+            paused: boolean;
+            rate: number;
+            muted: boolean;
+        } | null;
+        currentTime(): number;
+        paused(): boolean;
+        playbackRate(): number;
+        muted(): boolean;
+        src(source: { src: string; type: string }): void;
+    };
+    addClass(cls: string): void;
+    hide(): void;
+    show(): void;
+    update(): void;
+    $(selector: string): Element | null;
+}
+
+type VideoJsComponentCtor = new (player: unknown, options: unknown) => VideoJsComponentInstance;
+
+interface VideoJsMenuInstance {
+    addItem(item: unknown): void;
+}
+
+type VideoJsMenuCtor = new (player: unknown, options: unknown) => VideoJsMenuInstance;
+
+interface VideoJsMenuItemInstance {
+    on(event: string, cb: () => void): void;
+}
+
+type VideoJsMenuItemCtor = new (player: unknown, options: unknown) => VideoJsMenuItemInstance;
+
+interface VideoJsStatic {
+    getComponent(name: string): unknown;
+    registerComponent(name: string, ctor: unknown): void;
+}
+
+export function registerManualQualityButton(
+    vjs: VideoJsStatic,
+    qLevels: ArrayLike<unknown>,
+    onSourceSelected?: (source: VideoSourceItem) => void
+) {
+    const MenuButton = vjs.getComponent("MenuButton") as VideoJsComponentCtor | undefined;
+    const Menu = vjs.getComponent("Menu") as VideoJsMenuCtor | undefined;
+    const MenuItem = vjs.getComponent("MenuItem") as VideoJsMenuItemCtor | undefined;
     if (!MenuButton || !Menu || !MenuItem) return null;
 
     if (!vjs.getComponent("ManualQualityButton")) {
         class ManualQualityButton extends MenuButton {
-            sources: any[];
-            activeUrl: any;
-            constructor(player: any, options: any) {
+            sources: VideoSourceItem[];
+            activeUrl: string | null;
+            constructor(player: unknown, options: unknown) {
                 super(player, options);
                 this.sources = [];
                 this.activeUrl = null;
@@ -130,7 +180,7 @@ export function registerManualQualityButton(vjs: any, qLevels: any, onSourceSele
                 this.addClass("vjs-manual-quality-button");
                 this.hide();
             }
-            setSources(list: any, activeUrl: any) {
+            setSources(list: VideoSourceItem[], activeUrl: string | null) {
                 this.sources = Array.isArray(list) ? list : [];
                 this.activeUrl = activeUrl;
                 if (this.sources.length < 2 || qLevels.length > 0) {
@@ -144,10 +194,10 @@ export function registerManualQualityButton(vjs: any, qLevels: any, onSourceSele
                 this.show();
             }
             createMenu() {
-                const menu = new Menu(this.player_, { menuButton: this });
+                const menu = new Menu!(this.player_, { menuButton: this });
                 const list = Array.isArray(this.sources) ? this.sources : [];
                 for (const source of list) {
-                    const item = new MenuItem(this.player_, {
+                    const item = new MenuItem!(this.player_, {
                         label: source.label,
                         selectable: true,
                         selected: source.url === this.activeUrl
@@ -163,7 +213,7 @@ export function registerManualQualityButton(vjs: any, qLevels: any, onSourceSele
                         onSourceSelected?.(source);
                         this.player_.src({
                             src: source.url,
-                            type: getVideoMimeType(source.raw)
+                            type: getVideoMimeType(source.raw) || ""
                         });
                         this.setSources(this.sources, source.url);
                     });
@@ -345,8 +395,12 @@ export function createVideoMethods(viewer: any, { injectCss, injectJs }: any) {
                             ? ""
                             : `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`
                     );
-                    const controlsTimeout = viewer.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay;
-                    viewer.PLAYER.controls(viewer.PLAYER._isAudio || cfg.hz.hideControlsDelay >= 0);
+                    const controlsTimeout = viewer.PLAYER._isAudio
+                        ? 0
+                        : (cfg.hz.hideControlsDelay ?? 0);
+                    viewer.PLAYER.controls(
+                        viewer.PLAYER._isAudio || (cfg.hz.hideControlsDelay ?? 0) >= 0
+                    );
                     viewer.PLAYER.options({
                         inactivityTimeout: controlsTimeout
                     });
@@ -363,9 +417,13 @@ export function createVideoMethods(viewer: any, { injectCss, injectJs }: any) {
                 });
 
                 viewer.PLAYER.on("playing", () => {
-                    viewer.PLAYER.controls(viewer.PLAYER._isAudio || cfg.hz.hideControlsDelay >= 0);
+                    viewer.PLAYER.controls(
+                        viewer.PLAYER._isAudio || (cfg.hz.hideControlsDelay ?? 0) >= 0
+                    );
                     viewer.PLAYER.options({
-                        inactivityTimeout: viewer.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay
+                        inactivityTimeout: viewer.PLAYER._isAudio
+                            ? 0
+                            : (cfg.hz.hideControlsDelay ?? 0)
                     });
                     viewer.PLAYER.userActive(true);
                 });

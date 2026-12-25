@@ -7,11 +7,24 @@ import { pdsp } from "./utils.ts";
  * Owns popup shadow-DOM creation, style/animation metrics, CSS/JS injection,
  * toast messages, and toolbar button clicks.
  */
+interface DomShellDeps {
+    _: (msg: string) => string;
+    timers: {
+        setTimeout(name: string, fn: () => void, ms: number): void;
+        clear(name: string): void;
+    };
+    rotate(cw?: boolean): void;
+    copyImg(): void;
+    copyUrls(e?: Event | null, caption?: boolean): void;
+    openTab(e?: Event | null, how?: string): void;
+    download(): void;
+}
+
 export function createDomShell(
-    viewer: any,
+    viewer: Record<string, any>,
     win: Window,
     doc: Document,
-    { _, timers, rotate, copyImg, copyUrls, openTab, download }: any
+    { _, timers, rotate, copyImg, copyUrls, openTab, download }: DomShellDeps
 ) {
     async function injectCss(file?: string, text?: string, inHead?: boolean) {
         let css = "";

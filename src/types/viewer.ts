@@ -118,6 +118,7 @@ export interface MediaElement extends HTMLElement {
     IMGS_src?: string;
     _width?: number;
     _height?: number;
+    cursor_hide?: () => void;
 }
 
 export interface VideoJsPlayer {
@@ -139,9 +140,13 @@ export interface VideoJsPlayer {
     qualityLevels(): VideoJsQualityLevels;
     maxQualitySelector(options: Record<string, unknown>): VideoJsQualitySelector;
     on(event: string, cb: (...args: unknown[]) => void): void;
+    controls(enabled?: boolean): boolean;
+    options(opts: Record<string, unknown>): void;
     _qualitySwitch?: unknown;
     _manualSources?: VideoSource[];
     _remain?: number;
+    _isAudio?: boolean;
+    tech_?: { src(): string };
 }
 
 export interface VideoJsQualityLevel {
@@ -218,7 +223,7 @@ export interface ViewerState {
     keymap: Keymap | null;
     cache: MediaCache;
     resolving: Array<HTMLElement | null>;
-    lastTRGStyle: { cursor: string | null };
+    lastTRGStyle: { cursor: string | null; outline?: string | null };
     lastEvent: Event | null;
     lastScrollTRG: HTMLElement | null;
     node: HTMLElement | null;
@@ -231,7 +236,7 @@ export interface ViewerState {
     resolve_delay: number;
     pileflicker: number | null;
     domParser?: DOMParser;
-    mutObserver?: MutationObserver;
+    mutObserver?: MutationObserver | null;
     mutObserverConf?: MutationObserverInit;
     tappedModifier?: string | null;
     freeze?: boolean;

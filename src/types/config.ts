@@ -162,7 +162,16 @@ export interface HzConfig {
     mediaVolume?: number;
     mediaVolOrient?: string;
     singleArrowTimeJumpInAlbum?: boolean;
+    scOffInInput?: boolean;
+    scaleUp?: boolean;
+    fullspace?: boolean;
+    zoomresized?: number;
+    scrollDelay?: number;
+    invertWheel?: boolean;
+    delayOnIdle?: boolean;
+    move?: boolean;
     customCss?: string;
+    customCssOptions?: string;
     toolbar?: number | string;
     [key: string]: unknown;
 }
@@ -186,6 +195,7 @@ export interface AppConfig {
     messages?: Record<string, string>;
     sieveUpdateLast?: number;
     sieveRepository?: string;
+    _freezeTriggerEventKey?: string;
     [key: string]: unknown;
 }
 

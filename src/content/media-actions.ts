@@ -2,12 +2,57 @@
 
 import { Port, cfg, platform } from "../common/app.ts";
 import { rgxHash } from "./utils.ts";
+import type { MediaCache, TimerRegistry, ViewerState } from "../types/viewer.ts";
 
-async function canvasToPng(el: any, doc: Document = document) {
+interface SendToPayload {
+    url?: string;
+    name?: string;
+    host?: number;
+    active?: boolean;
+}
+
+interface DownloadMessage {
+    cmd?: string;
+    url?: string;
+    urlName?: string;
+    alterDownload?: boolean;
+    blob?: Blob;
+}
+
+type MediaActionViewer = Pick<
+    ViewerState,
+    | "CNT"
+    | "VID"
+    | "VIDEOJS"
+    | "IMG"
+    | "DIV"
+    | "CAP"
+    | "TRG"
+    | "PLAYER"
+    | "EXTENSION"
+    | "fullZm"
+    | "galleryState"
+> & {
+    popupRotation(): number;
+    setPlayerNaturalSize(): void;
+    show(): void;
+    showMsg(msg: string): void;
+    m_move(xyImg?: Array<number | boolean | null>): void;
+    isVideo(): boolean;
+    reset(): void;
+};
+
+async function canvasToPng(
+    el: HTMLImageElement | HTMLVideoElement,
+    doc: Document = document
+): Promise<Blob> {
     const canvas = doc.createElement("canvas");
-    canvas.width = el.videoWidth || el.naturalWidth || el.clientWidth;
-    canvas.height = el.videoHeight || el.naturalHeight || el.clientHeight;
-    const ctx = canvas.getContext("2d")!;
+    const vid = el instanceof HTMLVideoElement ? el : null;
+    const img = el instanceof HTMLImageElement ? el : null;
+    canvas.width = vid?.videoWidth || img?.naturalWidth || el.clientWidth;
+    canvas.height = vid?.videoHeight || img?.naturalHeight || el.clientHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas context unavailable");
     ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
     return new Promise((resolve, reject) => {
         try {
@@ -21,7 +66,10 @@ async function canvasToPng(el: any, doc: Document = document) {
     });
 }
 
-export async function imgToPngBlob(imgEl: any, doc: Document = document) {
+export async function imgToPngBlob(
+    imgEl: HTMLImageElement,
+    doc: Document = document
+): Promise<Blob> {
     try {
         return await canvasToPng(imgEl, doc);
     } catch {
@@ -38,7 +86,7 @@ export async function imgToPngBlob(imgEl: any, doc: Document = document) {
     });
 }
 
-export async function vidToPngBlob(vid, doc = document) {
+export async function vidToPngBlob(vid: HTMLVideoElement, doc: Document = document): Promise<Blob> {
     try {
         return await canvasToPng(vid, doc);
     } catch {
@@ -54,7 +102,7 @@ export async function vidToPngBlob(vid, doc = document) {
         offscreenVid.onseeked = null;
         offscreenVid.onerror = null;
     };
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
         offscreenVid.onerror = () => {
             cleanup();
             reject(new Error("CORS or load failure"));
@@ -81,111 +129,119 @@ export async function vidToPngBlob(vid, doc = document) {
     return await canvasToPng(offscreenVid, doc);
 }
 
-export function copyTextToClipboard(text, doc = document) {
-    const oncopy = function (ev) {
-        this.removeEventListener(ev.type, oncopy);
-        ev.clipboardData.setData("text/plain", text);
+export function copyTextToClipboard(text: string, doc: Document = document): void {
+    const oncopy = function (ev: ClipboardEvent) {
+        doc.removeEventListener("copy", oncopy);
+        ev.clipboardData?.setData("text/plain", text);
         ev.preventDefault();
     };
     doc.addEventListener("copy", oncopy);
     doc.execCommand("copy");
 }
 
-export function imageSendTo(sf, translate) {
-    if ((!sf.url && !sf.name) || (sf.url && !/^http/.test(sf.url))) {
+export function imageSendTo(sf: SendToPayload, translate: (msg: string) => string): void {
+    if ((!sf.url && !sf.name) || (sf.url && !sf.url.startsWith("http"))) {
         const scheme = typeof sf.url === "string" ? sf.url.slice(0, sf.url.indexOf(":") + 1) : "";
         alert(translate("INVALID_URL") + (scheme ? ": " + scheme : ""));
         return;
     }
-    const urls = [];
-    const hosts = cfg.tls.sendToHosts;
+    const urls: string[] = [];
+    const hosts = (cfg.tls.sendToHosts ?? []) as unknown as Array<[string, string]>;
     for (let i = 0; i < hosts.length; ++i) {
         if (sf.host === i || (sf.host === undefined && hosts[i][0][0] === "+")) {
             urls.push(
-                hosts[i][1].replace("%url", encodeURIComponent(sf.url)).replace("%raw_url", sf.url)
+                hosts[i][1]
+                    .replace("%url", encodeURIComponent(sf.url || ""))
+                    .replace("%raw_url", sf.url || "")
             );
         }
     }
     Port.send({ cmd: "open", url: urls, active: sf.active });
 }
 
-/**
- * @param {object} viewer
- * @param {Window} win
- * @param {Document} doc
- * @param {{ _: Function, cache: ReturnType<import("./cache.ts").createMediaCache>, timers: ReturnType<import("./timers.ts").createTimerRegistry> }} deps
- */
-export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers }) {
-    var flip = function (ori) {
+export function createMediaActionHelpers(
+    viewer: MediaActionViewer,
+    win: Window,
+    doc: Document,
+    { _, cache, timers }: { _: (msg: string) => string; cache: MediaCache; timers: TimerRegistry }
+) {
+    const flip = function (ori?: boolean) {
         const el = viewer.CNT === viewer.VIDEOJS ? viewer.VID : viewer.CNT;
-        if (!el.scale) el.scale = { h: 1, v: 1 };
-        el.scale[ori ? "h" : "v"] *= -1;
-        ori =
-            el.scale.h !== 1 || el.scale.v !== 1
-                ? "scale(" + el.scale.h + "," + el.scale.v + ")"
+        if (!el) return;
+        const scaleObj = (el.scale as unknown as { h: number; v: number } | undefined) ?? {
+            h: 1,
+            v: 1
+        };
+        scaleObj[ori ? "h" : "v"] *= -1;
+        el.scale = scaleObj as unknown as number;
+        let transform =
+            scaleObj.h !== 1 || scaleObj.v !== 1
+                ? "scale(" + scaleObj.h + "," + scaleObj.v + ")"
                 : "";
-        if (el.curdeg) ori += " rotate(" + el.curdeg + "deg)";
-        el.style.transform = ori;
+        if (el.curdeg) transform += " rotate(" + el.curdeg + "deg)";
+        el.style.transform = transform;
     };
 
-    var rotate = function (deg) {
-        if (!viewer.DIV) return;
-        deg = typeof deg === "number" ? deg : deg ? 90 : -90;
-        viewer.DIV.curdeg = (((viewer.DIV.curdeg + deg) % 360) + 360) % 360;
+    const rotate = function (deg?: number | boolean) {
+        const div = viewer.DIV;
+        if (!div) return;
+        const delta = typeof deg === "number" ? deg : deg ? 90 : -90;
+        div.curdeg = ((((div.curdeg ?? 0) + delta) % 360) + 360) % 360;
         // a video turns inside its player instead, so the player's controls stay upright
         const popupDegrees = viewer.popupRotation();
         if (viewer.CAP && viewer.CAP.textContent && viewer.CAP.state !== 0) {
             viewer.CAP.style.display = popupDegrees ? "none" : "block";
         }
-        viewer.DIV.style.transform = popupDegrees ? "rotate(" + popupDegrees + "deg)" : "";
-        viewer.DIV.dataset.rotate = popupDegrees;
+        div.style.transform = popupDegrees ? "rotate(" + popupDegrees + "deg)" : "";
+        div.dataset.rotate = String(popupDegrees);
         if (viewer.VIDEOJS)
-            viewer.VIDEOJS.dataset.rotate = viewer.CNT === viewer.VIDEOJS ? viewer.DIV.curdeg : 0;
-        if (deg === 0) return;
+            viewer.VIDEOJS.dataset.rotate = String(viewer.CNT === viewer.VIDEOJS ? div.curdeg : 0);
+        if (delta === 0) return;
         const isVideo = viewer.CNT === viewer.VIDEOJS;
         if (isVideo) viewer.setPlayerNaturalSize();
         if (!viewer.fullZm) {
             viewer.show();
-        } else if (isVideo && deg % 180) {
+        } else if (isVideo && delta % 180) {
             // a quarter turn reshapes a video's player, which keeps its zoom by swapping its size
             viewer.m_move([
                 true,
                 null,
-                parseInt(viewer.DIV.style.height, 10),
-                parseInt(viewer.DIV.style.width, 10)
+                parseInt(div.style.height, 10),
+                parseInt(div.style.width, 10)
             ]);
         } else {
             viewer.m_move();
         }
     };
 
-    var copyImg = async function () {
+    const copyImg = async function () {
         try {
             viewer.showMsg(_("COPY_IMG_START"));
-            let blob;
+            let blob: Blob;
             if (viewer.isVideo()) {
-                blob = await vidToPngBlob(viewer.VID, doc);
+                blob = await vidToPngBlob(viewer.VID as HTMLVideoElement, doc);
             } else {
-                blob = await imgToPngBlob(viewer.IMG, doc);
+                blob = await imgToPngBlob(viewer.IMG as HTMLImageElement, doc);
             }
 
             await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
             viewer.showMsg(_("COPY_IMG_DONE"));
         } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
             console.error("Failed to copy image: ", err);
-            viewer.showMsg(_("COPY_IMG_FAIL") + `: ${err.message}`);
+            viewer.showMsg(_("COPY_IMG_FAIL") + `: ${msg}`);
         }
     };
 
-    var copyToClipboard = function (text, msg) {
+    const copyToClipboard = function (text: unknown, msg: unknown) {
         timers.clear("copy");
-        if (!text) return;
+        if (typeof text !== "string" || !text) return;
         copyTextToClipboard(text, doc);
-        viewer.showMsg(_(msg));
+        viewer.showMsg(_(String(msg)));
     };
 
-    var copyUrls = function (e, caption) {
-        let isDouble = timers.has("copy");
+    const copyUrls = function (e?: Event | null, caption?: boolean) {
+        const isDouble = timers.has("copy");
         timers.clear("copy");
         let text = "";
         let msg = "COPY_URL_DONE";
@@ -205,30 +261,36 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
         timers.setTimeout("copy", copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
     };
 
-    var getSrc = function () {
-        let src =
+    const getSrc = function (): string | undefined {
+        const raw =
             viewer.EXTENSION?.IFRAME?.src ||
-            (viewer.isVideo() ? viewer.PLAYER?.src() : viewer.CNT.src);
-        return src;
+            (viewer.isVideo() ? viewer.PLAYER?.src() : viewer.CNT?.src);
+        return typeof raw === "string" ? raw : undefined;
     };
 
-    var getAlbumClean = function () {
+    const getAlbumClean = function (): string[] {
         const album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
         if (album.length === 0) return [];
 
-        const urls = [];
+        const urls: string[] = [];
         for (let i = 1; i < album.length; i++) {
-            let item = album[i];
+            let item: unknown = album[i];
             if (!item) continue;
-            if (item[1]?.startsWith?.("<imagus-extension")) {
+            if (
+                Array.isArray(item) &&
+                typeof item[1] === "string" &&
+                item[1].startsWith("<imagus-extension")
+            ) {
                 const match = item[1].match(/url="([^"]+)"/);
                 if (match) item = match[1];
             }
-            let url = Array.isArray(item) ? item[0] : item;
+            let url: unknown = Array.isArray(item) ? item[0] : item;
             url = Array.isArray(url) ? url[0] : url;
-            url = url?.replace?.(/^#/, "");
-            if (url && !url.startsWith("data:image")) {
-                urls.push(url);
+            if (typeof url === "string") {
+                const cleaned = url.replace(/^#/, "");
+                if (cleaned && !cleaned.startsWith("data:image")) {
+                    urls.push(cleaned);
+                }
             }
         }
         return urls;
@@ -236,22 +298,25 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
 
     // `how` is "tab", "bg" (background tab), or "popup" (popup window).  Without it, the
     // toolbar click's button and modifiers decide.
-    var openTab = async function (e, how) {
+    const openTab = async function (e?: MouseEvent | KeyboardEvent | null, how?: string) {
         let src = getSrc();
-        if (viewer.galleryState === 2 && viewer.TRG?.href) {
-            src = viewer.TRG.href;
+        const trgHref =
+            viewer.TRG && "href" in viewer.TRG && typeof viewer.TRG.href === "string"
+                ? viewer.TRG.href
+                : undefined;
+        if (viewer.galleryState === 2 && trgHref) {
+            src = trgHref;
         }
         if (src) {
             src = src.replace(rgxHash, "");
-            if (viewer.isVideo()) {
+            if (viewer.isVideo() && viewer.PLAYER) {
                 src += "#imagus_time=" + Math.floor(viewer.PLAYER.currentTime());
             }
+            const btn = e && "button" in e ? e.button : undefined;
             how ??=
-                (e.shiftKey && e.button === undefined) ||
-                (e.ctrlKey && e.button === 0) ||
-                e.button === 1
+                (e?.shiftKey && btn === undefined) || (e?.ctrlKey && btn === 0) || btn === 1
                     ? "bg"
-                    : (e.shiftKey && e.button === 0) || e.ctrlKey
+                    : (e?.shiftKey && btn === 0) || e?.ctrlKey
                       ? "popup"
                       : "tab";
 
@@ -260,13 +325,13 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
             } else if (how === "popup") {
                 const w =
                     viewer.PLAYER?.videoWidth() ||
-                    viewer.CNT.naturalWidth ||
-                    viewer.CNT.clientWidth ||
+                    viewer.CNT?.naturalWidth ||
+                    viewer.CNT?.clientWidth ||
                     0;
                 const h =
                     viewer.PLAYER?.videoHeight() ||
-                    viewer.CNT.naturalHeight ||
-                    viewer.CNT.clientHeight ||
+                    viewer.CNT?.naturalHeight ||
+                    viewer.CNT?.clientHeight ||
                     0;
                 Port.send({
                     cmd: "open",
@@ -286,15 +351,19 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
         }
     };
 
-    async function download(msg) {
+    async function download(msg?: DownloadMessage) {
         if (!msg) viewer.showMsg(_("DOWNLOAD_START"));
         let src = msg?.url || getSrc();
 
         if (viewer.galleryState === 2) {
-            let album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
+            const album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
             if (album.length) {
-                src = album[album[0]]?.[0] || src;
-                if (Array.isArray(src)) src = src[0];
+                const idx = album[0] as number;
+                const entry = album[idx] as unknown[] | undefined;
+                if (entry?.[0]) {
+                    const candidate = Array.isArray(entry[0]) ? entry[0][0] : entry[0];
+                    if (typeof candidate === "string") src = candidate;
+                }
             }
         }
 
@@ -309,24 +378,28 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
                 if (!resp.ok) {
                     throw new Error(`${resp.status} ${resp.statusText}`);
                 }
-                resp = await resp.blob();
-                msg.url = URL.createObjectURL(resp);
+                const blob = await resp.blob();
+                msg.url = URL.createObjectURL(blob);
                 msg.urlName = src
                     .substr(src.lastIndexOf("/") + 1)
                     .split("#")[0]
                     .split("?")[0];
                 if (platform === "firefox") {
-                    msg.blob = resp;
+                    msg.blob = blob;
                 }
 
                 Port.send(msg);
             } catch (e) {
-                viewer.showMsg(_("DOWNLOAD_FAILED") + ": " + (e.message || e));
+                const errMsg = e instanceof Error ? e.message : String(e);
+                viewer.showMsg(_("DOWNLOAD_FAILED") + ": " + errMsg);
             }
         } else {
             const album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
+            const activeEntry = album.length
+                ? (album[album[0] as number] as unknown[] | undefined)
+                : undefined;
             const filename = album.length
-                ? album[album[0]]?.[3]
+                ? activeEntry?.[3]
                 : viewer.TRG?.IMGS_filename ||
                   viewer.CNT?.filename ||
                   viewer.VID?.filename ||
@@ -334,7 +407,7 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
 
             const topDomain = /^.*?((?:[^./]*\.)?(?:[^./]{2,3}\.)?[^./?#]+)($|\?|\/|#).*/;
             const urlPrefix = /^(https?:\/\/)?(www\.)?/;
-            const getDomain = (rawUrl) => {
+            const getDomain = (rawUrl: unknown) => {
                 if (typeof rawUrl !== "string" || !rawUrl) return "";
                 try {
                     return new URL(rawUrl).hostname
@@ -345,10 +418,15 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
                     return "";
                 }
             };
+            const trgHref =
+                viewer.TRG && "href" in viewer.TRG && typeof viewer.TRG.href === "string"
+                    ? viewer.TRG.href
+                    : "";
+            const resolvedObj = viewer.TRG?.IMGS_c_resolved as { URL?: string } | undefined;
             const link =
-                viewer.TRG?.href ||
+                trgHref ||
                 (typeof viewer.TRG?.IMGS_c === "string" ? viewer.TRG.IMGS_c : "") ||
-                viewer.TRG?.IMGS_c_resolved?.URL ||
+                resolvedObj?.URL ||
                 "";
 
             const pageDomain = win.location.hostname
@@ -358,7 +436,11 @@ export function createMediaActionHelpers(viewer, win, doc, { _, cache, timers })
             const linkDomain = getDomain(link);
             const fileDomain = getDomain(src);
 
-            const type = viewer.isVideo() ? "video" : viewer.CNT?.audio ? "audio" : "img";
+            const hasAudio =
+                viewer.CNT &&
+                "audio" in viewer.CNT &&
+                Boolean((viewer.CNT as { audio?: unknown }).audio);
+            const type = viewer.isVideo() ? "video" : hasAudio ? "audio" : "img";
             Port.send({
                 cmd: "download",
                 url: src,

@@ -1,5 +1,25 @@
 import { parse } from "acorn";
 
+interface AstNode {
+    type: string;
+    start: number;
+    end: number;
+    async?: boolean;
+    method?: boolean;
+    static?: boolean;
+    computed?: boolean;
+    name?: string;
+    id?: AstNode | null;
+    key?: AstNode;
+    callee?: AstNode;
+    object?: AstNode;
+    property?: AstNode;
+    arguments?: AstNode[];
+    _insertAsyncAt?: number;
+    _varName?: string;
+    [key: string]: unknown;
+}
+
 export function transformToAsync(code: string): string {
     const asyncFuncNames = new Set<string>();
     let transformed = code;
@@ -8,10 +28,10 @@ export function transformToAsync(code: string): string {
 
     // Helper: walk AST nodes keeping track of parent and closest enclosing function
     function walk(
-        node: any,
-        visitor: (node: any, parent: any, currentFunc: any) => void,
-        parent: any = null,
-        currentFunc: any = null
+        node: AstNode | null | undefined,
+        visitor: (node: AstNode, parent: AstNode | null, currentFunc: AstNode | null) => void,
+        parent: AstNode | null = null,
+        currentFunc: AstNode | null = null
     ): void {
         if (!node || typeof node !== "object") return;
 
@@ -27,8 +47,8 @@ export function transformToAsync(code: string): string {
             } else if (parent?.type === "MethodDefinition") {
                 node._insertAsyncAt = parent.static
                     ? parent.computed
-                        ? transformed.lastIndexOf("[", parent.key.start)
-                        : parent.key.start
+                        ? transformed.lastIndexOf("[", parent.key!.start)
+                        : parent.key!.start
                     : parent.start;
             } else {
                 node._insertAsyncAt = node.start;
@@ -42,9 +62,13 @@ export function transformToAsync(code: string): string {
             if (key === "parent") continue;
             const child = node[key];
             if (Array.isArray(child)) {
-                for (const c of child) walk(c, visitor, node, enclosing);
-            } else if (child && typeof child === "object" && child.type) {
-                walk(child, visitor, node, enclosing);
+                for (const c of child) {
+                    if (c && typeof c === "object" && "type" in c) {
+                        walk(c as AstNode, visitor, node, enclosing);
+                    }
+                }
+            } else if (child && typeof child === "object" && "type" in child) {
+                walk(child as AstNode, visitor, node, enclosing);
             }
         }
     }
@@ -53,20 +77,20 @@ export function transformToAsync(code: string): string {
         changed = false;
 
         // 1. Parse AST with Acorn
-        let ast = parse(transformed, {
+        const ast = parse(transformed, {
             ecmaVersion: "latest",
             sourceType: "module",
             allowAwaitOutsideFunction: true,
             allowReturnOutsideFunction: true,
             ranges: true
-        });
+        }) as unknown as AstNode;
 
         // Collect string edits: [{ start, end, replacement }]
         const edits: Array<{ start: number; end: number; replacement: string }> = [];
-        const funcsToMakeAsync = new Set<any>();
+        const funcsToMakeAsync = new Set<AstNode>();
 
         // Helper: when introducing an `await`, ensure the enclosing function is made async in this same pass
-        function makeEnclosingAsync(enclosingFunc: any): void {
+        function makeEnclosingAsync(enclosingFunc: AstNode | null): void {
             if (enclosingFunc && !enclosingFunc.async && !funcsToMakeAsync.has(enclosingFunc)) {
                 funcsToMakeAsync.add(enclosingFunc);
 
@@ -93,6 +117,7 @@ export function transformToAsync(code: string): string {
             if (
                 parent?.type === "VariableDeclarator" &&
                 parent.id?.type === "Identifier" &&
+                parent.id.name &&
                 (node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression")
             ) {
                 node._varName = parent.id.name;
@@ -101,10 +126,12 @@ export function transformToAsync(code: string): string {
             // A. Convert `X.send(...)` to `(await X.send(...))`, exclude Port.send()
             if (
                 node.type === "CallExpression" &&
-                node.callee.type === "MemberExpression" &&
+                node.callee?.type === "MemberExpression" &&
                 !node.callee.computed &&
-                node.callee.property.name === "send" &&
-                !(node.callee.object.type === "Identifier" && node.callee.object.name === "Port") &&
+                node.callee.property?.name === "send" &&
+                !(
+                    node.callee.object?.type === "Identifier" && node.callee.object.name === "Port"
+                ) &&
                 parent?.type !== "AwaitExpression"
             ) {
                 edits.push({
@@ -119,17 +146,18 @@ export function transformToAsync(code: string): string {
             // B. Convert .map() and .forEach() with async callbacks to (await .mapAsync()) / (await .forEachAsync())
             if (
                 node.type === "CallExpression" &&
-                node.callee.type === "MemberExpression" &&
+                node.callee?.type === "MemberExpression" &&
                 !node.callee.computed &&
+                node.callee.property?.name &&
                 ["map", "forEach"].includes(node.callee.property.name)
             ) {
-                const arg = node.arguments[0];
+                const arg = node.arguments?.[0];
                 const isAsyncCallback =
                     (arg &&
                         (arg.type === "ArrowFunctionExpression" ||
                             arg.type === "FunctionExpression") &&
                         (arg.async || funcsToMakeAsync.has(arg))) ||
-                    (arg && arg.type === "Identifier" && asyncFuncNames.has(arg.name));
+                    (arg && arg.type === "Identifier" && arg.name && asyncFuncNames.has(arg.name));
 
                 if (isAsyncCallback) {
                     const method = node.callee.property.name;
@@ -156,7 +184,8 @@ export function transformToAsync(code: string): string {
             // C. Convert calls to known async functions to `(await func(...))`
             if (
                 node.type === "CallExpression" &&
-                node.callee.type === "Identifier" &&
+                node.callee?.type === "Identifier" &&
+                node.callee.name &&
                 asyncFuncNames.has(node.callee.name) &&
                 parent?.type !== "AwaitExpression"
             ) {

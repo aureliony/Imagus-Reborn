@@ -61,12 +61,12 @@ export function createResolverMethods(
             e.stopPropagation();
         },
 
-        listen_attr_changes: function (node: any) {
+        listen_attr_changes: function (node: Element) {
             viewer.mutObserver?.observe(node, viewer.mutObserverConf);
         },
 
         resetAllNodes: function () {
-            const nodes = doc.querySelectorAll(
+            const nodes = doc.querySelectorAll<HTMLElement>(
                 'a, img[src], :not(img)[style*="background-image"], a, b, i, u, strong, em, span, div, button'
             );
             nodes.forEach(function (el) {
@@ -76,7 +76,8 @@ export function createResolverMethods(
             });
         },
 
-        resetNode: function (node, keepAlbum) {
+        resetNode: function (node: HTMLElement | null | undefined, keepAlbum?: boolean) {
+            if (!node) return;
             delete node.IMGS_c;
             delete node.IMGS_c_resolved;
             delete node.IMGS_thumb;
@@ -85,36 +86,36 @@ export function createResolverMethods(
             delete node.IMGS_HD;
             delete node.IMGS_HD_stack;
             delete node.IMGS_fallback_zoom;
-            delete node.IMGS_ext;
+            delete (node as HTMLElement & { IMGS_ext?: unknown }).IMGS_ext;
             if (!keepAlbum) delete node.IMGS_album;
             if (node.localName !== "a") return;
-            var childNodes = node.querySelectorAll(
+            const childNodes = node.querySelectorAll<HTMLElement>(
                 'img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
             );
             if (childNodes.length)
-                [].forEach.call(childNodes, function (el) {
+                childNodes.forEach(function (el) {
                     if (el.IMGS_c) viewer.resetNode(el);
                 });
         },
 
-        getImages: function (el) {
-            var imgs, p;
-            var isHTMLElement = el && el instanceof win.HTMLElement;
+        getImages: function (el: any) {
+            let child, p;
+            const isHTMLElement = el && el instanceof win.HTMLElement;
             if (isHTMLElement)
                 if (el.childElementCount > 0 && el.childElementCount < 3) {
-                    imgs = el.firstElementChild;
-                    if (imgs.childElementCount && imgs.childElementCount < 4)
-                        if (imgs.firstElementChild.localName === "img")
-                            imgs = imgs.firstElementChild;
-                        else if (imgs.lastElementChild.localName === "img")
-                            imgs = imgs.lastElementChild;
+                    child = el.firstElementChild;
+                    if (child.childElementCount && child.childElementCount < 4)
+                        if (child.firstElementChild.localName === "img")
+                            child = child.firstElementChild;
+                        else if (child.lastElementChild.localName === "img")
+                            child = child.lastElementChild;
                     if (
-                        imgs.src &&
+                        child.src &&
                         !/\S/.test(el.textContent) &&
-                        el.offsetWidth - imgs.offsetWidth < 25 &&
-                        el.offsetHeight - imgs.offsetHeight < 25
+                        el.offsetWidth - child.offsetWidth < 25 &&
+                        el.offsetHeight - child.offsetHeight < 25
                     )
-                        el = imgs;
+                        el = child;
                 } else if (
                     !el.childElementCount &&
                     el.parentNode?.childElementCount <= 5 &&
@@ -144,7 +145,12 @@ export function createResolverMethods(
                 }
             const [topWinW, topWinH] = getTopWinSize();
             if (el.clientWidth > topWinW * 0.8 && el.clientHeight > topWinH * 0.8) return null;
-            imgs = { imgSRC_o: el.currentSrc || el.src || el.data || null };
+            const imgs: {
+                imgSRC_o?: string | null;
+                imgSRC?: string;
+                imgBG_o?: string | null;
+                imgBG?: string;
+            } = { imgSRC_o: el.currentSrc || el.src || el.data || null };
             if (!imgs.imgSRC_o && el.localName === "image") {
                 imgs.imgSRC_o = el.getAttributeNS("http://www.w3.org/1999/xlink", "href");
                 if (imgs.imgSRC_o) imgs.imgSRC_o = viewer.normalizeURL(imgs.imgSRC_o);
@@ -176,78 +182,98 @@ export function createResolverMethods(
                 }
             }
             if (!imgs.imgBG_o) return imgs.imgSRC ? imgs : null;
-            imgs.imgBG_o = imgs.imgBG_o.match(
+            const bgMatches = (imgs.imgBG_o ?? "").match(
                 /\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g
             );
-            if (!imgs.imgBG_o || imgs.imgBG_o.length !== 1) return imgs.imgSRC ? imgs : null;
-            el = imgs.imgBG_o[0];
-            imgs.imgBG_o = viewer.normalizeURL(el.slice(/'|"/.test(el[4]) ? 5 : 4));
-            imgs.imgBG = imgs.imgBG_o.replace(viewer.rgxHTTPs, "");
+            if (!bgMatches || bgMatches.length !== 1) return imgs.imgSRC ? imgs : null;
+            el = bgMatches[0];
+            const normalizedBg = viewer.normalizeURL(el.slice(/'|"/.test(el[4]) ? 5 : 4));
+            imgs.imgBG_o = normalizedBg;
+            imgs.imgBG = normalizedBg.replace(viewer.rgxHTTPs, "");
             return imgs;
         },
 
-        _replace: function (rule, addr, http, param, to, trg) {
-            var ret, i;
+        _replace: function (
+            rule: Record<string, any>,
+            addr: string,
+            http: string,
+            param: string,
+            to: unknown,
+            trg: HTMLElement
+        ) {
+            let i: number;
             if (typeof to === "function") viewer.node = trg;
-            var r = to ? addr.replace(rule[param], to) : addr;
+            const rRaw = to ? addr.replace(rule[param], to as string) : addr;
             if (typeof to === "function") {
-                if (r === "") return 2;
-                else if (r === "null") return null;
-                if (r.indexOf("\n", 7) > -1) {
-                    var prefixSuffix = addr.replace(rule[param], "\r").split("\r");
-                    r = r.trim().split(/[\n\r]+/g);
-                    ret = [];
-                    for (i = 0; i < r.length; ++i) {
-                        if (i > 0) r[i] = prefixSuffix[0] + r[i];
-                        if (i !== r.length - 1) r[i] += prefixSuffix[1];
-                        r[i] = viewer._replace(rule, r[i], http, param, "", trg);
-                        if (Array.isArray(r[i])) ret = ret.concat(r[i]);
-                        else ret.push(r[i]);
+                if (rRaw === "") return 2;
+                else if (rRaw === "null") return null;
+                if (rRaw.indexOf("\n", 7) > -1) {
+                    const prefixSuffix = addr.replace(rule[param], "\r").split("\r");
+                    const parts: unknown[] = rRaw.trim().split(/[\n\r]+/g);
+                    let retArr: unknown[] = [];
+                    for (i = 0; i < parts.length; ++i) {
+                        let part = parts[i] as string;
+                        if (i > 0) part = prefixSuffix[0] + part;
+                        if (i !== parts.length - 1) part += prefixSuffix[1];
+                        const replaced = viewer._replace(rule, part, http, param, "", trg);
+                        if (Array.isArray(replaced)) retArr = retArr.concat(replaced);
+                        else retArr.push(replaced);
                     }
-                    return ret.length > 1 ? ret : ret[0];
+                    return retArr.length > 1 ? retArr : retArr[0];
                 }
             }
+            let r = rRaw;
             if (
                 rule.dc &&
                 ((param === "link" && rule.dc !== 2) || (param === "img" && rule.dc > 1))
             )
                 r = decodeURIComponent(decodeURIComponent(r));
-            if (to[0] === "#" && r[0] !== "#") r = "#" + r.replace("#", "");
+            const toStr = typeof to === "string" ? to : "";
+            if (toStr[0] === "#" && r[0] !== "#") r = "#" + r.replace("#", "");
             r = viewer.httpPrepend(r, http);
-            ret = r.indexOf("#", 1);
-            if (ret > 1 && (ret = [ret, r.indexOf("#", ret + 1)])[1] > 1) {
-                ret = r.slice(ret[0], ret[1] + 1);
-                r = r.split(ret).join("#");
-                ret = ret.slice(1, -1).split(/ |%20/);
-            } else ret = false;
-            if (ret) {
+            const firstHash = r.indexOf("#", 1);
+            const secondHash = firstHash > 1 ? r.indexOf("#", firstHash + 1) : -1;
+            let tokens: string[] | null = null;
+            if (firstHash > 1 && secondHash > 1) {
+                const tokenBlock = r.slice(firstHash, secondHash + 1);
+                r = r.split(tokenBlock).join("#");
+                tokens = tokenBlock.slice(1, -1).split(/ |%20/);
+            }
+            if (tokens) {
                 if (r[0] === "#") {
                     r = r.slice(1);
                     addr = "#";
                 } else addr = "";
-                for (i = 0; i < ret.length; ++i) ret[i] = addr + r.replace("#", ret[i]);
-                r = ret.length > 1 ? ret : ret[0];
+                const expanded = tokens.map((tok) => addr + r.replace("#", tok));
+                return expanded.length > 1 ? expanded : expanded[0];
             }
             return r;
         },
-        replace: function (rule, addr, http, param, trg) {
-            var ret, i, j;
+        replace: function (
+            rule: Record<string, any>,
+            addr: string,
+            http: string,
+            param: string,
+            trg: HTMLElement & { IMGS_TRG?: HTMLElement }
+        ) {
+            let ret: unknown;
             if (viewer.toFunction(rule, "to") === false) return 1;
             if (trg.IMGS_TRG) trg = trg.IMGS_TRG;
             http = http.slice(0, http.length - addr.length);
             if (Array.isArray(rule.to)) {
-                ret = [];
-                for (i = 0; i < rule.to.length; ++i) {
-                    j = viewer._replace(rule, addr, http, param, rule.to[i], trg);
-                    if (Array.isArray(j)) ret = ret.concat(j);
-                    else ret.push(j);
+                const arr: unknown[] = [];
+                for (let i = 0; i < rule.to.length; ++i) {
+                    const j = viewer._replace(rule, addr, http, param, rule.to[i], trg);
+                    if (Array.isArray(j)) arr.push(...j);
+                    else arr.push(j);
                 }
+                ret = arr;
             } else if (rule.to) ret = viewer._replace(rule, addr, http, param, rule.to, trg);
             else ret = viewer.httpPrepend(addr, http);
             return ret;
         },
 
-        toFunction: function (rule, param, inline) {
+        toFunction: function (rule: any, param: string, inline?: boolean) {
             if (
                 typeof rule[param] !== "function" &&
                 (inline ? /^:\s*\S/ : /^:\n\s*\S/).test(rule[param])
@@ -259,15 +285,16 @@ export function createResolverMethods(
                             (inline ? "return " : "") +
                             rule[param].slice(1)
                     ).bind(ruleHost);
-                } catch (ex) {
-                    console.error(cfg.app?.name + ": " + param + " - " + ex.message);
-                    if (cfg.hz.debugRules) viewer.showMsg("❌ " + ex.message);
+                } catch (ex: unknown) {
+                    const msg = ex instanceof Error ? ex.message : String(ex);
+                    console.error(cfg.app?.name + ": " + param + " - " + msg);
+                    if (cfg.hz.debugRules) viewer.showMsg("❌ " + msg);
                     return false;
                 }
             }
         },
 
-        httpPrepend: function (url, preDomain) {
+        httpPrepend: function (url: string, preDomain?: string) {
             if (preDomain)
                 url = url.replace(/^(?!#?(?:https?:|\/\/|data:)|$)(#?)/, "$1" + preDomain);
             if (url[1] === "/")
@@ -277,17 +304,17 @@ export function createResolverMethods(
             return url;
         },
 
-        normalizeURL: function (url) {
+        normalizeURL: function (url: string) {
             if (url[1] === "/" && url[0] === "/") url = viewer.pageProtocol + url;
             viewer.HLP.href = url;
             return viewer.HLP.href;
         },
 
-        getBgUrl: function (str) {
+        getBgUrl: function (str: string) {
             return /.*(url\(['"]?([^)]*?)['"]?\))/.exec(str)?.[1];
         },
 
-        resolve: function (URL, rule, trg, nowait) {
+        resolve: function (URL: any, rule: any, trg: any, nowait?: boolean) {
             if (!trg || trg.IMGS_c) return false;
             if (trg.IMGS_c_resolved && typeof trg.IMGS_c_resolved.URL !== "string") return false;
             URL = URL.replace(rgxHash, "");
@@ -296,7 +323,8 @@ export function createResolverMethods(
                 URL = cache.getAlbum(URL);
                 return URL[URL[0]][0];
             }
-            var params, i;
+            let params: any;
+            let i: number;
             if (rule.rule) {
                 params = rule;
                 rule = params.rule;
@@ -308,9 +336,10 @@ export function createResolverMethods(
                 delete rule.$;
                 params.rule = rule;
             }
-            if (cfg.sieve[rule.id].res === 1) rule.req_res = true;
+            const sieveArr = cfg.sieve as Record<string | number, any>;
+            if (sieveArr[rule.id].res === 1) rule.req_res = true;
             else if (rule.skip_resolve)
-                if (typeof cfg.sieve[rule.id].res === "function") {
+                if (typeof sieveArr[rule.id].res === "function") {
                     params.url = [URL];
                     viewer.onMessage({
                         cmd: "resolved",
@@ -340,21 +369,22 @@ export function createResolverMethods(
                         id: viewer.resolving.push(trg) - 1
                     });
                 },
-                viewer.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay))
+                viewer.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay ?? 0))
             );
             return null;
         },
 
-        find: function (trg, x, y, srcOnly) {
-            var i = 0,
+        find: function (trg: any, x?: number, y?: number, srcOnly?: boolean) {
+            let i = 0,
                 n = trg,
-                ret = false,
-                URL,
-                rule,
-                imgs,
-                use_img,
-                tmp_el,
-                attrModNode;
+                ret: any = false,
+                URL: any,
+                rule: any,
+                imgs: any,
+                use_img: any,
+                tmp_el: any,
+                attrModNode: any;
+            const sieveList = cfg.sieve as Record<string | number, any>;
             do {
                 if (n.nodeType !== undefined) {
                     if (n.nodeType !== 1 || n === doc.body) break;
@@ -423,7 +453,7 @@ export function createResolverMethods(
                 }
                 URL = n.href.replace(viewer.rgxHTTPs, "");
                 if (imgs && (URL === imgs.imgSRC || URL === imgs.imgBG)) break;
-                for (i = 0; (rule = cfg.sieve[i]); ++i) {
+                for (i = 0; (rule = sieveList[i]); ++i) {
                     if (!(rule.link && rule.link.test(URL))) {
                         if (!rule.img) continue;
                         tmp_el = rule.img.test(URL);
@@ -507,7 +537,7 @@ export function createResolverMethods(
                         i = 0;
                         use_img = [];
                     }
-                    for (; (rule = cfg.sieve[i]); ++i) {
+                    for (; (rule = sieveList[i]); ++i) {
                         let mImg = "";
                         if (
                             use_img[0] ||

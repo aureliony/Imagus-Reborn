@@ -64,11 +64,11 @@ export function createEventController(
         viewer.resize(delta, wheelLastXY);
     }
 
-    function viewportDimensions(targetDoc) {
-        let d = targetDoc || doc;
-        d = (d.compatMode === "BackCompat" && d.body) || d.documentElement;
-        const w = d.clientWidth;
-        const h = d.clientHeight;
+    function viewportDimensions(targetDoc?: Document) {
+        const d = targetDoc || doc;
+        const rootEl = (d.compatMode === "BackCompat" && d.body) || d.documentElement;
+        const w = rootEl.clientWidth;
+        const h = rootEl.clientHeight;
         if (targetDoc) return { width: w, height: h };
         if (w === winW && h === winH) return;
         winW = w;
@@ -77,36 +77,37 @@ export function createEventController(
         topWinH = h;
     }
 
-    function releaseFreeze(e) {
+    function releaseFreeze(e?: MouseEvent | Event) {
         if (typeof viewer.freeze === "number") {
             viewer.freeze = !isDisabled();
             return;
         }
-        if (e.type === "mouseup") {
-            const target = e.composedPath?.()[0];
-            if ([1, 3, 4].includes(e.button)) {
-                if (e.button === 1 && viewer.TBAR?.contains(target)) {
+        if (e && e.type === "mouseup") {
+            const me = e as MouseEvent;
+            const target = me.composedPath?.()[0] as Node | undefined;
+            if ([1, 3, 4].includes(me.button)) {
+                if (me.button === 1 && target && viewer.TBAR?.contains(target)) {
                     // middle click on the toolbar
-                    viewer.tbarClick(e);
+                    viewer.tbarClick(me);
                 } else {
-                    viewer.key_action(e);
+                    viewer.key_action(me);
                 }
                 return;
             }
-            if (target !== viewer.ROOT || viewer.fullZm || e.button !== 0) return;
-            if (e.ctrlKey || e.shiftKey || e.altKey) return;
-            if (viewer.md_x !== e.clientX || viewer.md_y !== e.clientY) return;
+            if (target !== viewer.ROOT || viewer.fullZm || me.button !== 0) return;
+            if (me.ctrlKey || me.shiftKey || me.altKey) return;
+            if (viewer.md_x !== me.clientX || viewer.md_y !== me.clientY) return;
             viewer.reset(true);
             return;
         }
         if (viewer.keyup_freeze_on) viewer.keyup_freeze();
     }
 
-    function onMouseDown(e) {
+    function onMouseDown(e: MouseEvent & { fromIframe?: boolean }) {
         if (!cfg || !e.isTrusted || viewer.state < 0) return;
         const root = doc.compatMode && doc.compatMode[0] === "B" ? doc.body : doc.documentElement;
         if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) return;
-        const target = e.composedPath?.()[0];
+        const target = e.composedPath?.()[0] as (HTMLElement & { href?: string }) | undefined;
 
         const isRightButton = e.button === 2;
         let shouldFreeze =
@@ -149,7 +150,7 @@ export function createEventController(
             if (viewer.iFrame) {
                 sendRuntimeMessage({
                     cmd: "from_frame",
-                    event: serializeEvent(e)
+                    event: serializeEvent(e as unknown as Record<string, unknown>)
                 });
             }
 
@@ -185,14 +186,14 @@ export function createEventController(
         viewer.md_x = e.clientX;
         viewer.md_y = e.clientY;
 
-        if (target?.href || target?.parentNode?.href) {
+        if (target?.href || (target?.parentNode as (Node & { href?: string }) | null)?.href) {
             e.preventDefault();
         }
 
         if (viewer.iFrame) {
             sendRuntimeMessage({
                 cmd: "from_frame",
-                event: serializeEvent(e)
+                event: serializeEvent(e as unknown as Record<string, unknown>)
             });
             return;
         }
@@ -219,7 +220,7 @@ export function createEventController(
         }
     }
 
-    function onContextMenu(e) {
+    function onContextMenu(e: MouseEvent & { fromIframe?: boolean }) {
         if (viewer.state < 0) return;
 
         if (e.button === 2) {
@@ -286,7 +287,8 @@ export function createEventController(
             const tags = ["IMG", "VIDEO", "SVG", "CANVAS", "EMBED", "OBJECT", "AREA"];
             const elements = getElementsFromPoint(e.clientX, e.clientY) || [];
             const target =
-                elements.find((el) => tags.includes(el?.nodeName?.toUpperCase())) || elements[0];
+                elements.find((el: Element) => tags.includes(el?.nodeName?.toUpperCase())) ||
+                elements[0];
             if (!target) return;
             const imgSrc =
                 checkIMG(target) || checkBG(win.getComputedStyle(target).backgroundImage);
@@ -302,7 +304,7 @@ export function createEventController(
     }
 
     const methods = {
-        onVisibilityChange: function (e) {
+        onVisibilityChange: function (e: Event) {
             if (doc.hidden) {
                 viewer.setCursorHint(false);
                 if (!viewer.fullZm && viewer.fireHide)
@@ -312,10 +314,10 @@ export function createEventController(
             }
         },
 
-        onPageScroll: function (e) {
+        onPageScroll: function (e?: Event) {
             if (e) {
                 if (viewer.fullZm) return;
-                if (!e.target.IMGS_ && e.target !== viewer.ROOT) {
+                if (!(e.target as HTMLElement | null)?.IMGS_ && e.target !== viewer.ROOT) {
                     if (viewer.lastScrollTRG && viewer.lastScrollTRG !== e.target) {
                         viewer.lastScrollTRG = false;
                     } else if (viewer.lastScrollTRG !== false) {
@@ -332,7 +334,7 @@ export function createEventController(
             win.addEventListener("mousemove", methods.mover, true);
         },
 
-        mover: function (e) {
+        mover: function (e: MouseEvent) {
             if (viewer.x === e.clientX && viewer.y === e.clientY) return;
             win.removeEventListener("mousemove", methods.mover, true);
             if (viewer.keyup_freeze_on) {
@@ -347,11 +349,22 @@ export function createEventController(
             viewer.lastScrollTRG = null;
         },
 
-        shouldScroll: function (e, target) {
+        shouldScroll: function (
+            e?:
+                | (Event & {
+                      clientX?: number;
+                      clientY?: number;
+                      altKey?: boolean;
+                      shiftKey?: boolean;
+                      ctrlKey?: boolean;
+                  })
+                | null,
+            target?: Element | null
+        ) {
             const gap = 100;
             const x = e?.clientX ?? viewer.x;
             const y = e?.clientY ?? viewer.y;
-            target ||= e?.target;
+            target ||= e?.target instanceof Element ? e.target : null;
             const isScroll =
                 viewer.TRG &&
                 cfg.hz.pileWheel &&
@@ -396,7 +409,7 @@ export function createEventController(
             );
         },
 
-        onWheel: function (e) {
+        onWheel: function (e: WheelEvent & { wheelDelta?: number; wheelDeltaX?: number }) {
             viewer.lastEvent = e;
             if (e.clientX >= winW || e.clientY >= winH || viewer.state < 0) return;
             const target =
@@ -412,7 +425,7 @@ export function createEventController(
                 return;
             }
 
-            let d = cfg.hz.scrollDelay;
+            let d: number | boolean | null = cfg.hz.scrollDelay ?? 0;
             if (viewer.state > 2 && d >= 20)
                 if (e.timeStamp - (viewer.lastScrollTime || 0) < d) d = null;
                 else viewer.lastScrollTime = e.timeStamp;
@@ -435,7 +448,7 @@ export function createEventController(
             } else if (viewer.galleryState === 2 && viewer.GLR.contains(target) && e.ctrlKey) {
                 pdsp(e);
                 cfg.hz.galleryGridSize = Math.round(
-                    cfg.hz.galleryGridSize * (e.deltaY < 0 ? 1.25 : 1 / 1.25)
+                    (cfg.hz.galleryGridSize ?? 150) * (e.deltaY < 0 ? 1.25 : 1 / 1.25)
                 );
                 Port.send({
                     cmd: "savePrefs",
@@ -456,9 +469,9 @@ export function createEventController(
                         let rawDelta;
                         if (cfg.hz.pileWheel === 2) {
                             if (!e.deltaX && !e.wheelDeltaX) return;
-                            rawDelta = e.deltaX || -e.wheelDeltaX || 0;
+                            rawDelta = e.deltaX || -(e.wheelDeltaX ?? 0) || 0;
                         } else {
-                            rawDelta = e.deltaY || -e.wheelDelta || 0;
+                            rawDelta = e.deltaY || -(e.wheelDelta ?? 0) || 0;
                         }
                         albumDeltaAccum += rawDelta;
                         clearTimeout(albumDeltaTimer);
@@ -472,8 +485,8 @@ export function createEventController(
                     } else {
                         if (cfg.hz.pileWheel === 2) {
                             if (!e.deltaX && !e.wheelDeltaX) return;
-                            d = (e.deltaX || -e.wheelDeltaX) > 0;
-                        } else d = (e.deltaY || -e.wheelDelta) > 0;
+                            d = (e.deltaX || -(e.wheelDeltaX ?? 0)) > 0;
+                        } else d = (e.deltaY || -(e.wheelDelta ?? 0)) > 0;
                         viewer.album(d ? 1 : -1, true);
                     }
                 }
@@ -486,12 +499,12 @@ export function createEventController(
                     wheelLastXY = viewer.fullZm > 1 ? xy_img : null;
 
                     if (cfg.hz.smoothScroll) {
-                        wheelDeltaAccum += e.deltaY || -e.wheelDelta || 0;
+                        wheelDeltaAccum += e.deltaY || -(e.wheelDelta ?? 0) || 0;
                         if (!wheelRAF) {
                             wheelRAF = requestAnimationFrame(applyAccumulatedZoom);
                         }
                     } else {
-                        viewer.resize((e.deltaY || -e.wheelDelta) > 0 ? "-" : "+", xy_img);
+                        viewer.resize((e.deltaY || -(e.wheelDelta ?? 0)) > 0 ? "-" : "+", xy_img);
                     }
                 }
                 pdsp(e);
@@ -501,16 +514,17 @@ export function createEventController(
             viewer.reset();
         },
 
-        m_leave: function (e) {
+        m_leave: function (e?: MouseEvent) {
             viewer.setCursorHint(false);
-            if (viewer.fullZm || !viewer.fireHide || e?.relatedTarget || viewer.iFrame) return;
+            if (!e || viewer.fullZm || !viewer.fireHide || e.relatedTarget || viewer.iFrame) return;
             if (viewer.x === e.clientX && viewer.y === e.clientY) return;
             methods.m_over({ relatedTarget: viewer.TRG, clientX: e.clientX, clientY: e.clientY });
         },
 
-        m_over: function (e) {
+        m_over: function (e: any) {
+            const freezeKey = cfg._freezeTriggerEventKey ?? "";
             if (
-                (isDisabled() && (viewer.freeze || e[cfg._freezeTriggerEventKey])) ||
+                (isDisabled() && (viewer.freeze || (freezeKey && e[freezeKey]))) ||
                 viewer.state < 0 ||
                 viewer.fullZm ||
                 (doc.fullscreenElement && doc.fullscreenElement !== viewer.ROOT)
@@ -519,7 +533,7 @@ export function createEventController(
             }
 
             let src, trg, cachedSrc;
-            const isFrozen = viewer.freeze && !isDisabled() && !e[cfg._freezeTriggerEventKey];
+            const isFrozen = viewer.freeze && !isDisabled() && !(freezeKey && e[freezeKey]);
 
             if (e.target === viewer.ROOT) return;
 
@@ -615,7 +629,7 @@ export function createEventController(
                 savePointerPos(e);
                 if (
                     !isFrozen &&
-                    (!cfg.hz.waitHide || cfg.hz.delay < 15) &&
+                    (!cfg.hz.waitHide || (cfg.hz.delay ?? 0) < 15) &&
                     ((viewer.fireHide && viewer.state > 2) ||
                         viewer.state === 2 ||
                         (viewer.hideTime && Date.now() - viewer.hideTime < 200))
@@ -632,7 +646,7 @@ export function createEventController(
                     if (viewer.hideTime) viewer.hideTime = 0;
                 }
                 viewer.fireHide = true;
-                if (cfg.hz.markOnHovered && (isFrozen || cfg.hz.delay >= 25)) {
+                if (cfg.hz.markOnHovered && (isFrozen || (cfg.hz.delay ?? 0) >= 25)) {
                     if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
                         viewer.lastTRGStyle.cursor = trg.style.cursor;
                         if (cfg.hz.cursorHintsOnHovered) {
@@ -652,9 +666,9 @@ export function createEventController(
                 enableUntilPageReload();
                 const delay =
                     (viewer.state === 2 || viewer.hideTime) && cfg.hz.waitHide
-                        ? Math.max(viewer.anim.maxDelay, cfg.hz.delay)
-                        : cfg.hz.delay;
-                if (delay) timers.setTimeout("preview", methods.load, delay);
+                        ? Math.max(viewer.anim.maxDelay, cfg.hz.delay ?? 0)
+                        : (cfg.hz.delay ?? 0);
+                if (delay) timers.setTimeout("preview", () => methods.load(viewer.SRC), delay);
                 else methods.load(viewer.SRC);
             } else if (trg.shadowRoot) {
                 if (!trg.IMGS_m_over) {
@@ -669,7 +683,7 @@ export function createEventController(
             }
         },
 
-        load: function (src) {
+        load: function (src: unknown) {
             if ((cfg.hz.waitHide || !isDisabled()) && viewer.anim.maxDelay && !viewer.iFrame)
                 win.addEventListener("mousemove", methods.m_move, true);
             if (!viewer.TRG) return;
@@ -691,10 +705,12 @@ export function createEventController(
                 viewer.lastTRGStyle.cursor = null;
                 viewer.setCursorHint();
             }
-            if (src === null || (src && src.params) || src === false) {
+            const srcObj =
+                src && typeof src === "object" ? (src as { URL?: string; params?: unknown }) : null;
+            if (src === null || srcObj?.params || src === false) {
                 if (
                     src === false ||
-                    (src && (src = viewer.resolve(src.URL, src.params, viewer.TRG)) === 1)
+                    (srcObj && (src = viewer.resolve(srcObj.URL, srcObj.params, viewer.TRG)) === 1)
                 ) {
                     viewer.create();
                     viewer.show("R_js");
@@ -721,7 +737,7 @@ export function createEventController(
             viewer.set(src);
         },
 
-        m_move: function (e, incrementalZoom) {
+        m_move: function (e?: any, incrementalZoom?: boolean) {
             if (
                 (e && viewer.x === e.clientX && viewer.y === e.clientY) ||
                 viewer.state < 0 ||
@@ -788,7 +804,7 @@ export function createEventController(
                         }
                         w = e[2] || parseInt(viewer.DIV.style.width, 10);
                         h = parseInt(
-                            w * (h || viewer.CNT.naturalHeight / viewer.CNT.naturalWidth),
+                            String(w * (h || viewer.CNT.naturalHeight / viewer.CNT.naturalWidth)),
                             10
                         );
                         ({ w, h } = computeFullZoomBox({
@@ -825,7 +841,7 @@ export function createEventController(
                         const boxWidth = w + wpb;
                         const boxHeight = h + hpb;
                         const shift = rot ? (boxHeight - boxWidth) / 2 : 0;
-                        const fit = (position, space) =>
+                        const fit = (position: number, space: number) =>
                             Math.max(Math.min(position, Math.max(0, space)), Math.min(0, space));
                         x = fit(x + ml - shift, winW - (rot ? boxHeight : boxWidth)) + shift - ml;
                         y = fit(y + mt + shift, winH - (rot ? boxWidth : boxHeight)) - shift - mt;
@@ -842,7 +858,15 @@ export function createEventController(
             }
             viewer.setCursorHint(e);
             savePointerPos(e);
-            if (viewer.freeze && !isDisabled() && !e[cfg._freezeTriggerEventKey]) return;
+            if (
+                viewer.freeze &&
+                !isDisabled() &&
+                !(
+                    cfg._freezeTriggerEventKey &&
+                    (e as Record<string, unknown>)[cfg._freezeTriggerEventKey]
+                )
+            )
+                return;
             if (viewer.state < 3) {
                 if (cfg.hz.delayOnIdle && viewer.fireHide !== 1 && viewer.state < 2) {
                     timers.clear("resolver");
@@ -869,7 +893,7 @@ export function createEventController(
                 cfg.hz.move &&
                 viewer.state > 2 &&
                 !timers.has("m_move") &&
-                (viewer.state === 3 || cfg.hz.placement < 2 || cfg.hz.placement > 3)
+                (viewer.state === 3 || (cfg.hz.placement ?? 0) < 2 || (cfg.hz.placement ?? 0) > 3)
             )
                 timers.requestFrame("m_move", methods.m_move_show, win.requestAnimationFrame);
         },
@@ -906,10 +930,10 @@ export function createEventController(
         viewportDimensions,
         resetWheelState,
         getMdownstart: () => mdownstart,
-        setMdownstart: (v) => {
+        setMdownstart: (v: number | boolean | null) => {
             mdownstart = v;
         },
-        getWinSize: () => [winW, winH],
-        getTopWinSize: () => [topWinW, topWinH]
+        getWinSize: (): [number, number] => [winW, winH],
+        getTopWinSize: (): [number, number] => [topWinW, topWinH]
     };
 }

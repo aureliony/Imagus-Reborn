@@ -13,52 +13,103 @@ import { input_changes, syncSaveAlert, $ } from "./options.ts";
 // The overlap analysis in keybindings.js has two severities: a "conflict" (a binding that can
 // never run) and an "overlap" (one that runs in some contexts but not others).  Users see
 // overlaps as "shared" keys, since sharing a key across contexts is a feature, not a problem.
+interface ShortcutBinding {
+    key: string;
+    when: string;
+}
+
+interface ShortcutActionDef {
+    id: string;
+    group: string;
+    labelMessage: string;
+    labelSubstitutions?: string[];
+    when?: string;
+}
+
+interface ShortcutGroupDef {
+    id: string;
+    labelMessage: string;
+}
+
+interface OverlapFinding {
+    chord: string;
+    actionId: string;
+    severity: string;
+    shadowedBy: string[];
+    isActivationTrigger?: boolean;
+}
+
+interface ShortcutFilter {
+    value: string;
+    labelMessage: string;
+    matches: (actionId: string) => boolean;
+}
+
+type RecordingTarget = { forSearch: true } | { forSearch?: false; actionId: string };
+
+interface ShortcutEditorElements {
+    search: HTMLInputElement;
+    clearSearch: HTMLButtonElement;
+    recordSearch: HTMLButtonElement;
+    actionFilter: HTMLSelectElement;
+    shortcutFilter: HTMLSelectElement;
+    summary: HTMLDivElement;
+    clearFilters: HTMLButtonElement;
+    list: HTMLDivElement;
+    searchField: HTMLSpanElement;
+}
+
 export const ShortcutEditor = (() => {
     const isMac = /Mac/.test(navigator.platform);
 
     // Looks up a string in the extension's messages (_locales/*/messages.json), substituting
     // $1, $2, and so on.
-    const localize = (name, ...substitutions) =>
+    const localize = (name: string, ...substitutions: unknown[]) =>
         chrome.i18n.getMessage(name, substitutions.map(String));
-    const formatChord = (chord) => Keybindings.formatChord(chord, { mac: isMac, localize });
-    const actionLabel = (action) =>
+    const formatChord = (chord: string) => Keybindings.formatChord(chord, { mac: isMac, localize });
+    const actionLabel = (action: ShortcutActionDef) =>
         localize(action.labelMessage, ...(action.labelSubstitutions || []));
-    const groupLabel = (group) => localize(group.labelMessage);
+    const groupLabel = (group: ShortcutGroupDef) => localize(group.labelMessage);
     // "A", "A and B", "A and B and C"
-    const joinWithAnd = (items) =>
-        items.reduce(
+    const joinWithAnd = (items: string[]) =>
+        items.reduce<string | null>(
             (joined, item) =>
                 joined === null ? item : localize("SC_EDITOR_LIST_AND", joined, item),
             null
         ) ?? "";
 
-    let savedOverrides = {};
+    let savedOverrides: Record<string, unknown> = {};
     // action ID → [{ key, when }], for every known action
-    let workingBindings = new Map();
+    let workingBindings = new Map<string, ShortcutBinding[]>();
     // overrides for actions this version doesn't know (written by a newer version), kept as-is
-    let unknownOverrides = {};
-    let recording = null;
-    let chordFilter = null;
-    let elements = {};
+    let unknownOverrides: Record<string, unknown> = {};
+    let recording: RecordingTarget | null = null;
+    let chordFilter: string | null = null;
+    const elements = {} as ShortcutEditorElements;
     // the latest overlap analysis, indexed by the action on each side of every finding: the action
     // whose binding is shadowed, and the actions whose same binding takes priority over it
-    let shadowedFindingsByAction = new Map();
-    let winningFindingsByAction = new Map();
+    let shadowedFindingsByAction = new Map<string, OverlapFinding[]>();
+    let winningFindingsByAction = new Map<string, OverlapFinding[]>();
     // action ID → whether the user expanded (true) or collapsed (false) its issues; forgotten
     // whenever the status menu changes, so that menu's default applies again
-    let issuesOpenByAction = new Map();
-    let lastStatusFilter = null;
+    const issuesOpenByAction = new Map<string, boolean>();
+    let lastStatusFilter: string | null = null;
 
-    function element(tag, attributes = {}, children = []) {
+    function element<K extends keyof HTMLElementTagNameMap>(
+        tag: K,
+        attributes: Record<string, unknown> = {},
+        children: Array<Node | string | false | null | undefined> = []
+    ): HTMLElementTagNameMap[K] {
         const node = document.createElement(tag);
         for (const [name, value] of Object.entries(attributes)) {
             if (value === undefined || value === false) continue;
-            if (name === "text") node.textContent = value;
-            else if (name === "className") node.className = value;
-            else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
-            else node.setAttribute(name, value === true ? "" : value);
+            if (name === "text") node.textContent = String(value);
+            else if (name === "className") node.className = String(value);
+            else if (name.startsWith("on") && typeof value === "function")
+                node.addEventListener(name.slice(2), value as EventListener);
+            else node.setAttribute(name, value === true ? "" : String(value));
         }
-        for (const child of [].concat(children)) {
+        for (const child of children) {
             if (child) node.append(child);
         }
         return node;
@@ -68,7 +119,17 @@ export const ShortcutEditor = (() => {
     // listens for a key.  Used beside the search field and in each action row.  With a label,
     // the label comes first, and the icon gets a wrapper that draws the search field's divider
     // between them.
-    function recordButton({ className = "", label, title, onclick }) {
+    function recordButton({
+        className = "",
+        label,
+        title,
+        onclick
+    }: {
+        className?: string;
+        label?: string;
+        title: string;
+        onclick: () => void;
+    }): HTMLButtonElement {
         // drawn with CSS
         const icon = element("span", { className: "shortcut-record-icon" });
         return element(
@@ -94,7 +155,7 @@ export const ShortcutEditor = (() => {
 
     // A listening field: a read-only text field showing the listening prompt, with a stop
     // button inside its trailing edge, matching the search field while it listens.
-    function listeningField(description, onStop) {
+    function listeningField(description: string, onStop: () => void): HTMLSpanElement {
         const stopButton = recordButton({
             className: "listening",
             title: localize("SC_EDITOR_STOP_LISTENING"),
@@ -112,7 +173,7 @@ export const ShortcutEditor = (() => {
         ]);
     }
 
-    function init(container) {
+    function init(container: HTMLElement) {
         elements.search = element("input", {
             type: "search",
             id: "shortcut_search",
@@ -197,11 +258,14 @@ export const ShortcutEditor = (() => {
         );
     }
 
-    function load(overrides) {
+    function load(overrides: unknown) {
         savedOverrides = Keybindings.sanitizeOverrides(overrides);
         const keymap = Keybindings.createKeymap(savedOverrides);
         workingBindings = new Map(
-            Keybindings.ACTIONS.map((action) => [action.id, keymap.bindingsFor(action.id)])
+            Keybindings.ACTIONS.map((action) => [
+                action.id,
+                keymap.bindingsFor(action.id) as ShortcutBinding[]
+            ])
         );
         unknownOverrides = Object.fromEntries(
             Object.entries(savedOverrides).filter(([actionId]) => !Keybindings.getAction(actionId))
@@ -221,41 +285,44 @@ export const ShortcutEditor = (() => {
         return { ...unknownOverrides, ...Keybindings.overridesFromBindings(bindingsByAction) };
     }
 
-    function isModified(actionId) {
+    function isModified(actionId: string) {
         return !Keybindings.bindingsEqual(
-            workingBindings.get(actionId),
+            workingBindings.get(actionId) || [],
             Keybindings.defaultBindings(actionId)
         );
     }
 
     // Tells the options page whether there are unsaved shortcut changes, so it can highlight Save.
     function reportChanges() {
-        const hasUnsavedChanges = !Keybindings.overridesEqual(getOverrides(), savedOverrides);
+        const hasUnsavedChanges = !Keybindings.overridesEqual(
+            getOverrides() as Parameters<typeof Keybindings.overridesEqual>[0],
+            savedOverrides as Parameters<typeof Keybindings.overridesEqual>[1]
+        );
         if (hasUnsavedChanges) input_changes.keybindings = true;
         else delete input_changes.keybindings;
         syncSaveAlert();
     }
 
-    function updateBindings(actionId, bindings) {
+    function updateBindings(actionId: string, bindings: ShortcutBinding[]) {
         workingBindings.set(actionId, bindings);
         render();
         reportChanges();
     }
 
     // Adds a binding, unless the action already has it.  Returns whether it was added.
-    function addBinding(actionId, chord) {
-        const bindings = workingBindings.get(actionId);
+    function addBinding(actionId: string, chord: string) {
+        const bindings = workingBindings.get(actionId) || [];
         if (bindings.some((binding) => binding.key === chord)) return false;
         updateBindings(actionId, [...bindings, { key: chord, when: "" }]);
         return true;
     }
 
     // Briefly highlights a binding the action already has, when it's recorded again.
-    function flashBinding(actionId, chord) {
-        const rowElement = [...elements.list.querySelectorAll(".shortcut-row")].find(
+    function flashBinding(actionId: string, chord: string) {
+        const rowElement = [...elements.list.querySelectorAll<HTMLElement>(".shortcut-row")].find(
             (candidate) => candidate.dataset.action === actionId
         );
-        const chip = [...(rowElement?.querySelectorAll(".shortcut-chip") || [])].find(
+        const chip = [...(rowElement?.querySelectorAll<HTMLElement>(".shortcut-chip") || [])].find(
             (candidate) => candidate.dataset.chord === chord
         );
         if (!chip) return;
@@ -266,21 +333,24 @@ export const ShortcutEditor = (() => {
         chip.addEventListener("animationend", () => chip.classList.remove("flash"), { once: true });
     }
 
-    function removeBinding(actionId, chord) {
+    function removeBinding(actionId: string, chord: string) {
         updateBindings(
             actionId,
-            workingBindings.get(actionId).filter((binding) => binding.key !== chord)
+            (workingBindings.get(actionId) || []).filter((binding) => binding.key !== chord)
         );
     }
 
-    function resetAction(actionId) {
-        updateBindings(actionId, Keybindings.defaultBindings(actionId));
+    function resetAction(actionId: string) {
+        updateBindings(actionId, Keybindings.defaultBindings(actionId) as ShortcutBinding[]);
     }
 
     function resetAll() {
         if (!confirm(localize("SC_EDITOR_RESET_ALL_CONFIRM"))) return;
         for (const action of Keybindings.ACTIONS)
-            workingBindings.set(action.id, Keybindings.defaultBindings(action.id));
+            workingBindings.set(
+                action.id,
+                Keybindings.defaultBindings(action.id) as ShortcutBinding[]
+            );
         unknownOverrides = {};
         render();
         reportChanges();
@@ -288,10 +358,10 @@ export const ShortcutEditor = (() => {
 
     // MARK: ---- Filtering ----
 
-    const hasBindings = (actionId) => workingBindings.get(actionId).length > 0;
+    const hasBindings = (actionId: string) => (workingBindings.get(actionId) || []).length > 0;
 
     // Whether the action is on either side of a finding, optionally of one severity.
-    function isInvolved(actionId, severity) {
+    function isInvolved(actionId: string, severity?: string) {
         const findings = [
             ...(shadowedFindingsByAction.get(actionId) || []),
             ...(winningFindingsByAction.get(actionId) || [])
@@ -302,7 +372,7 @@ export const ShortcutEditor = (() => {
     // The two filter menus' options, in order.  `null` is a separator.  The first option of each
     // menu filters nothing, and is its default.  An action is listed when it matches both menus
     // and the search.
-    const ACTION_FILTERS = [
+    const ACTION_FILTERS: Array<ShortcutFilter | null> = [
         { value: "all", labelMessage: "SC_EDITOR_FILTER_ALL", matches: () => true },
         {
             value: "modified",
@@ -315,7 +385,7 @@ export const ShortcutEditor = (() => {
             matches: (actionId) => !isModified(actionId)
         }
     ];
-    const SHORTCUT_FILTERS = [
+    const SHORTCUT_FILTERS: Array<ShortcutFilter | null> = [
         { value: "any", labelMessage: "SC_EDITOR_FILTER_ANY_STATUS", matches: () => true },
         null,
         {
@@ -351,7 +421,7 @@ export const ShortcutEditor = (() => {
         }
     ];
 
-    function filterMenu(id, description, filters) {
+    function filterMenu(id: string, description: string, filters: Array<ShortcutFilter | null>) {
         const options = filters.map((filter) =>
             filter
                 ? element("option", { value: filter.value, text: localize(filter.labelMessage) })
@@ -364,8 +434,9 @@ export const ShortcutEditor = (() => {
         );
     }
 
-    function selectedFilter(menu, filters) {
-        return filters.find((filter) => filter?.value === menu.value) ?? filters[0];
+    function selectedFilter(menu: HTMLSelectElement, filters: Array<ShortcutFilter | null>) {
+        return (filters.find((filter) => filter?.value === menu.value) ??
+            filters[0]) as ShortcutFilter;
     }
 
     function clearFilters() {
@@ -377,23 +448,23 @@ export const ShortcutEditor = (() => {
         render();
     }
 
-    function showShortcutStatus(value) {
+    function showShortcutStatus(value: string) {
         elements.shortcutFilter.value = value;
         render();
     }
 
-    function matchesFilters(action) {
+    function matchesFilters(action: ShortcutActionDef) {
         if (!selectedFilter(elements.actionFilter, ACTION_FILTERS).matches(action.id)) return false;
         if (!selectedFilter(elements.shortcutFilter, SHORTCUT_FILTERS).matches(action.id))
             return false;
-        const bindings = workingBindings.get(action.id);
+        const bindings = workingBindings.get(action.id) || [];
         if (chordFilter) return bindings.some((binding) => binding.key === chordFilter);
         const query = elements.search.value.trim().toLowerCase();
         if (!query) return true;
         const group = Keybindings.GROUPS.find((candidate) => candidate.id === action.group);
         const searchableText = [
             actionLabel(action),
-            groupLabel(group),
+            group ? groupLabel(group) : "",
             ...bindings.flatMap((binding) => [binding.key, formatChord(binding.key)])
         ]
             .join("  ")
@@ -403,24 +474,33 @@ export const ShortcutEditor = (() => {
 
     // MARK: ---- Rendering ----
 
-    function isDefaultBinding(actionId, chord) {
-        return Keybindings.defaultBindings(actionId).some((binding) => binding.key === chord);
+    function isDefaultBinding(actionId: string, chord: string) {
+        return (Keybindings.defaultBindings(actionId) as ShortcutBinding[]).some(
+            (binding) => binding.key === chord
+        );
     }
 
     // Finds the bindings that share a key with a higher-priority action.  Overlaps where every
     // binding involved is a default are left out, because the defaults are designed that way.
-    function analyze() {
-        const settings = { singleArrowSeek: !!$("hz_singleArrowTimeJumpInAlbum")?.checked };
-        const findings = Keybindings.analyzeOverlaps(
-            Keybindings.createKeymap(getOverrides()),
-            settings
+    function analyze(): OverlapFinding[] {
+        const settings = {
+            singleArrowSeek: !!($("hz_singleArrowTimeJumpInAlbum") as HTMLInputElement | null)
+                ?.checked
+        };
+        const findings = (
+            Keybindings.analyzeOverlaps(
+                Keybindings.createKeymap(getOverrides()),
+                settings
+            ) as OverlapFinding[]
         ).filter(
             (finding) =>
                 finding.severity === "conflict" ||
                 !isDefaultBinding(finding.actionId, finding.chord) ||
                 finding.shadowedBy.some((winnerId) => !isDefaultBinding(winnerId, finding.chord))
         );
-        const activationTrigger = document.querySelector('[name="hz_actTrigger"]')?.value;
+        const activationTrigger = (
+            document.querySelector('[name="hz_actTrigger"]') as HTMLSelectElement | null
+        )?.value;
         if (activationTrigger && activationTrigger !== "0") {
             for (const [actionId, bindings] of workingBindings) {
                 if (bindings.some((binding) => binding.key === activationTrigger)) {
@@ -437,13 +517,19 @@ export const ShortcutEditor = (() => {
         shadowedFindingsByAction = new Map();
         winningFindingsByAction = new Map();
         for (const finding of findings) {
-            if (!shadowedFindingsByAction.has(finding.actionId))
-                shadowedFindingsByAction.set(finding.actionId, []);
-            shadowedFindingsByAction.get(finding.actionId).push(finding);
+            let list = shadowedFindingsByAction.get(finding.actionId);
+            if (!list) {
+                list = [];
+                shadowedFindingsByAction.set(finding.actionId, list);
+            }
+            list.push(finding);
             for (const winnerId of finding.shadowedBy) {
-                if (!winningFindingsByAction.has(winnerId))
-                    winningFindingsByAction.set(winnerId, []);
-                winningFindingsByAction.get(winnerId).push(finding);
+                let winList = winningFindingsByAction.get(winnerId);
+                if (!winList) {
+                    winList = [];
+                    winningFindingsByAction.set(winnerId, winList);
+                }
+                winList.push(finding);
             }
         }
         return findings;
@@ -468,7 +554,7 @@ export const ShortcutEditor = (() => {
         }
     ];
 
-    function renderSummary(findings) {
+    function renderSummary(findings: OverlapFinding[]) {
         const links = SUMMARY_LINKS.map((link) => {
             const keyCount = new Set(
                 findings
@@ -483,7 +569,7 @@ export const ShortcutEditor = (() => {
                 text: localize(keyCount === 1 ? link.oneMessage : link.manyMessage, keyCount),
                 onclick: () => showShortcutStatus(link.status)
             });
-        }).filter(Boolean);
+        }).filter((node): node is HTMLButtonElement => Boolean(node));
         elements.summary.replaceChildren(
             ...links.flatMap((link, index) => (index ? [" · ", link] : [link]))
         );
@@ -540,7 +626,9 @@ export const ShortcutEditor = (() => {
                 ...rows
             ]);
         });
-        elements.list.replaceChildren(...groups.filter(Boolean));
+        elements.list.replaceChildren(
+            ...groups.filter((node): node is HTMLDivElement => Boolean(node))
+        );
         if (!elements.list.childElementCount) {
             elements.list.append(
                 element("p", {
@@ -551,9 +639,11 @@ export const ShortcutEditor = (() => {
         }
     }
 
-    function renderRow(action) {
+    function renderRow(action: ShortcutActionDef) {
         const modified = isModified(action.id);
-        const chips = workingBindings.get(action.id).map((binding) => renderChip(action, binding));
+        const chips = (workingBindings.get(action.id) || []).map((binding) =>
+            renderChip(action, binding)
+        );
         const isRecordingHere =
             recording && !recording.forSearch && recording.actionId === action.id;
         return element(
@@ -592,24 +682,26 @@ export const ShortcutEditor = (() => {
     // A row's conflicts and shared keys, in a disclosure headed "Issues: ⚠ Conflicts (n) ⋅ Shared (n)",
     // with a count only for the kinds the action has.  It starts collapsed, or expanded while the
     // status menu shows actions by their issues; the user's choice lasts until that menu changes.
-    function renderIssues(action) {
+    function renderIssues(action: ShortcutActionDef) {
         const findings = shadowedFindingsByAction.get(action.id) || [];
         if (!findings.length) return null;
         const conflicts = findings.filter((finding) => finding.severity === "conflict");
         const shared = findings.filter((finding) => finding.severity !== "conflict");
 
         const counts = [
-            conflicts.length &&
-                element("span", {
-                    className: "shortcut-issues-conflicts",
-                    text: localize("SC_EDITOR_ISSUES_CONFLICTS", conflicts.length)
-                }),
-            shared.length &&
-                element("span", {
-                    className: "shortcut-issues-shared",
-                    text: localize("SC_EDITOR_ISSUES_SHARED", shared.length)
-                })
-        ].filter(Boolean);
+            conflicts.length
+                ? element("span", {
+                      className: "shortcut-issues-conflicts",
+                      text: localize("SC_EDITOR_ISSUES_CONFLICTS", conflicts.length)
+                  })
+                : null,
+            shared.length
+                ? element("span", {
+                      className: "shortcut-issues-shared",
+                      text: localize("SC_EDITOR_ISSUES_SHARED", shared.length)
+                  })
+                : null
+        ].filter((node): node is HTMLSpanElement => Boolean(node));
         // the heading's message places the counts, e.g., "Issues: $1"; split it around them
         const [headingStart, headingEnd = ""] = localize("SC_EDITOR_ISSUES", "\u0000").split(
             "\u0000"
@@ -627,7 +719,11 @@ export const ShortcutEditor = (() => {
                 open:
                     issuesOpenByAction.get(action.id) ??
                     ISSUE_FILTERS.has(elements.shortcutFilter.value),
-                ontoggle: (event) => issuesOpenByAction.set(action.id, event.currentTarget.open)
+                ontoggle: (event: Event) =>
+                    issuesOpenByAction.set(
+                        action.id,
+                        (event.currentTarget as HTMLDetailsElement).open
+                    )
             },
             [
                 summary,
@@ -637,7 +733,7 @@ export const ShortcutEditor = (() => {
         );
     }
 
-    function rowRecordButton(action) {
+    function rowRecordButton(action: ShortcutActionDef) {
         return recordButton({
             className: "shortcut-add",
             label: localize("SC_EDITOR_ADD"),
@@ -646,16 +742,19 @@ export const ShortcutEditor = (() => {
         });
     }
 
-    function rowListeningField(action) {
+    function rowListeningField(action: ShortcutActionDef) {
         return listeningField(localize("SC_EDITOR_NEW_SHORTCUT_FOR", quotedLabel(action.id)), () =>
             finishRecording(null)
         );
     }
 
-    const quotedLabel = (actionId) =>
-        localize("SC_EDITOR_QUOTED", actionLabel(Keybindings.getAction(actionId)));
+    const quotedLabel = (actionId: string) =>
+        localize(
+            "SC_EDITOR_QUOTED",
+            actionLabel(Keybindings.getAction(actionId) as ShortcutActionDef)
+        );
 
-    function findingMessage(finding, chordText) {
+    function findingMessage(finding: OverlapFinding, chordText: string) {
         if (finding.isActivationTrigger)
             return localize("SC_EDITOR_ACTIVATION_KEY_CONFLICT", chordText);
         const winners = joinWithAnd(finding.shadowedBy.map(quotedLabel));
@@ -675,7 +774,7 @@ export const ShortcutEditor = (() => {
 
     // Explains a finding, and offers to remove the key from this action or from each action that
     // takes priority (none, for the activation key).
-    function renderFinding(action, finding) {
+    function renderFinding(action: ShortcutActionDef, finding: OverlapFinding) {
         const chordText = formatChord(finding.chord);
         return element("div", { className: "shortcut-finding " + finding.severity }, [
             element("span", {
@@ -699,8 +798,8 @@ export const ShortcutEditor = (() => {
         ]);
     }
 
-    function renderChip(action, binding) {
-        const notes = [];
+    function renderChip(action: ShortcutActionDef, binding: ShortcutBinding) {
+        const notes: string[] = [];
         const classes = ["shortcut-chip"];
         const shadowedFinding = (shadowedFindingsByAction.get(action.id) || []).find(
             (finding) => finding.chord === binding.key
@@ -730,13 +829,14 @@ export const ShortcutEditor = (() => {
             },
             [
                 element("kbd", { text: formatChord(binding.key) }),
-                bindingNote &&
-                    element("span", {
-                        className: "shortcut-binding-note",
-                        title: bindingNote,
-                        "aria-label": bindingNote,
-                        text: "i"
-                    }),
+                bindingNote
+                    ? element("span", {
+                          className: "shortcut-binding-note",
+                          title: bindingNote,
+                          "aria-label": bindingNote,
+                          text: "i"
+                      })
+                    : null,
                 element("button", {
                     type: "button",
                     className: "shortcut-remove",
@@ -753,9 +853,9 @@ export const ShortcutEditor = (() => {
     const MOUSE_BUTTONS = new Set([1, 3, 4]);
     let swallowsMouseRelease = false;
     // a modifier pressed by itself during recording; releasing it untouched records a tap
-    let pendingTap = null;
+    let pendingTap: string | null = null;
 
-    function startRecording(target) {
+    function startRecording(target: RecordingTarget) {
         stopRecording();
         recording = target;
         if (target.forSearch) {
@@ -764,7 +864,7 @@ export const ShortcutEditor = (() => {
             updateSearchState();
         } else {
             render();
-            elements.list.querySelector(".shortcut-recorder input")?.focus();
+            elements.list.querySelector<HTMLInputElement>(".shortcut-recorder input")?.focus();
         }
         // capture phase on window, ahead of the page's own shortcuts (such as Ctrl+S to save)
         pendingTap = null;
@@ -791,7 +891,7 @@ export const ShortcutEditor = (() => {
         }
     }
 
-    function finishRecording(chord, { byMouse = false } = {}) {
+    function finishRecording(chord: string | null, { byMouse = false } = {}) {
         const target = recording;
         // nothing is listening (a stale stop button, say)
         if (!target) return;
@@ -808,13 +908,14 @@ export const ShortcutEditor = (() => {
         // field changes, not the whole list, so a press that cancelled it (on another row's record
         // button, say) still lands on its target.  A newly added binding then re-renders the row.
         const field = elements.list.querySelector(".shortcut-recorder");
-        field?.replaceWith(rowRecordButton(Keybindings.getAction(target.actionId)));
+        const targetAction = Keybindings.getAction(target.actionId) as ShortcutActionDef;
+        field?.replaceWith(rowRecordButton(targetAction));
         if (chord && !addBinding(target.actionId, chord)) {
             flashBinding(target.actionId, chord);
         }
     }
 
-    function onRecordKeyDown(e) {
+    function onRecordKeyDown(e: KeyboardEvent) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.repeat) return;
@@ -828,16 +929,17 @@ export const ShortcutEditor = (() => {
         finishRecording(shortcut.chord(e) || null);
     }
 
-    function onRecordKeyUp(e) {
+    function onRecordKeyUp(e: KeyboardEvent) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (pendingTap && shortcut.key(e)[0] === pendingTap) finishRecording(pendingTap);
     }
 
-    function onRecordMouseDown(e) {
-        const isOnTarget = recording.forSearch
-            ? elements.searchField.contains(e.target)
-            : !!e.target.closest?.(".shortcut-recorder");
+    function onRecordMouseDown(e: MouseEvent) {
+        const target = e.target as HTMLElement | null;
+        const isOnTarget = recording?.forSearch
+            ? elements.searchField.contains(target)
+            : !!target?.closest?.(".shortcut-recorder");
         if (isOnTarget && MOUSE_BUTTONS.has(e.button)) {
             e.preventDefault();
             e.stopImmediatePropagation();
@@ -850,7 +952,7 @@ export const ShortcutEditor = (() => {
     // Keeps the back and forward buttons from navigating away, and the middle button from
     // opening anything, while they're being recorded.  After a recording made with the mouse,
     // this lasts until that button's auxclick, the last event of the press.
-    function swallowMouseRelease(e) {
+    function swallowMouseRelease(e: MouseEvent) {
         if (!MOUSE_BUTTONS.has(e.button)) return;
         e.preventDefault();
         e.stopImmediatePropagation();

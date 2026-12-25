@@ -82,7 +82,7 @@ export function createTimerRegistry(scheduler: TimerScheduler = globalThis): Tim
     }
 
     function clearAll(): void {
-        for (const name of [...entries.keys()]) {
+        for (const name of entries.keys()) {
             clear(name);
         }
     }

@@ -8,6 +8,7 @@ interface Window {
 }
 
 declare var cfg: import("./config.ts").AppConfig;
+declare var getMainWorldVar: (path: string | Array<string | number>) => unknown;
 
 interface HTMLElement {
     IMGS_?: boolean;
@@ -19,11 +20,13 @@ interface HTMLElement {
     IMGS_HD_stack?: unknown;
     IMGS_SVG?: boolean;
     IMGS_caption?: string;
-    IMGS_thumb?: string;
+    IMGS_thumb?: string | boolean | null;
     IMGS_thumb_ok?: boolean;
     IMGS_filename?: string;
     IMGS_src?: string;
     IMGS_src_arr?: string[];
+    IMGS_MEDIA?: boolean | { src?: string };
+    IMGS_title?: string;
     IMGS_ext_data?: unknown;
     IMGS_fallback_zoom?: string;
     IMGS_nohistory?: boolean;
