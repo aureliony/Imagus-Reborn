@@ -3,6 +3,7 @@
 import { app, cfg, buildNodes, readCfg, shortcut, platform } from "../common/app.js";
 import { ShortcutEditor } from "./shortcuts.js";
 import { SieveUI } from "./SieveUI.js";
+import { parseNumericField } from "./numeric.js";
 
 export var input_changes = {};
 export var $ = function (id) {
@@ -412,11 +413,7 @@ var save = async function () {
             fldType = fld.getAttribute("type");
             if (fldType === "checkbox") prefs[pref[0]][pref[1]] = fld.checked;
             else if (fldType === "range" || fldType === "number" || fld.classList.contains("number")) {
-                let num = parseFloat(fld.value);
-                if (!Number.isFinite(num)) num = parseFloat(fld.defaultValue);
-                if (!Number.isFinite(num)) num = 0;
-                if (fld.min !== "") num = Math.max(parseFloat(fld.min), num);
-                if (fld.max !== "") num = Math.min(parseFloat(fld.max), num);
+                const num = parseNumericField(fld);
                 prefs[pref[0]][pref[1]] = num;
                 fld.value = num;
             } else prefs[pref[0]][pref[1]] = fld.value;
