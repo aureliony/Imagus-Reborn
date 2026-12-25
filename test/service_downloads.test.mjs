@@ -113,3 +113,18 @@ test("suggestName matches pending download when onDeterminingFilename fires befo
     resolveDownload(202);
     await downloadPromise;
 });
+
+test("downloads.onChanged matches uppercase .HTML and .HTM filenames for alterDownload", async () => {
+    const { sw, events } = await loadServiceWorker();
+    for (const filename of ["error.HTML", "page.HTM"]) {
+        const responses = [];
+        await sw.download(
+            { cmd: "download", url: `https://example.com/${filename}` },
+            { id: 7, incognito: false },
+            (resp) => responses.push(resp)
+        );
+        events.onChanged.fire({ id: 101, filename: { current: filename } });
+        assert.equal(responses.length, 1, `Expected alterDownload for ${filename}`);
+        assert.equal(responses[0].alterDownload, true);
+    }
+});

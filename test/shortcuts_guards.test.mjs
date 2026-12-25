@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+async function loadShortcutActions(PVI) {
+    globalThis.window ??= globalThis;
+    globalThis.chrome ??= { runtime: {} };
+    const { createShortcutActions } = await import("../src/content/shortcuts.mjs");
+    return createShortcutActions(PVI, {}, {});
+}
+
+test("caption.cycle returns safely when PVI.CAP is null", async () => {
+    const actions = await loadShortcutActions({ CAP: null });
+    assert.doesNotThrow(() => actions["caption.cycle"]());
+});
+
+test("album.jump returns safely when stack entry for IMGS_album is missing", async () => {
+    let prompted = false;
+    const prevPrompt = globalThis.prompt;
+    globalThis.prompt = () => {
+        prompted = true;
+        return "1";
+    };
+    try {
+        const actions = await loadShortcutActions({
+            stack: {},
+            TRG: { IMGS_album: "https://example.com/album" }
+        });
+        assert.doesNotThrow(() => actions["album.jump"]());
+        assert.equal(prompted, false);
+    } finally {
+        globalThis.prompt = prevPrompt;
+    }
+});

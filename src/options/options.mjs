@@ -674,7 +674,8 @@ window.onhashchange = function () {
         hash = args.shift();
     }
     section = $(hash + "_sec") || $("settings_sec");
-    if (!section.lng_loaded)
+    if (!section.lng_loaded) {
+        section.lng_loaded = true;
         if (hash === "sieve") {
             chrome.runtime.sendMessage({ cmd: "cfg_get", keys: ["sieve"] }).then((d) => {
                 d = d.data || d;
@@ -751,6 +752,11 @@ window.onhashchange = function () {
                 buildNodes($("locales_table"), locales);
             });
         }
+    } else if (hash === "sieve" && SieveUI.loaded) {
+        $("sieve_search").focus();
+        const filter = hashParams.get("filter");
+        if (filter) SieveUI.openSiteRule(filter, hashParams.get("expand") === "1");
+    }
     if (old !== hash && (old = $(old + "_sec"))) old.style.display = "none";
     if (section) {
         section.style.display = "";
@@ -868,7 +874,8 @@ window.addEventListener(
                     if (e.ctrlKey) {
                         e.preventDefault();
                         e = ["", "input,", "select,", "textarea"];
-                        setDefault(e.join((location.hash || "#settings") + "_sec "));
+                        const sectionHash = (location.hash || "#settings").split(/[?/]/)[0];
+                        setDefault(e.join(sectionHash + "_sec "));
                         e = "lime";
                     } else e = "green";
                     clearTimeout(reset_button.pending);

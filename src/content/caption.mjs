@@ -136,12 +136,11 @@ export function createCaptionMethods(PVI, win, doc) {
                     h.style.display = "inline-block";
                     h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = PVI.TRG.IMGS_SVG
-                        ? PVI.stack[PVI.IMG.src]
-                        : (PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize) || [
-                              PVI.CNT.naturalWidth,
-                              PVI.CNT.naturalHeight
-                          ];
+                    const size = (PVI.TRG.IMGS_SVG && PVI.stack[PVI.IMG.src]) ||
+                        (PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize) || [
+                            PVI.CNT.naturalWidth,
+                            PVI.CNT.naturalHeight
+                        ];
                     h.textContent = size.join("×");
                     const scale = Math.round(
                         ((height || PVI.CNT.offsetHeight) / PVI.CNT.naturalHeight) * 100

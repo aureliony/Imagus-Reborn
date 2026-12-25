@@ -227,8 +227,11 @@ function cacheSieve(newSieve) {
     for (var ruleName in newSieve) {
         var rule = newSieve[ruleName];
         if ((!rule.link && !rule.img) || (rule.img && !rule.to && !rule.res)) continue;
+        if (rule.off) {
+            console.info(ruleName + " is off");
+            continue;
+        }
         try {
-            if (rule.off) throw new Error(ruleName + " is off");
             if (rule.res)
                 if (/^:\n/.test(rule.res)) {
                     cachedSieveRes[cachedSieve.length] = rule.res.slice(2);
@@ -616,7 +619,7 @@ function onMessage(message, sender, sendResponse) {
                                       ? pre +
                                             (data.params[idx]
                                                 ? data.params[idx].replace(
-                                                      /[/\\^$-.+*?|(){}[\]]/g,
+                                                      /[/\\^$.+*?|(){}[\]-]/g,
                                                       "\\$&"
                                                   )
                                                 : "")
@@ -870,7 +873,7 @@ chrome.downloads.onChanged.addListener(function (delta) {
     if (
         !msg.alterDownload &&
         ((delta.error && !delta.error.current?.startsWith("USER_")) ||
-            /\.html?$/.exec(delta.filename?.current))
+            /\.html?$/i.exec(delta.filename?.current))
     ) {
         // calceling download of HTML files, most probably an error page
         chrome.downloads.cancel(delta.id);

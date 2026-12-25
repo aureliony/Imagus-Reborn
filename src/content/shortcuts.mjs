@@ -313,6 +313,7 @@ export function createShortcutActions(
         },
         "album.jump": function () {
             const album = PVI.stack[PVI.TRG.IMGS_album];
+            if (!album) return;
             const search = prompt("#", album.search || "") || null;
             if (search) {
                 album.search = search;
@@ -390,6 +391,7 @@ export function createShortcutActions(
             Port.send({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
         },
         "caption.cycle": function () {
+            if (!PVI.CAP) return;
             let captionState;
             switch (PVI.CAP.state) {
                 case 0:

@@ -2250,9 +2250,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     } else x = null;
                 } else {
                     if (PVI.BOX === PVI.DIV) {
-                        if (PVI.TRG.IMGS_SVG) {
+                        if (PVI.TRG?.IMGS_SVG) {
                             h = PVI.stack[PVI.IMG.src];
-                            h = h[1] / h[0];
+                            h = h ? h[1] / h[0] : 0;
                         }
                         w = e[2] || parseInt(PVI.DIV.style.width, 10);
                         h = parseInt(w * (h || PVI.CNT.naturalHeight / PVI.CNT.naturalWidth), 10);
@@ -2413,10 +2413,12 @@ globalThis.getMainWorldVar = getMainWorldVar;
                             var i,
                                 img = new Image();
                             img.IMGS_src_arr = [];
-                            for (i = 0; i < src.length; ++i)
+                            for (i = 0; i < src.length; ++i) {
+                                if (typeof src[i] !== "string") continue;
                                 if (cfg.hz.hiRes && src[i][0] === "#")
                                     img.IMGS_src_arr.push(src[i].slice(1));
                                 else if (src[i][0] !== "#") img.IMGS_src_arr.push(src[i]);
+                            }
                             if (!img.IMGS_src_arr.length) continue;
                             img.onerror = onImgError;
                             img.onerror();

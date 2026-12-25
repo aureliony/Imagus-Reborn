@@ -183,9 +183,10 @@ export function createFullzoomMethods(
         resize: function (x, xy_img) {
             const [winW, winH] = getWinSize();
             if (PVI.state !== 4 || !PVI.fullZm) return;
-            var s = PVI.TRG?.IMGS_SVG
-                ? PVI.stack[PVI.IMG.src].slice()
-                : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
+            var s = (PVI.TRG?.IMGS_SVG && PVI.stack[PVI.IMG.src]?.slice()) || [
+                PVI.CNT.naturalWidth,
+                PVI.CNT.naturalHeight
+            ];
             var rot = PVI.popupRotation() % 180;
             viewportDimensions();
             if (rot) s.reverse();
@@ -252,7 +253,8 @@ export function createFullzoomMethods(
             }
 
             if (PVI.resizeMode === RESIZE_MODE.ZOOMLOCK) {
-                const natW = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src][0] : PVI.CNT.naturalWidth;
+                const natW =
+                    (PVI.TRG?.IMGS_SVG && PVI.stack[PVI.IMG.src]?.[0]) || PVI.CNT.naturalWidth;
                 const zoom = natW > 0 ? s[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {
                     cfg.hz.lockedZoom = zoom;
