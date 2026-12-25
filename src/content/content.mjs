@@ -29,6 +29,8 @@ import { createShortcutMethods, createShortcutActions } from "./shortcuts.mjs";
 import { createMediaCache } from "./cache.mjs";
 import { createTimerRegistry } from "./timers.mjs";
 import { computePopupLayout, computeLoaderLayout } from "./positioning.mjs";
+import { createCursorMethods } from "./cursor.mjs";
+import { createHoverMarkMethods } from "./hover-mark.mjs";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -89,11 +91,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             viewer.y0 = e.screenY - e.clientY;
         }
     }
-
-    // the pending frame that moves the hover mark along with a scroll, and where the pointer was
-    // when the page began moving under it
-    let hoverMarkFrame = null;
-    let hoverMarkScrollPointer = null;
 
     // Smooth scroll support (trackpad / smooth-scroll mouse)
     let wheelRAF = null;
@@ -1178,21 +1175,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (url) Port.send({ cmd: "history", url: url, manual: manual });
         },
 
-        HD_cursor: function (reset) {
-            if (!viewer.TRG || (!reset && (cfg.hz.capWH || viewer.TRG.IMGS_HD === undefined))) return;
-            if (reset) {
-                if (viewer.DIV) viewer.DIV.style.cursor = "";
-                if (viewer.lastTRGStyle.cursor !== null) {
-                    viewer.TRG.style.cursor = viewer.lastTRGStyle.cursor;
-                    viewer.lastTRGStyle.cursor = null;
-                }
-            } else {
-                if (viewer.lastTRGStyle.cursor === null)
-                    viewer.lastTRGStyle.cursor = viewer.TRG.style.cursor;
-                viewer.DIV.style.cursor = viewer.TRG.style.cursor = "crosshair";
-            }
-        },
-
         isEnlargeable: function (img, oImg, isOverflow) {
             if (!img) return true;
             if (viewer.CNT && viewer.CNT !== viewer.IMG) return true;
@@ -1679,110 +1661,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             viewer.reset();
         },
 
-        setCursor: function (cursor) {
-            doc.documentElement.style.setProperty("cursor", cursor || "", "important");
-            viewer.DIV.style.setProperty("cursor", cursor || "");
-        },
-
-        setCursorHint: function (e, target, state) {
-            const cursorHintsEnabled =
-                state === "zoom" ? cfg?.hz?.cursorHintsOnHovered : cfg?.hz?.cursorHints;
-            if (!cursorHintsEnabled || e === false || target?.nodeName === "IFRAME") {
-                viewer.CUR?.classList.remove("show");
-                if (viewer.CUR) viewer.CUR.textContent = "";
-                return;
-            }
-            viewer.create();
-            if (!viewer.CUR) return;
-
-            const x = e?.clientX !== undefined ? e.clientX : viewer.x;
-            const y = e?.clientY !== undefined ? e.clientY : viewer.y;
-            if (x === undefined || y === undefined || x < 0 || x >= winW || y < 0 || y >= winH) {
-                viewer.CUR.classList.remove("show");
-                return;
-            }
-
-            e = e?.type ? e : viewer.lastEvent;
-            target ||= getElementFromPoint(x, y) || e?.target;
-            const isTrgHover =
-                state === "zoom" || (!viewer.fullZm && viewer.lastTRGStyle.cursor !== null);
-            if (
-                (!isTrgHover && viewer.state < 4) ||
-                (target && win.getComputedStyle(target)?.cursor === "none")
-            ) {
-                viewer.CUR.classList.remove("show");
-                return;
-            }
-
-            if (isTrgHover && viewer.state < 4) {
-                viewer.CUR.classList.remove("scroll", "scroll-h", "zoom", "hover", "key");
-                if (cfg.hz.actTrigger === "m2" && !isDisabled()) {
-                    viewer.CUR.classList.add("mouse", "show");
-                } else {
-                    viewer.CUR.classList.remove("mouse");
-                    if (["shift", "ctrl", "alt"].includes(cfg.hz.actTrigger) && !isDisabled()) {
-                        viewer.CUR.dataset.content =
-                            cfg.hz.actTrigger[0].toUpperCase() + cfg.hz.actTrigger.slice(1);
-                        viewer.CUR.classList.add("key", "show");
-                    } else if (!viewer.CUR.classList.contains("hover")) {
-                        viewer.CUR.style.setProperty(
-                            "--imagus-hover-duration",
-                            `${Math.max(cfg.hz.delay || 300, 50)}ms`
-                        );
-                        viewer.CUR.classList.add("hover");
-                    }
-                    if (!viewer.CUR.classList.contains("key")) viewer.CUR.classList.add("show");
-                }
-            } else {
-                const scroll = viewer.shouldScroll(e, target);
-                if (scroll === 0 && !viewer.fullZm) {
-                    viewer.CUR.classList.remove("show");
-                    return;
-                }
-                const isControlBar =
-                    target?.closest?.(".imagus-sidebar, .vjs-control-bar") &&
-                    !target?.closest?.(".vjs-progress-control, .vjs-volume-panel");
-                const isGallery = viewer.galleryState === 2 && viewer.GLR.contains(target) && !e?.altKey;
-                const isDragging = viewer.DIV.classList.contains("dragging");
-
-                if (!isGallery && !isDragging && !isControlBar) {
-                    viewer.CUR.classList.remove("hover", "mouse", "key");
-                    viewer.CUR.classList.toggle("scroll", scroll === 1);
-                    viewer.CUR.classList.toggle("scroll-h", scroll === 2);
-                    viewer.CUR.classList.toggle("zoom", scroll === 0 && !!viewer.fullZm);
-                    viewer.CUR.classList.toggle("show", scroll > 0 || !!viewer.fullZm);
-                } else {
-                    viewer.CUR.classList.remove("show");
-                }
-            }
-
-            const hoverHint =
-                viewer.CUR.classList.contains("mouse") ||
-                viewer.CUR.classList.contains("hover") ||
-                viewer.CUR.classList.contains("key");
-            const rSide = winW - x;
-            const bSide = winH - y;
-            if (hoverHint) {
-                // we to align centers of the hint and the loader
-                let left, top;
-                if (cfg.hz.placement === 1) {
-                    left = cfg.hz.minPopupDistance;
-                    top = viewer.wh.ldrH / 2;
-                } else {
-                    left = 13;
-                    top = y < bSide ? -13 : viewer.wh.ldrH + 13;
-                }
-                left = x - (x < rSide ? -left : viewer.wh.ldrW + left);
-                top = y - top;
-                viewer.CUR.style.left = left + (viewer.wh.ldrW - viewer.wh.curW) / 2 + "px";
-                viewer.CUR.style.top = top + (viewer.wh.ldrH - viewer.wh.curH) / 2 + "px";
-            } else {
-                viewer.CUR.style.left =
-                    (x + viewer.wh.curW + 10 <= winW ? x + 10 : x - viewer.wh.curW - 0) + "px";
-                viewer.CUR.style.top = Math.max(0, Math.min(y, winH - viewer.wh.curH)) + "px";
-            }
-        },
-
         m_leave: function (e) {
             viewer.setCursorHint(false);
             if (viewer.fullZm || !viewer.fireHide || e?.relatedTarget || viewer.iFrame) return;
@@ -1951,91 +1829,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 if (viewer.fireHide) viewer.hide(e);
                 viewer.showHVR(false);
             }
-        },
-
-        showHVR: function (visible = true, target) {
-            viewer.create();
-            if (!viewer.HVR) return;
-            viewer.timers.clear("hvr_hide");
-            if (!visible) {
-                if (
-                    viewer.HVR?.style.opacity !== "0" &&
-                    (!target || !viewer.TRG || target === viewer.TRG || viewer.ROOT.contains(target))
-                ) {
-                    viewer.timers.setTimeout(
-                        "hvr_hide",
-                        () => {
-                            viewer.HVR.style.opacity = "0";
-                        },
-                        0
-                    );
-                }
-                return;
-            }
-            if (
-                !viewer.TRG ||
-                !viewer.TRG.isConnected ||
-                (cfg.hz.markOnHovered !== "styled" && cfg.hz.markOnHovered !== "both")
-            )
-                return;
-            viewer.HVR.TRG = viewer.TRG;
-            viewer.placeHVR();
-            const style = win.getComputedStyle(viewer.TRG);
-            viewer.HVR.style.borderTopLeftRadius =
-                (parseInt(style.borderTopLeftRadius, 10) || 2) + "px";
-            viewer.HVR.style.borderTopRightRadius =
-                (parseInt(style.borderTopRightRadius, 10) || 2) + "px";
-            viewer.HVR.style.borderBottomLeftRadius =
-                (parseInt(style.borderBottomLeftRadius, 10) || 2) + "px";
-            viewer.HVR.style.borderBottomRightRadius =
-                (parseInt(style.borderBottomRightRadius, 10) || 2) + "px";
-            viewer.HVR.style.display = "block";
-            viewer.HVR.style.opacity = "1";
-            // scroll events don't bubble, so capturing them catches scrolling containers, too
-            win.addEventListener("scroll", viewer.followHVR, { capture: true, passive: true });
-        },
-
-        // Sizes and places the hover mark over its element, unless the page has removed it.
-        placeHVR: function () {
-            if (!viewer.HVR.TRG?.isConnected) return;
-            const rect = viewer.HVR.TRG.getBoundingClientRect();
-            viewer.HVR.style.width = rect.width + "px";
-            viewer.HVR.style.height = rect.height + "px";
-            viewer.HVR.style.left = rect.x + "px";
-            viewer.HVR.style.top = rect.y + "px";
-        },
-
-        // Keeps the hover mark on its element while the page, or a container in it, scrolls.  Until
-        // the pointer moves again, the mark jumps instead of gliding, so it neither trails its element
-        // nor slides in from far away when the scroll brings another element under the pointer.
-        followHVR: function () {
-            // a hidden mark that has finished fading out has nothing left to follow
-            if (
-                !viewer.HVR ||
-                (viewer.HVR.style.opacity === "0" && win.getComputedStyle(viewer.HVR).opacity === "0")
-            ) {
-                win.removeEventListener("scroll", viewer.followHVR, true);
-                return;
-            }
-            if (!hoverMarkScrollPointer) {
-                hoverMarkScrollPointer = { x: viewer.x, y: viewer.y };
-                viewer.HVR.classList.add("scrolled");
-                win.addEventListener("mousemove", viewer.releaseHVR, { capture: true, passive: true });
-            }
-            if (hoverMarkFrame) return;
-            hoverMarkFrame = win.requestAnimationFrame(function () {
-                hoverMarkFrame = null;
-                viewer.placeHVR();
-            });
-        },
-
-        // Lets the hover mark glide between elements again once the pointer moves.
-        releaseHVR: function (e) {
-            if (e.clientX === hoverMarkScrollPointer.x && e.clientY === hoverMarkScrollPointer.y)
-                return;
-            hoverMarkScrollPointer = null;
-            viewer.HVR?.classList.remove("scrolled");
-            win.removeEventListener("mousemove", viewer.releaseHVR, true);
         },
 
         load: function (src) {
@@ -2830,6 +2623,12 @@ globalThis.getMainWorldVar = getMainWorldVar;
     Object.assign(
         viewer,
         createCaptionMethods(viewer, win, doc, { cache: mediaCache, timers }),
+        createCursorMethods(viewer, win, doc, {
+            isDisabled,
+            getElementFromPoint,
+            getWinSize: () => [winW, winH]
+        }),
+        createHoverMarkMethods(viewer, win, { timers }),
         createGalleryMethods(viewer, { cache: mediaCache, timers }),
         createVideoMethods(viewer, { injectCss, injectJs }),
         createFullzoomMethods(viewer, win, doc, {
