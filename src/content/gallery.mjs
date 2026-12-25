@@ -97,8 +97,8 @@ export function createGalleryMethods(PVI) {
 
                 if (!PVI.GLR.childElementCount) {
                     let nodes = [];
-                    for (let i = 0; i < album.length; i++) {
-                        if (!album[i][0]) continue;
+                    for (let i = 1; i < album.length; i++) {
+                        if (!album[i]?.[0]) continue;
                         let src = album[i][0];
                         let preview = album[i][2];
                         if (Array.isArray(src)) src = src[0];

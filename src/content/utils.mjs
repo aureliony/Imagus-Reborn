@@ -53,9 +53,9 @@ export function serializeEvent(e) {
 }
 
 export function pdsp(e, d, p) {
-    if (!e || !e.preventDefault || !e.stopPropagation) return;
+    if (!e || !e.preventDefault) return;
     if (d === undefined || d === true) e.preventDefault();
-    if (p !== false) e.stopImmediatePropagation();
+    if (p !== false && e.stopImmediatePropagation) e.stopImmediatePropagation();
 }
 
 export function isTextInput(target) {

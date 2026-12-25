@@ -35,3 +35,10 @@ class Client {
     assert.match(result, /async load\(url\)/);
     assert.match(result, /await x\.send\(\)/);
 });
+
+test("transformToAsync parenthesizes awaited X.send() before member access", () => {
+    const code = "function f(xhr) { return xhr.send().responseText; }";
+    const result = transformToAsync(code);
+    assert.doesNotThrow(() => new Function(result));
+    assert.equal(result, "async function f(xhr) { return (await xhr.send()).responseText; }");
+});

@@ -38,3 +38,44 @@ test("download() reports download_failed instead of unhandled rejection when API
     assert.equal(responses.length, 1);
     assert.equal(responses[0].cmd, "download_failed");
 });
+
+test("suggestName and downloads.onChanged remove onDeterminingFilename listener on alterDownload", async () => {
+    const { sw, events } = await loadServiceWorker();
+    sw.cachedPrefs = { hz: { saveDir: "saved" } };
+    await sw.download(
+        { cmd: "download", url: "https://example.com/file.jpg" },
+        { id: 7, incognito: false },
+        () => {}
+    );
+    assert.equal(events.onDeterminingFilename.listenerCount(), 1);
+    events.onDeterminingFilename.fire(
+        { id: 101, mime: "text/html", filename: "error.html" },
+        () => {}
+    );
+    assert.equal(events.onDeterminingFilename.listenerCount(), 0);
+
+    await sw.download(
+        { cmd: "download", url: "https://example.com/file2.jpg" },
+        { id: 7, incognito: false },
+        () => {}
+    );
+    assert.equal(events.onDeterminingFilename.listenerCount(), 1);
+    events.onChanged.fire({ id: 101, error: { current: "NETWORK_FAILED" } });
+    assert.equal(events.onDeterminingFilename.listenerCount(), 0);
+});
+
+test("tabs.onActivated ignores closed tab rejection from tabs.get()", async () => {
+    const { events } = await loadServiceWorker({
+        tabsGetImpl: async () => {
+            throw new Error("No tab with id: 99");
+        }
+    });
+    const rejections = await captureUnhandledRejections(async () => {
+        events.onActivated.fire({ tabId: 99 });
+    });
+    assert.equal(
+        rejections.length,
+        0,
+        `Unexpected unhandled rejection: ${rejections.map((e) => e?.message).join("; ")}`
+    );
+});

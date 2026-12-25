@@ -146,6 +146,9 @@ function withBaseURI(base, relative, secure) {
     } else if (/^[\w-]{2,20}:/i.test(relative)) {
         return relative;
     } else {
+        if (/^[\w-]{2,20}:\/\/[^/]+$/i.test(base)) {
+            base += "/";
+        }
         const regex = relative[0] === "/" ? /(\/\/[^/]+)\/.*/ : /(\/)[^/]*(?:[?#].*)?$/;
         return base.replace(regex, "$1") + relative;
     }
@@ -810,6 +813,7 @@ function suggestName(item, suggest) {
         msg.alterDownload = true;
         sendTabMessage(msg.tabId, msg);
         delete downloadItems[item.id];
+        disableRenaming();
         return;
     }
 
@@ -841,6 +845,7 @@ chrome.downloads.onChanged.addListener(function (delta) {
         msg.alterDownload = true;
         sendResponse(msg);
         delete downloadItems[delta.id];
+        disableRenaming();
         // chrome.tabs.sendMessage(msg.tabId, msg);
     } else if (delta.state?.current === "complete" || delta.state?.current === "interrupted") {
         delete downloadItems[delta.id];
@@ -1107,7 +1112,12 @@ chrome.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
 
 // update badge on tab activation
 chrome.tabs.onActivated.addListener(async function (info) {
-    updateBadge(info.tabId, (await chrome.tabs.get(info.tabId)).url);
+    try {
+        const tab = await chrome.tabs.get(info.tabId);
+        updateBadge(info.tabId, tab?.url);
+    } catch {
+        // Tab may have closed before tabs.get resolved.
+    }
 });
 
 chrome.action.setTitle({

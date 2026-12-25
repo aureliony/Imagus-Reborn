@@ -22,18 +22,27 @@ function makeEvent() {
         hasListener(fn) {
             return listeners.includes(fn);
         },
+        listenerCount() {
+            return listeners.length;
+        },
         fire(...args) {
             return listeners.map((fn) => fn(...args));
         }
     };
 }
 
-export async function loadServiceWorker({ fetchImpl, downloadImpl, storageData = {} } = {}) {
+export async function loadServiceWorker({
+    fetchImpl,
+    downloadImpl,
+    tabsGetImpl,
+    storageData = {}
+} = {}) {
     const noop = () => {};
     const onMessage = makeEvent();
     const onInstalled = makeEvent();
     const onChanged = makeEvent();
     const onDeterminingFilename = makeEvent();
+    const onActivated = makeEvent();
     const stored = { ...storageData };
 
     const chrome = {
@@ -72,11 +81,11 @@ export async function loadServiceWorker({ fetchImpl, downloadImpl, storageData =
         tabs: {
             onRemoved: makeEvent(),
             onUpdated: makeEvent(),
-            onActivated: makeEvent(),
+            onActivated,
             query: async () => [],
             sendMessage: async () => {},
             create: async () => ({}),
-            get: async () => ({ url: "https://example.com" }),
+            get: tabsGetImpl || (async () => ({ url: "https://example.com" })),
             update: async () => {}
         },
         action: {
@@ -156,7 +165,7 @@ globalThis.__sw = {
     await new Promise((r) => setImmediate(r));
     return {
         sw: context.__sw,
-        events: { onMessage, onInstalled, onChanged, onDeterminingFilename },
+        events: { onMessage, onInstalled, onChanged, onDeterminingFilename, onActivated },
         defaults
     };
 }

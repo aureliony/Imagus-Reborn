@@ -1327,6 +1327,7 @@ export var sieve_sec,
             var div = e.target.closest("#sieve_container > div"),
                 list;
             if (
+                !div ||
                 e.target.isContentEditable ||
                 !e.target.matches("[data-action='rule']") ||
                 div.classList.contains("opened") ||

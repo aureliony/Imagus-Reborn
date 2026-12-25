@@ -61,3 +61,45 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     );
     assert.deepEqual(getAlbumClean(), ["https://example.com/2.jpg"]);
 });
+
+test("imageSendTo() does not throw when sf.url is undefined", async () => {
+    globalThis.window ??= globalThis;
+    globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
+    const prevAlert = globalThis.alert;
+    const alerts = [];
+    globalThis.alert = (msg) => alerts.push(msg);
+
+    try {
+        const { imageSendTo } = await import("../src/content/media-actions.mjs");
+        assert.doesNotThrow(() => imageSendTo({}, (k) => k));
+        assert.equal(alerts.length, 1);
+    } finally {
+        globalThis.alert = prevAlert;
+    }
+});
+
+test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or event", async () => {
+    globalThis.window ??= globalThis;
+    globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
+
+    const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const PVI = {
+        TRG: null,
+        stack: {},
+        timers: {},
+        CNT: { src: "" },
+        VID: {},
+        IMG: {},
+        isVideo: () => false,
+        showMsg: () => {}
+    };
+    const { getAlbumClean, copyUrls } = createMediaActionHelpers(
+        PVI,
+        { location: { hostname: "example.com" } },
+        {},
+        { _: (s) => s }
+    );
+    assert.deepEqual(getAlbumClean(), []);
+    assert.doesNotThrow(() => copyUrls(undefined, true));
+    clearTimeout(PVI.timers.copy);
+});

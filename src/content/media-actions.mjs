@@ -74,7 +74,8 @@ export function copyTextToClipboard(text, doc = document) {
 
 export function imageSendTo(sf, translate) {
     if ((!sf.url && !sf.name) || (sf.url && !/^http/.test(sf.url))) {
-        alert(translate("INVALID_URL") + ": " + sf.url.slice(0, sf.url.indexOf(":") + 1));
+        const scheme = typeof sf.url === "string" ? sf.url.slice(0, sf.url.indexOf(":") + 1) : "";
+        alert(translate("INVALID_URL") + (scheme ? ": " + scheme : ""));
         return;
     }
     const urls = [];
@@ -163,8 +164,8 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
         let text = "";
         let msg = "COPY_URL_DONE";
 
-        if ((isDouble && e.type === "keydown") || caption) {
-            text = PVI.TRG.IMGS_caption || "";
+        if ((isDouble && e?.type === "keydown") || caption) {
+            text = PVI.TRG?.IMGS_caption || "";
             msg = "COPY_CAPTION_DONE";
         } else if (PVI.TRG?.IMGS_album && (PVI.galleryState === 2 || isDouble)) {
             text = getAlbumClean().join("\n");
@@ -184,7 +185,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
     };
 
     var getAlbumClean = function () {
-        const album = PVI.stack[PVI.TRG.IMGS_album] || [];
+        const album = PVI.stack[PVI.TRG?.IMGS_album] || [];
         if (album.length === 0) return [];
 
         const urls = [];
@@ -289,7 +290,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
                 PVI.showMsg(_("DOWNLOAD_FAILED") + ": " + (e.message || e));
             }
         } else {
-            const album = PVI.stack[PVI.TRG.IMGS_album] || [];
+            const album = PVI.stack[PVI.TRG?.IMGS_album] || [];
             const filename = album.length
                 ? album[album[0]]?.[3]
                 : PVI.TRG.IMGS_filename || PVI.CNT.filename || PVI.VID.filename || PVI.IMG.filename;

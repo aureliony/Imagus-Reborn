@@ -100,7 +100,7 @@ export function transformToAsync(code) {
                 edits.push({
                     start: node.start,
                     end: node.end,
-                    replacement: `await ${transformed.slice(node.start, node.end)}`
+                    replacement: `(await ${transformed.slice(node.start, node.end)})`
                 });
                 makeEnclosingAsync(enclosingFunc);
                 return;

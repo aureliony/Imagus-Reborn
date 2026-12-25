@@ -686,7 +686,7 @@ export function createResolverMethods(
                 trg.IMGS_thumb = imgs;
             } else if (use_img === 3) trg.IMGS_thumb = true;
             tmp_el = n && n.href && n.localName === "a" ? (n.textContent || "").trim() : null;
-            if (tmp_el === n.href) tmp_el = null;
+            if (n && tmp_el === n.href) tmp_el = null;
             i = 0;
             n = trg;
             do {

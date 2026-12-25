@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkIMG } from "../src/content/utils.mjs";
+import { checkIMG, pdsp } from "../src/content/utils.mjs";
 
 test("checkIMG() encodes Unicode SVG nodes without throwing", () => {
     const prevSerializer = globalThis.XMLSerializer;
@@ -20,4 +20,16 @@ test("checkIMG() encodes Unicode SVG nodes without throwing", () => {
 test("checkIMG() returns null for AREA when matching usemap img is missing", () => {
     const doc = { querySelector: () => null };
     assert.equal(checkIMG({ nodeName: "AREA", parentNode: { name: "missing-map" } }, doc), null);
+});
+
+test("pdsp() calls preventDefault even when stopImmediatePropagation is missing", () => {
+    let prevented = false;
+    const e = {
+        preventDefault: () => {
+            prevented = true;
+        },
+        stopPropagation: () => {}
+    };
+    assert.doesNotThrow(() => pdsp(e));
+    assert.equal(prevented, true);
 });

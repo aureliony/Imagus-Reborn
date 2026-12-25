@@ -340,14 +340,15 @@ var load = function () {
                 if (fld_type === "range") {
                     m = fld.previousElementSibling;
                     if (m && m.nodeName === "OUTPUT") fill_output(fld);
-                    m = m.previousElementSibling;
+                    m = m?.previousElementSibling;
                     if (m && m.getAttribute("type") === "color") m.style.opacity = fld.value;
                     fld.addEventListener("input", fill_output, false);
                     fld.addEventListener("wheel", function (e) {
+                        const step = parseFloat(e.target.step) || 1;
                         if (e.deltaY < 0) {
-                            e.target.valueAsNumber += 1;
+                            e.target.valueAsNumber += step;
                         } else {
-                            e.target.valueAsNumber -= 1;
+                            e.target.valueAsNumber -= step;
                         }
                         e.target.dispatchEvent(new Event("input", { bubbles: true }));
                         fill_output(e);

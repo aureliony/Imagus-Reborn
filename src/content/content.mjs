@@ -2484,7 +2484,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 return;
             }
 
-            if (d.x) {
+            if (d.x !== undefined) {
                 const iRect = {
                     x: d.x0 - PVI.x0 || 0,
                     y: d.y0 - PVI.y0 || 0
@@ -2657,9 +2657,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 }
             } else if (d.cmd === "ignore_element") {
                 let url = PVI.find(
-                    PVI.TRG || PVI.contextEvent.target,
-                    PVI.contextEvent.clientX,
-                    PVI.contextEvent.clientY,
+                    PVI.TRG || PVI.contextEvent?.target,
+                    PVI.contextEvent?.clientX,
+                    PVI.contextEvent?.clientY,
                     true
                 );
                 if (!url) {
@@ -2677,7 +2677,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
                 cfg.grantUrls ||= [];
                 cfg.grantUrls.push({ op: grant[1], url: grant[2] });
-                PVI.resetNode(PVI.contextEvent.target || PVI.TRG);
+                const targetToReset = PVI.contextEvent?.target || PVI.TRG;
+                if (targetToReset) PVI.resetNode(targetToReset);
             } else if (d.cmd === "reinit") {
                 PVI.reset();
                 PVI.resetAllNodes();

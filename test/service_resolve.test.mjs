@@ -222,3 +222,44 @@ test("resolve() handles sieve res regex without a capturing group", async () => 
     assert.equal(replies.length, 1);
     assert.equal(replies[0].m, "https://example.com/a.jpg");
 });
+
+test("resolve() preserves origin when base URL has no trailing slash", async () => {
+    const { sw } = await loadServiceWorker({
+        fetchImpl: async (url) => {
+            if (url.endsWith("/defaults.json")) {
+                return {
+                    ok: true,
+                    json: async () => plain(defaults),
+                    text: async () => JSON.stringify(defaults),
+                    headers: { get: () => "application/json" }
+                };
+            }
+            return {
+                ok: true,
+                headers: { get: () => "text/html" },
+                text: async () => `<img src="foo/bar.jpg">`
+            };
+        }
+    });
+    sw.cachedPrefs.sieve = [{ res: true }];
+    sw.cachedSieveRes[0] = /src="([^"]+)"/i;
+    const replies = [];
+    await captureUnhandledRejections(async () => {
+        sw.onMessage(
+            {
+                cmd: "resolve",
+                id: 0,
+                url: "https://example.com",
+                params: {
+                    rule: { id: 0, loop_param: "link" },
+                    length: 1,
+                    0: "https://example.com"
+                }
+            },
+            { url: "https://example.com", tab: { id: 1 } },
+            (resp) => replies.push(resp)
+        );
+    });
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].m, "https://example.com/foo/bar.jpg");
+});
