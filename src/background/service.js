@@ -517,7 +517,7 @@ function onMessage(message, sender, sendResponse) {
                     return fetchResp.text();
                 })
                 .then((body) => {
-                    // if (body === null) return;
+                    if (body === null) return;
                     let base = body.slice(0, 4096);
                     const baseHrefMatch = /<base\s+href\s*=\s*("[^"]+"|'[^']+')/.exec(base);
                     base = baseHrefMatch
@@ -545,7 +545,7 @@ function onMessage(message, sender, sendResponse) {
                                       ? pre + (data.params[idx] ? data.params[idx].replace(/[/\\^$-.+*?|(){}[\]]/g, "\\$&") : "")
                                       : match;
                               })
-                            : group;
+                            : source;
                         return typeof pattern === "string" ? group : RegExp(group, "i");
                     });
 
@@ -562,6 +562,10 @@ function onMessage(message, sender, sendResponse) {
                     } else {
                         console.info(chrome.runtime.getManifest().name + ": no match for " + data.params.rule.id);
                     }
+                    context.postMessage(data);
+                })
+                .catch((err) => {
+                    console.warn(chrome.runtime.getManifest().name + ": resolve failed for " + msg.url, err);
                     context.postMessage(data);
                 });
             break;
@@ -663,10 +667,9 @@ async function download(msg, tab, sendResponse) {
     let id = await chrome.downloads.download(params);
 
     msg.tabId = tab.id;
-    msg.sendResponse = sendResponse;
     msg.filename = filename;
     msg.ext = undefined;
-    downloadItems[id] = msg;
+    downloadItems[id] = { msg, sendResponse, suggested: false };
 }
 
 function getFilenameFromUrl(url) {
@@ -705,8 +708,9 @@ function disableRenaming() {
 }
 
 function suggestName(item, suggest) {
-    if (!downloadItems[item.id]) return;
-    const msg = downloadItems[item.id];
+    const entry = downloadItems[item.id];
+    if (!entry) return;
+    const { msg } = entry;
 
     if (!msg.alterDownload && item.mime === "text/html") {
         // canceling download of HTML files, most probably an error page
@@ -721,18 +725,19 @@ function suggestName(item, suggest) {
     }
 
     const dir = getDownloadDirectory(msg);
-    const fn = downloadItems[item.id].filename || item.filename;
+    const fn = msg.filename || item.filename;
     suggest({
         filename: fn ? (dir ? `${dir}/${fn}` : fn) : undefined,
         conflictAction: "uniquify",
     });
-    downloadItems[item.id].suggested = true;
+    entry.suggested = true;
     disableRenaming();
 }
 
 chrome.downloads.onChanged.addListener(function (delta) {
-    if (!downloadItems[delta.id]) return;
-    const msg = downloadItems[delta.id];
+    const entry = downloadItems[delta.id];
+    if (!entry) return;
+    const { msg, sendResponse } = entry;
 
     if (!msg.alterDownload && ((delta.error && !delta.error.current?.startsWith("USER_")) || /\.html?$/.exec(delta.filename?.current))) {
         // calceling download of HTML files, most probably an error page
@@ -741,13 +746,13 @@ chrome.downloads.onChanged.addListener(function (delta) {
 
         // request alternative download method
         msg.alterDownload = true;
-        msg.sendResponse(msg);
+        sendResponse(msg);
         delete downloadItems[delta.id];
         // chrome.tabs.sendMessage(msg.tabId, msg);
     } else if (delta.state?.current === "complete" || delta.state?.current === "interrupted") {
         delete downloadItems[delta.id];
         disableRenaming();
-        msg.sendResponse({
+        sendResponse({
             cmd: delta.state?.current === "complete" ? "download_done" : "download_failed"
         });
     }

@@ -1053,7 +1053,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             var src_res_arr = t.IMGS_c_resolved;
             var src = typeof this.src === "function" ? this.src() : this.src;
             if (!src) return;
-            this.removeAttribute("src");
+            if (typeof this.removeAttribute === "function") this.removeAttribute("src");
             do src_left = Array.isArray(src_res_arr) ? src_res_arr.shift() : null;
             while (src_left === src);
             if (!src_res_arr || !src_res_arr.length)
@@ -1981,8 +1981,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         }
                         w = e[2] || parseInt(PVI.DIV.style.width, 10);
                         h = parseInt(w * (h || PVI.CNT.naturalHeight / PVI.CNT.naturalWidth), 10);
-                        w += PVI.DBOX["hpb"];
-                        h += PVI.DBOX["wpb"];
+                        w += PVI.DBOX["wpb"];
+                        h += PVI.DBOX["hpb"];
                     } else {
                         w = PVI.wh.ldrW;
                         h = PVI.wh.ldrH;
@@ -2478,6 +2478,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         PVI.setState(-1, true);
                     }
                     PVI.freeze = !isDisabled();
+                    if (!cfg) {
+                        PVI.initOnMouseMoveEnd();
+                        return;
+                    }
                     cfg._freezeTriggerEventKey = cfg.hz.actTrigger.toLowerCase() + "Key";
                     PVI.convertSieveRegexes();
                     PVI.loadKeymap();

@@ -276,11 +276,19 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
 
             const topDomain = /^.*?((?:[^./]*\.)?(?:[^./]{2,3}\.)?[^./?#]+)($|\?|\/|#).*/;
             const urlPrefix = /^(https?:\/\/)?(www\.)?/;
-            const link = PVI.TRG?.href || PVI.TRG?.IMGS_c || PVI.TRG?.IMGS_c_resolved?.URL || "";
+            const getDomain = (rawUrl) => {
+                if (typeof rawUrl !== "string" || !rawUrl) return "";
+                try {
+                    return new URL(rawUrl).hostname.replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
+                } catch {
+                    return "";
+                }
+            };
+            const link = PVI.TRG?.href || (typeof PVI.TRG?.IMGS_c === "string" ? PVI.TRG.IMGS_c : "") || PVI.TRG?.IMGS_c_resolved?.URL || "";
 
             const pageDomain = win.location.hostname.replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
-            const linkDomain = new URL(link).hostname.replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
-            const fileDomain = new URL(src).hostname.replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
+            const linkDomain = getDomain(link);
+            const fileDomain = getDomain(src);
 
             const type = PVI.isVideo() ? "video" : PVI.CNT.audio ? "audio" : "img";
             Port.send({
