@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(__dirname, "src");
 const BUILD = path.join(__dirname, "build");
 const BASE_MANIFEST_PATH = path.join(SRC, "manifest.json");
+const SIEVE_SOURCE_PATH = path.join(__dirname, "Imagus-Sieve-RuBoard", "update.txt");
 
 const args = new Set(process.argv.slice(2));
 const isWatch = args.has("--watch");
@@ -142,6 +143,17 @@ function copyStaticTree(srcDir, destDir, excludedFiles) {
     });
 }
 
+function copySieve(outDir) {
+    if (!fs.existsSync(SIEVE_SOURCE_PATH)) {
+        throw new Error(
+            `Missing ${SIEVE_SOURCE_PATH}. Run "git submodule update --init" to fetch Imagus-Sieve-RuBoard.`
+        );
+    }
+    const dest = path.join(outDir, "data", "sieve.json");
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(SIEVE_SOURCE_PATH, dest);
+}
+
 function writeJson(filePath, data) {
     fs.writeFileSync(filePath, JSON.stringify(data, null, "\t") + "\n", "utf8");
 }
@@ -173,6 +185,7 @@ async function build() {
     const bundledInputs = await bundleOnce(chromeDir);
     const excludedFiles = new Set([BASE_MANIFEST_PATH, ...bundledInputs]);
     copyStaticTree(SRC, chromeDir, excludedFiles);
+    copySieve(chromeDir);
     writeJson(path.join(chromeDir, "manifest.json"), baseManifest);
 
     if (!isDev) {
@@ -185,6 +198,7 @@ async function build() {
     const firefoxDir = path.join(BUILD, "firefox");
     console.log(`\nCopying 'firefox'...`);
     copyStaticTree(SRC, firefoxDir, excludedFiles);
+    copySieve(firefoxDir);
     for (const rel of [
         path.join("background", "service.js"),
         path.join("content", "content.js"),

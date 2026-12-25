@@ -1,0 +1,3 @@
+[submodule "Imagus-Sieve-RuBoard"]
+	path = Imagus-Sieve-RuBoard
+	url = git@github.com:kuzn123/Imagus-Sieve-RuBoard.git
