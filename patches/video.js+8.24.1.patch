@@ -1,0 +1,268 @@
+diff --git a/dist/video.cjs.js b/dist/video.cjs.js
+--- a/dist/video.cjs.js
++++ b/dist/video.cjs.js
+@@ -8787,57 +8787,7 @@
+    * @fires Tech#vttjsloaded
+    * @fires Tech#vttjserror
+    */
+-  addWebVttScript_() {
+-    if (window__default["default"].WebVTT) {
+-      return;
+-    }
+-
+-    // Initially, Tech.el_ is a child of a dummy-div wait until the Component system
+-    // signals that the Tech is ready at which point Tech.el_ is part of the DOM
+-    // before inserting the WebVTT script
+-    if (document__default["default"].body.contains(this.el())) {
+-      // load via require if available and vtt.js script location was not passed in
+-      // as an option. novtt builds will turn the above require call into an empty object
+-      // which will cause this if check to always fail.
+-      if (!this.options_['vtt.js'] && isPlain(vtt__default["default"]) && Object.keys(vtt__default["default"]).length > 0) {
+-        this.trigger('vttjsloaded');
+-        return;
+-      }
+-
+-      // load vtt.js via the script location option or the cdn of no location was
+-      // passed in
+-      const script = document__default["default"].createElement('script');
+-      script.src = this.options_['vtt.js'] || 'https://vjs.zencdn.net/vttjs/0.14.1/vtt.min.js';
+-      script.onload = () => {
+-        /**
+-         * Fired when vtt.js is loaded.
+-         *
+-         * @event Tech#vttjsloaded
+-         * @type {Event}
+-         */
+-        this.trigger('vttjsloaded');
+-      };
+-      script.onerror = () => {
+-        /**
+-         * Fired when vtt.js was not loaded due to an error
+-         *
+-         * @event Tech#vttjsloaded
+-         * @type {Event}
+-         */
+-        this.trigger('vttjserror');
+-      };
+-      this.on('dispose', () => {
+-        script.onload = null;
+-        script.onerror = null;
+-      });
+-      // but have not loaded yet and we set it to true before the inject so that
+-      // we don't overwrite the injected window.WebVTT if it loads right away
+-      window__default["default"].WebVTT = true;
+-      this.el().parentNode.appendChild(script);
+-    } else {
+-      this.ready(this.addWebVttScript_);
+-    }
+-  }
++  addWebVttScript_() {}
+ 
+   /**
+    * Emulate texttracks
+@@ -12847,7 +12797,7 @@
+     if (!this.enabled()) {
+       return;
+     }
+-    const doc = this.bar.el_.ownerDocument;
++    const doc = this.bar.el_.getRootNode();
+     this.off('mousedown', this.handleMouseDown_);
+     this.off('touchstart', this.handleMouseDown_);
+     this.off('keydown', this.handleKeyDown_);
+@@ -12906,7 +12856,7 @@
+    * @fires Slider#slideractive
+    */
+   handleMouseDown(event) {
+-    const doc = this.bar.el_.ownerDocument;
++    const doc = this.bar.el_.getRootNode();
+     if (event.type === 'mousedown') {
+       event.preventDefault();
+     }
+@@ -12960,7 +12910,7 @@
+    * @fires Slider#sliderinactive
+    */
+   handleMouseUp(event) {
+-    const doc = this.bar.el_.ownerDocument;
++    const doc = this.bar.el_.getRootNode();
+     unblockTextSelection();
+     this.removeClass('vjs-sliding');
+     /**
+@@ -14243,7 +14193,7 @@
+    * Cleanup listeners after the user finishes interacting with the progress controls
+    */
+   removeListenersAddedOnMousedownAndTouchstart() {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     this.off(doc, 'mousemove', this.throttledHandleMouseSeek);
+     this.off(doc, 'touchmove', this.throttledHandleMouseSeek);
+     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
+@@ -14260,7 +14210,7 @@
+    * @listens touchstart
+    */
+   handleMouseDown(event) {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     const seekBar = this.getChild('seekBar');
+     if (seekBar) {
+       seekBar.handleMouseDown(event);
+@@ -15056,7 +15006,7 @@
+    * @listens touchstart
+    */
+   handleMouseDown(event) {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     this.on(doc, 'mousemove', this.throttledHandleMouseMove);
+     this.on(doc, 'touchmove', this.throttledHandleMouseMove);
+     this.on(doc, 'mouseup', this.handleMouseUpHandler_);
+@@ -15073,7 +15023,7 @@
+    * @listens mouseup
+    */
+   handleMouseUp(event) {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     this.off(doc, 'mousemove', this.throttledHandleMouseMove);
+     this.off(doc, 'touchmove', this.throttledHandleMouseMove);
+     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
+@@ -24842,7 +24792,7 @@
+     };
+ 
+     // Bail out if the user is focused on an interactive form element.
+-    if (excludeElement(this.el_.ownerDocument.activeElement)) {
++    if (excludeElement(this.el_.getRootNode().activeElement)) {
+       return;
+     }
+     if (typeof userActions.hotkeys === 'function') {
+diff --git a/dist/video.es.js b/dist/video.es.js
+--- a/dist/video.es.js
++++ b/dist/video.es.js
+@@ -8775,57 +8775,7 @@
+    * @fires Tech#vttjsloaded
+    * @fires Tech#vttjserror
+    */
+-  addWebVttScript_() {
+-    if (window$1.WebVTT) {
+-      return;
+-    }
+-
+-    // Initially, Tech.el_ is a child of a dummy-div wait until the Component system
+-    // signals that the Tech is ready at which point Tech.el_ is part of the DOM
+-    // before inserting the WebVTT script
+-    if (document$1.body.contains(this.el())) {
+-      // load via require if available and vtt.js script location was not passed in
+-      // as an option. novtt builds will turn the above require call into an empty object
+-      // which will cause this if check to always fail.
+-      if (!this.options_['vtt.js'] && isPlain(vtt) && Object.keys(vtt).length > 0) {
+-        this.trigger('vttjsloaded');
+-        return;
+-      }
+-
+-      // load vtt.js via the script location option or the cdn of no location was
+-      // passed in
+-      const script = document$1.createElement('script');
+-      script.src = this.options_['vtt.js'] || 'https://vjs.zencdn.net/vttjs/0.14.1/vtt.min.js';
+-      script.onload = () => {
+-        /**
+-         * Fired when vtt.js is loaded.
+-         *
+-         * @event Tech#vttjsloaded
+-         * @type {Event}
+-         */
+-        this.trigger('vttjsloaded');
+-      };
+-      script.onerror = () => {
+-        /**
+-         * Fired when vtt.js was not loaded due to an error
+-         *
+-         * @event Tech#vttjsloaded
+-         * @type {Event}
+-         */
+-        this.trigger('vttjserror');
+-      };
+-      this.on('dispose', () => {
+-        script.onload = null;
+-        script.onerror = null;
+-      });
+-      // but have not loaded yet and we set it to true before the inject so that
+-      // we don't overwrite the injected window.WebVTT if it loads right away
+-      window$1.WebVTT = true;
+-      this.el().parentNode.appendChild(script);
+-    } else {
+-      this.ready(this.addWebVttScript_);
+-    }
+-  }
++  addWebVttScript_() {}
+ 
+   /**
+    * Emulate texttracks
+@@ -12835,7 +12785,7 @@
+     if (!this.enabled()) {
+       return;
+     }
+-    const doc = this.bar.el_.ownerDocument;
++    const doc = this.bar.el_.getRootNode();
+     this.off('mousedown', this.handleMouseDown_);
+     this.off('touchstart', this.handleMouseDown_);
+     this.off('keydown', this.handleKeyDown_);
+@@ -12894,7 +12844,7 @@
+    * @fires Slider#slideractive
+    */
+   handleMouseDown(event) {
+-    const doc = this.bar.el_.ownerDocument;
++    const doc = this.bar.el_.getRootNode();
+     if (event.type === 'mousedown') {
+       event.preventDefault();
+     }
+@@ -12948,7 +12898,7 @@
+    * @fires Slider#sliderinactive
+    */
+   handleMouseUp(event) {
+-    const doc = this.bar.el_.ownerDocument;
++    const doc = this.bar.el_.getRootNode();
+     unblockTextSelection();
+     this.removeClass('vjs-sliding');
+     /**
+@@ -14231,7 +14181,7 @@
+    * Cleanup listeners after the user finishes interacting with the progress controls
+    */
+   removeListenersAddedOnMousedownAndTouchstart() {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     this.off(doc, 'mousemove', this.throttledHandleMouseSeek);
+     this.off(doc, 'touchmove', this.throttledHandleMouseSeek);
+     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
+@@ -14248,7 +14198,7 @@
+    * @listens touchstart
+    */
+   handleMouseDown(event) {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     const seekBar = this.getChild('seekBar');
+     if (seekBar) {
+       seekBar.handleMouseDown(event);
+@@ -15044,7 +14994,7 @@
+    * @listens touchstart
+    */
+   handleMouseDown(event) {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     this.on(doc, 'mousemove', this.throttledHandleMouseMove);
+     this.on(doc, 'touchmove', this.throttledHandleMouseMove);
+     this.on(doc, 'mouseup', this.handleMouseUpHandler_);
+@@ -15061,7 +15011,7 @@
+    * @listens mouseup
+    */
+   handleMouseUp(event) {
+-    const doc = this.el_.ownerDocument;
++    const doc = this.el_.getRootNode();
+     this.off(doc, 'mousemove', this.throttledHandleMouseMove);
+     this.off(doc, 'touchmove', this.throttledHandleMouseMove);
+     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
+@@ -24830,7 +24780,7 @@
+     };
+ 
+     // Bail out if the user is focused on an interactive form element.
+-    if (excludeElement(this.el_.ownerDocument.activeElement)) {
++    if (excludeElement(this.el_.getRootNode().activeElement)) {
+       return;
+     }
+     if (typeof userActions.hotkeys === 'function') {

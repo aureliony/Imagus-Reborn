@@ -1,5 +1,6 @@
 patchedDependencies:
     "@videojs/http-streaming@3.17.6": patches/@videojs+http-streaming+3.17.6.patch
+    "video.js@8.24.1": patches/video.js+8.24.1.patch
     "videojs-max-quality-selector@1.0.0": patches/videojs-max-quality-selector+1.0.0.patch
 allowBuilds:
     esbuild: true
