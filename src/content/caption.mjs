@@ -117,7 +117,7 @@ export function createCaptionMethods(PVI, win, doc) {
             if (PVI.TRG?.IMGS_album)
                 if (
                     c.firstChild.style.display === "none" &&
-                    (h = PVI.stack[PVI.TRG.IMGS_album]) &&
+                    (h = PVI.cache.getAlbum(PVI.TRG.IMGS_album)) &&
                     h[2]
                 ) {
                     h = c.firstChild.style;
@@ -136,7 +136,7 @@ export function createCaptionMethods(PVI, win, doc) {
                     h.style.display = "inline-block";
                     h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = (PVI.TRG.IMGS_SVG && PVI.stack[PVI.IMG.src]) ||
+                    const size = (PVI.TRG.IMGS_SVG && PVI.cache.getSvgSize(PVI.IMG.src)) ||
                         (PVI.CNT === PVI.VIDEOJS && PVI.VIDEOJS.videoSize) || [
                             PVI.CNT.naturalWidth,
                             PVI.CNT.naturalHeight

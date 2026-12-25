@@ -313,3 +313,35 @@ test("onMessage returns false for fire-and-forget commands and handles get_file 
     assert.equal(rejections.length, 0);
     assert.deepEqual(replies, [null]);
 });
+
+test("cacheSieve() logs disabled rules with console.info instead of console.error", async () => {
+    const infoCalls = [];
+    const errorCalls = [];
+    const { sw } = await loadServiceWorker({
+        consoleImpl: {
+            info: (...args) => infoCalls.push(args),
+            warn: () => {},
+            error: (...args) => errorCalls.push(args),
+            log: () => {}
+        }
+    });
+
+    infoCalls.length = 0;
+    errorCalls.length = 0;
+
+    sw.cacheSieve({
+        INSTAGRAM_graphql: {
+            link: "^instagram\\.com/",
+            off: 1
+        },
+        ENABLED_rule: {
+            link: "^example\\.com/",
+            to: "https://example.com/$1"
+        }
+    });
+
+    assert.equal(errorCalls.length, 0);
+    assert.deepEqual(infoCalls, [["INSTAGRAM_graphql is off"]]);
+    assert.equal(sw.cachedPrefs.sieve.length, 1);
+    assert.equal(sw.cachedPrefs.sieve[0].link, "^example\\.com/");
+});

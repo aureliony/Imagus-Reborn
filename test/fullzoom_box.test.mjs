@@ -34,6 +34,7 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
     app.setCfg({ hz: { lockedZoom: 1 } });
     const { createFullzoomMethods } = await import("../src/content/fullzoom.mjs");
     const { RESIZE_MODE } = await import("../src/content/utils.mjs");
+    const { createMediaCache } = await import("../src/content/cache.mjs");
 
     let moved;
     const PVI = {
@@ -44,7 +45,7 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
         IMG: { src: "https://example.com/missing.svg" },
         CNT: { naturalWidth: 400, naturalHeight: 300 },
         DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 },
-        stack: {},
+        cache: createMediaCache(),
         popupRotation: () => 0,
         getCapHeight: () => 0,
         m_move: (args) => {

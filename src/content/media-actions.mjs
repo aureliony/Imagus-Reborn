@@ -204,7 +204,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
     };
 
     var getAlbumClean = function () {
-        const album = PVI.stack[PVI.TRG?.IMGS_album] || [];
+        const album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
         if (album.length === 0) return [];
 
         const urls = [];
@@ -276,7 +276,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
         let src = msg?.url || getSrc();
 
         if (PVI.galleryState === 2) {
-            let album = PVI.stack[PVI.TRG?.IMGS_album] || [];
+            let album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
             if (album.length) {
                 src = album[album[0]]?.[0] || src;
                 if (Array.isArray(src)) src = src[0];
@@ -309,7 +309,7 @@ export function createMediaActionHelpers(PVI, win, doc, { _ }) {
                 PVI.showMsg(_("DOWNLOAD_FAILED") + ": " + (e.message || e));
             }
         } else {
-            const album = PVI.stack[PVI.TRG?.IMGS_album] || [];
+            const album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
             const filename = album.length
                 ? album[album[0]]?.[3]
                 : PVI.TRG?.IMGS_filename ||

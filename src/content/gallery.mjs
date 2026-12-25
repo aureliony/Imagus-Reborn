@@ -8,7 +8,7 @@ export function createGalleryMethods(PVI) {
         album: function (idx, manual) {
             var s, i;
             if (!PVI.TRG || !PVI.TRG.IMGS_album) return;
-            var album = PVI.stack[PVI.TRG.IMGS_album];
+            var album = PVI.cache.getAlbum(PVI.TRG.IMGS_album);
             if (!album || album.length < 2) return;
             if (!PVI.fullZm && PVI.timers.no_anim_in_album) {
                 clearInterval(PVI.timers.no_anim_in_album);
@@ -80,7 +80,7 @@ export function createGalleryMethods(PVI) {
         },
 
         gallery: function (state) {
-            let album = PVI.stack[PVI.TRG?.IMGS_album] || [];
+            let album = PVI.cache.getAlbum(PVI.TRG?.IMGS_album) || [];
             if (album.length < 2) return;
 
             PVI.galleryState = state ?? (PVI.galleryState === 2 ? 1 : 2);

@@ -277,9 +277,9 @@ export function createResolverMethods(
             if (!trg || trg.IMGS_c) return false;
             if (trg.IMGS_c_resolved && typeof trg.IMGS_c_resolved.URL !== "string") return false;
             URL = URL.replace(rgxHash, "");
-            if (PVI.stack[URL]) {
+            if (PVI.cache.hasAlbum(URL)) {
                 trg.IMGS_album = URL;
-                URL = PVI.stack[URL];
+                URL = PVI.cache.getAlbum(URL);
                 return URL[URL[0]][0];
             }
             var params, i;

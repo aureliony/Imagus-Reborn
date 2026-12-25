@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createMediaCache } from "../src/content/cache.mjs";
+
 async function loadShortcutActions(PVI) {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
@@ -22,7 +24,7 @@ test("album.jump returns safely when stack entry for IMGS_album is missing", asy
     };
     try {
         const actions = await loadShortcutActions({
-            stack: {},
+            cache: createMediaCache(),
             TRG: { IMGS_album: "https://example.com/album" }
         });
         assert.doesNotThrow(() => actions["album.jump"]());

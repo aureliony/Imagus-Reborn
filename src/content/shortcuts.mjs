@@ -312,7 +312,7 @@ export function createShortcutActions(
             PVI.album(false, true);
         },
         "album.jump": function () {
-            const album = PVI.stack[PVI.TRG.IMGS_album];
+            const album = PVI.cache.getAlbum(PVI.TRG.IMGS_album);
             if (!album) return;
             const search = prompt("#", album.search || "") || null;
             if (search) {

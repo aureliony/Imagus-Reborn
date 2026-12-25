@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createMediaCache } from "../src/content/cache.mjs";
+
 test("media-actions.download() handles missing href and boolean IMGS_c", async () => {
     globalThis.window ??= globalThis;
     const sent = [];
@@ -20,7 +22,7 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
             CNT: { src: "https://cdn.example.com/a.jpg", audio: false },
             VID: {},
             IMG: {},
-            stack: {},
+            cache: createMediaCache(),
             isVideo: () => false,
             showMsg: () => {}
         };
@@ -44,9 +46,11 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
+    const cache = createMediaCache();
+    cache.setAlbum("a1", [1, null, undefined, ["https://example.com/2.jpg", "cap"]]);
     const PVI = {
         TRG: { IMGS_album: "a1" },
-        stack: { a1: [1, null, undefined, ["https://example.com/2.jpg", "cap"]] },
+        cache,
         CNT: {},
         VID: {},
         IMG: {},
@@ -85,7 +89,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing PVI.TRG or eve
     const { createMediaActionHelpers } = await import("../src/content/media-actions.mjs");
     const PVI = {
         TRG: null,
-        stack: {},
+        cache: createMediaCache(),
         timers: {},
         CNT: { src: "" },
         VID: {},
@@ -121,7 +125,7 @@ test("media-actions.download() does not throw when PVI.TRG/CNT/VID/IMG are null"
         CNT: null,
         VID: null,
         IMG: null,
-        stack: {},
+        cache: createMediaCache(),
         isVideo: () => false,
         showMsg: () => {}
     };

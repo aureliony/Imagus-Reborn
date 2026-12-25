@@ -7,6 +7,7 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
     const app = await import("../src/common/app.mjs");
     app.setCfg({ hz: { capWH: true, capText: false, capFlashCount: 0 } });
     const { createCaptionMethods } = await import("../src/content/caption.mjs");
+    const { createMediaCache } = await import("../src/content/cache.mjs");
 
     const sizeEl = { style: {}, textContent: "" };
     const textEl = { style: {}, textContent: "" };
@@ -26,7 +27,7 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
         IMG: { src: "https://example.com/missing.svg" },
         TRG: { IMGS_SVG: true },
         VIDEOJS: {},
-        stack: {},
+        cache: createMediaCache(),
         palette: { wh_fg: "white", wh_fg_hd: "cyan" },
         galleryState: 0,
         popupRotation: () => 0

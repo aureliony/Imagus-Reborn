@@ -11,17 +11,18 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
         const { setCfg } = await import("../src/common/app.mjs");
         setCfg({ hz: { galleryGridSize: 150 } });
         const { createGalleryMethods } = await import("../src/content/gallery.mjs");
+        const { createMediaCache } = await import("../src/content/cache.mjs");
+        const cache = createMediaCache();
+        cache.setAlbum("a1", [
+            1,
+            ["https://example.com/1.jpg"],
+            ["https://example.com/2.jpg"],
+            ["https://example.com/3.jpg"]
+        ]);
 
         const PVI = {
             TRG: { IMGS_album: "a1" },
-            stack: {
-                a1: [
-                    1,
-                    ["https://example.com/1.jpg"],
-                    ["https://example.com/2.jpg"],
-                    ["https://example.com/3.jpg"]
-                ]
-            },
+            cache,
             GLR: { style: {}, childElementCount: 1 },
             DIV: { style: { setProperty() {} } },
             fzEnable() {},

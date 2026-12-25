@@ -35,6 +35,7 @@ export async function loadServiceWorker({
     fetchImpl,
     downloadImpl,
     tabsGetImpl,
+    consoleImpl,
     storageData = {}
 } = {}) {
     const noop = () => {};
@@ -124,7 +125,7 @@ export async function loadServiceWorker({
 
     const context = vm.createContext({
         chrome,
-        console: { info: noop, warn: noop, error: noop, log: noop },
+        console: consoleImpl || { info: noop, warn: noop, error: noop, log: noop },
         URL,
         RegExp,
         Date,
@@ -145,7 +146,7 @@ export async function loadServiceWorker({
         stdin: {
             contents: `${serviceSource}
 globalThis.__sw = {
-    onMessage, updatePrefs, download, sendStatus, toggleTab,
+    onMessage, updatePrefs, download, sendStatus, toggleTab, cacheSieve,
     get cachedPrefs() { return cachedPrefs; },
     set cachedPrefs(v) { cachedPrefs = v; },
     get cachedSieveRes() { return cachedSieveRes; },
