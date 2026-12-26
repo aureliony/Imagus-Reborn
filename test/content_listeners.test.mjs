@@ -16,9 +16,11 @@ const defaults = JSON.parse(
 function makeEventTarget(extra = {}) {
     const map = new Map();
     const keyOf = (type, capture) => `${type}:${capture ? 1 : 0}`;
-    return {
+    const target = {
         ...extra,
         addEventListener(type, fn, opts) {
+            const signal = typeof opts === "object" ? opts?.signal : undefined;
+            if (signal?.aborted) return;
             const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
             const key = keyOf(type, capture);
             let list = map.get(key);
@@ -27,6 +29,15 @@ function makeEventTarget(extra = {}) {
                 map.set(key, list);
             }
             if (!list.includes(fn)) list.push(fn);
+            if (signal) {
+                signal.addEventListener(
+                    "abort",
+                    () => target.removeEventListener(type, fn, capture),
+                    {
+                        once: true
+                    }
+                );
+            }
         },
         removeEventListener(type, fn, opts) {
             const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
@@ -53,6 +64,7 @@ function makeEventTarget(extra = {}) {
             return event;
         }
     };
+    return target;
 }
 
 function makeStyle() {
@@ -421,6 +433,7 @@ async function loadContentScript(hzOverride = {}) {
     win.Map = Map;
     win.Set = Set;
     win.Promise = Promise;
+    win.AbortController = AbortController;
     win.console = { info() {}, warn() {}, error() {}, log() {} };
     win.navigator = { userAgent: "Chrome" };
 
@@ -488,8 +501,20 @@ test("full-zoom enter, drag, and click-out remove all window listeners and prese
             timeStamp: 150
         })
     );
-    assert.equal(doc.listeners("wheel", true).length, 0, "onPageScroll removed in full-zoom");
+    assert.equal(
+        doc.listeners("wheel", true).length,
+        1,
+        "onPageScroll stays permanently attached during full-zoom"
+    );
     assert.equal(win.listeners("click", true).length, 1, "fzClickAct attached in full-zoom");
+
+    // Page scroll listener must no-op during full-zoom (does not attach mover)
+    doc.dispatch(makeEvent("wheel", { target: outside, clientX: 500, clientY: 500, deltaY: 120 }));
+    assert.equal(
+        win.listeners("mousemove", true).length,
+        1,
+        "onPageScroll must not add mover while in full-zoom"
+    );
 
     // Drag inside full-zoom and release: mouseup listener must be removed
     win.dispatch(
@@ -569,6 +594,10 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
     const { createShortcutActions, createShortcutMethods } = await import(
         pathToFileURL(path.join(REPO_ROOT, "src/content/shortcuts.ts")).href
     );
+    const { createListenerScope } = await import(
+        pathToFileURL(path.join(REPO_ROOT, "src/content/listener-scope.ts")).href
+    );
+    const pauseScope = createListenerScope();
     const noop = () => {};
     const slices = {
         dom: {},
@@ -610,7 +639,8 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
         hiResToggle: noop,
         history: noop,
         isFullscreenVideo: () => false,
-        getKeyupPause: () => shortcuts.keyup_pause,
+        pauseScope,
+        onKeyupPause: (e) => shortcuts.keyup_pause(e),
         m_over: noop,
         preload: noop,
         reset: noop,
@@ -621,6 +651,7 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
     });
     shortcuts = createShortcutMethods(slices, win, {
         isDisabled: () => false,
+        pauseScope,
         enableUntilPageReload: () => false,
         shortcutActions: actions,
         setCursorHint: noop,
@@ -635,4 +666,32 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
     assert.equal(win.listeners("keyup", true).length, 1, "keyup_pause listener attached");
     win.dispatch({ ...ev, type: "keyup" });
     assert.equal(win.listeners("keyup", true).length, 0, "keyup_pause listener removed on keyup");
+});
+
+test("createListenerScope allocates lazily, aborts idempotently, and renews cleanly", async () => {
+    const { createListenerScope } = await import(
+        pathToFileURL(path.join(REPO_ROOT, "src/content/listener-scope.ts")).href
+    );
+    const scope = createListenerScope();
+    // Idempotent abort before any signal() call must not throw
+    assert.doesNotThrow(() => scope.abort());
+
+    const win = makeEventTarget();
+    let hits = 0;
+    const fn = () => hits++;
+    win.addEventListener("click", fn, { capture: true, signal: scope.signal() });
+    win.addEventListener("click", fn, { capture: true, signal: scope.signal() });
+    assert.equal(win.listeners("click", true).length, 1);
+
+    scope.abort();
+    assert.equal(win.listeners("click", true).length, 0);
+    win.dispatch(makeEvent("click"));
+    assert.equal(hits, 0);
+
+    // Re-registering after abort uses a fresh live signal
+    win.addEventListener("click", fn, { capture: true, signal: scope.signal() });
+    win.dispatch(makeEvent("click"));
+    assert.equal(hits, 1);
+    scope.abort();
+    assert.equal(win.listeners("click", true).length, 0);
 });

@@ -46,6 +46,7 @@ import { createDomShell } from "./dom-shell.ts";
 import { createMediaLoader } from "./media-loader.ts";
 import { createEventController } from "./events.ts";
 import { createRuleHost } from "./rule-host.ts";
+import { createListenerScope } from "./listener-scope.ts";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -149,6 +150,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
     const mediaCache = createMediaCache();
     const timers = createTimerRegistry(win);
+    const moveScope = createListenerScope();
+    const wheelScope = createListenerScope();
+    const fullzoomScope = createListenerScope();
+    const dragScope = createListenerScope();
+    const pauseScope = createListenerScope();
+
+    function abortPopupListeners() {
+        moveScope.abort();
+        wheelScope.abort();
+        fullzoomScope.abort();
+        dragScope.abort();
+        pauseScope.abort();
+    }
 
     const dom: DomRefs = {
         ROOT: null,
@@ -310,7 +324,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 popup.LDR_msg = null;
                 win.addEventListener("wheel", events.methods.onWheel as EventListener, {
                     capture: true,
-                    passive: false
+                    passive: false,
+                    signal: wheelScope.signal()
                 });
             }
             if (msg === true && dom.DIV && dom.LDR && dom.CNT) {
@@ -667,6 +682,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     function init(e?: Record<string, unknown> | null, deinit?: boolean) {
         if (deinit) {
             mediaLoader.reset();
+            abortPopupListeners();
             timers.clearAll();
             setState(0, true);
             if (dom.ROOT) {
@@ -883,6 +899,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
     events = createEventController({ dom, hover, input, media, popup }, win, doc, {
         cache: mediaCache,
         timers,
+        moveScope,
+        dragScope,
         isDisabled,
         enableUntilPageReload,
         rotate,
@@ -892,7 +910,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         album: (idx, manual) => gallery.album(idx, manual),
         create: () => domShell.create(),
         find: (trg, x, y, srcOnly) => resolver.find(trg as never, x, y, srcOnly),
-        getFzDragEnd: () => fullzoom.fzDragEnd,
+        onFzDragEnd: () => fullzoom.fzDragEnd(),
         gallery: (state) => gallery.gallery(state),
         getCapHeight: () => caption.getCapHeight(),
         hide: (e) => mediaLoader.hide(e as never),
@@ -955,7 +973,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         hiResToggle: (e) => gallery.hiResToggle(e as never),
         history: (auto) => mediaLoader.history(auto),
         isFullscreenVideo: () => events.methods.isFullscreenVideo(),
-        getKeyupPause: () => shortcuts.keyup_pause as unknown as EventListener,
+        pauseScope,
+        onKeyupPause: (e) => shortcuts.keyup_pause(e as never),
         m_over: (e) => events.methods.m_over(e as never),
         preload: () => preload.preload(),
         reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
@@ -1076,7 +1095,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
             xyImg?: Array<number | boolean | null> | MouseEvent,
             incrementalZoom?: boolean
         ) => void,
-        onPageScroll: events.methods.onPageScroll,
+        moveScope,
+        fullzoomScope,
+        dragScope,
         setCursorHint: () => cursor.setCursorHint(),
         setCursor: (c) => cursor.setCursor(c),
         show: () => show(),
@@ -1104,6 +1125,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
     shortcuts = createShortcutMethods({ dom, hover, input, media, popup }, win, {
         isDisabled,
+        pauseScope,
         enableUntilPageReload,
         shortcutActions,
         setCursorHint: (e) => cursor.setCursorHint(e),
@@ -1136,13 +1158,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
         showHVR: (visible, target) => hoverMark.showHVR(visible, target),
         setCursor: (c) => cursor.setCursor(c),
         gallery: (state) => gallery.gallery(state),
-        onMove: events.methods.m_move as EventListener,
-        onWheel: events.methods.onWheel as EventListener,
-        onKeyupPause: shortcuts.keyup_pause as unknown as EventListener,
-        onFzClickAct: fullzoom.fzClickAct as EventListener,
-        onFzDragEnd: fullzoom.fzDragEnd as EventListener,
-        onPageScroll: events.methods.onPageScroll,
-        onMouseLeave: events.methods.m_leave as EventListener
+        abortMoveListeners: () => moveScope.abort(),
+        abortPopupListeners,
+        onPageScroll: () => events.methods.onPageScroll()
     });
 
     attrObserver = (target, isStyle, oldValue) => resolver.attrObserver(target, isStyle, oldValue);

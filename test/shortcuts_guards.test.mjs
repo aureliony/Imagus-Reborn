@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createMediaCache } from "../src/content/cache.ts";
+import { createListenerScope } from "../src/content/listener-scope.ts";
 
 async function loadShortcutActions(viewer, extraDeps = {}) {
     globalThis.window ??= globalThis;
@@ -33,7 +34,8 @@ async function loadShortcutActions(viewer, extraDeps = {}) {
             hiResToggle: noop,
             history: noop,
             isFullscreenVideo: () => false,
-            getKeyupPause: () => noop,
+            pauseScope: createListenerScope(),
+            onKeyupPause: noop,
             m_over: noop,
             preload: noop,
             reset: noop,

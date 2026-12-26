@@ -31,13 +31,9 @@ interface MediaLoaderDeps {
     showHVR(visible?: boolean, target?: Node | null): void;
     setCursor(cursor?: string): void;
     gallery(state?: number): void;
-    onMove(e: Event): void;
-    onWheel(e: Event): void;
-    onKeyupPause(e: Event): void;
-    onFzClickAct(e: Event): void;
-    onFzDragEnd(e: Event): void;
-    onPageScroll(e?: Event): void;
-    onMouseLeave(e: Event): void;
+    abortMoveListeners(): void;
+    abortPopupListeners(): void;
+    onPageScroll(): void;
 }
 
 /**
@@ -68,13 +64,9 @@ export function createMediaLoader(
         showHVR,
         setCursor,
         gallery,
-        onMove,
-        onWheel,
-        onKeyupPause,
-        onFzClickAct,
-        onFzDragEnd,
-        onPageScroll,
-        onMouseLeave
+        abortMoveListeners,
+        abortPopupListeners,
+        onPageScroll
     }: MediaLoaderDeps
 ) {
     const loader = {
@@ -502,7 +494,7 @@ export function createMediaLoader(
             if (slices.popup.iFrame) {
                 sendRuntimeMessage({ cmd: "from_frame", hide: true });
                 return;
-            } else win.removeEventListener("mousemove", onMove, true);
+            } else abortMoveListeners();
             if (slices.popup.state < 3 || slices.popup.LDR_msg || slices.popup.state === null) {
                 if (slices.popup.state >= 2) loader.reset();
                 return;
@@ -527,11 +519,10 @@ export function createMediaLoader(
             if (!slices.dom.DIV) return;
             if (slices.popup.iFrame && buble)
                 sendRuntimeMessage({ cmd: "from_frame", reset: true });
-            if (slices.popup.state > 0) win.removeEventListener("mousemove", onMove, true);
+            abortPopupListeners();
             slices.hover.node = null;
             slices.popup.LDR_msg = null;
             slices.media.onVideojsReady = null;
-            win.removeEventListener("wheel", onWheel, true);
             if (doc.fullscreenElement) doc.exitFullscreen();
 
             resetWheelState();
@@ -571,18 +562,10 @@ export function createMediaLoader(
             doc.documentElement.classList.remove("imagus-fz");
             slices.popup.fzDefaultSuspended = false;
             slices.input.pauseIsDown = 0;
-            win.removeEventListener("keyup", onKeyupPause, true);
             HD_cursor(true);
             if (slices.popup.fullZm) {
                 slices.popup.fullZm = false;
                 slices.popup.hideTime = null;
-                win.removeEventListener("click", onFzClickAct, true);
-                win.removeEventListener("mouseup", onFzDragEnd, true);
-                doc.addEventListener("wheel", onPageScroll as EventListener, {
-                    capture: true,
-                    passive: true
-                });
-                doc.documentElement.addEventListener("mouseleave", onMouseLeave);
             }
             if (preventImmediateHover) {
                 slices.hover.lastScrollTRG = slices.hover.TRG;

@@ -2,6 +2,7 @@
 
 import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
 import { RESIZE_MODE, pdsp } from "./utils.ts";
+import type { ListenerScope } from "./listener-scope.ts";
 import type {
     DBoxMetrics,
     DomRefs,
@@ -89,7 +90,9 @@ export function createFullzoomMethods(
         getWinSize,
         switchToHiResInFZ,
         m_move,
-        onPageScroll,
+        moveScope,
+        fullzoomScope,
+        dragScope,
         setCursorHint,
         setCursor,
         show,
@@ -109,7 +112,9 @@ export function createFullzoomMethods(
             xyImg?: Array<number | boolean | null> | MouseEvent,
             incrementalZoom?: boolean
         ): void;
-        onPageScroll(e?: Event): void;
+        moveScope: ListenerScope;
+        fullzoomScope: ListenerScope;
+        dragScope: ListenerScope;
         setCursorHint(): void;
         setCursor(cursor?: string): void;
         show(): void;
@@ -136,7 +141,6 @@ export function createFullzoomMethods(
             noAnimation?: boolean
         ) {
             if (!e && slices.popup.fullZm) return;
-            doc.removeEventListener("wheel", onPageScroll, true);
             // entering full-zoom animates, except when "Always view in full-zoom" does it automatically
             if (
                 !slices.popup.fullZm &&
@@ -173,8 +177,15 @@ export function createFullzoomMethods(
                     fullzoom.resize(slices.popup.resizeMode || false, [0, 0]);
                 }
             }
-            if (!slices.popup.iFrame) win.addEventListener("mousemove", m_move, true);
-            win.addEventListener("click", fullzoom.fzClickAct, true);
+            if (!slices.popup.iFrame)
+                win.addEventListener("mousemove", m_move as EventListener, {
+                    capture: true,
+                    signal: moveScope.signal()
+                });
+            win.addEventListener("click", fullzoom.fzClickAct as EventListener, {
+                capture: true,
+                signal: fullzoomScope.signal()
+            });
             div.classList.remove(`fz${slices.popup.fullZm === 1 ? 2 : 1}`);
             div.classList.add("fz", `fz${slices.popup.fullZm}`);
             doc.documentElement.classList.add("imagus-fz");
@@ -191,11 +202,10 @@ export function createFullzoomMethods(
             // "Always view in full-zoom" stays off until the pop-up closes, even when the page
             // replaces the element under the pointer and the pop-up reloads for the new one
             slices.popup.fzDefaultSuspended = true;
-            doc.addEventListener("wheel", onPageScroll, { capture: true, passive: true });
             if (slices.popup.iFrame) return;
             if (doc.fullscreenElement === slices.dom.ROOT) doc.exitFullscreen();
-            win.removeEventListener("click", fullzoom.fzClickAct, true);
-            win.removeEventListener("mouseup", fullzoom.fzDragEnd, true);
+            fullzoomScope.abort();
+            dragScope.abort();
             const div = slices.dom.DIV;
             if (div) {
                 div.classList.remove("fz", "fz1", "fz2", "dragging");
@@ -211,7 +221,7 @@ export function createFullzoomMethods(
 
         fzDragEnd: function () {
             slices.popup.fullZm = Number(slices.popup.fullZm) > 1 ? 2 : 1;
-            win.removeEventListener("mouseup", fullzoom.fzDragEnd, true);
+            dragScope.abort();
             setCursor();
             slices.dom.DIV?.classList.remove("dragging");
             setCursorHint();

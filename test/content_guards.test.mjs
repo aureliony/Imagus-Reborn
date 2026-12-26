@@ -253,13 +253,9 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
             showHVR: noop,
             setCursor: noop,
             gallery: noop,
-            onMove: noop,
-            onWheel: noop,
-            onKeyupPause: noop,
-            onFzClickAct: noop,
-            onFzDragEnd: noop,
-            onPageScroll: noop,
-            onMouseLeave: noop
+            abortMoveListeners: noop,
+            abortPopupListeners: noop,
+            onPageScroll: noop
         }
     );
     loader.reset();

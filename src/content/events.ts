@@ -3,6 +3,7 @@
 import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
 import { serializeEvent, pdsp, checkBG } from "./utils.ts";
 import { computeFullZoomBox } from "./fullzoom.ts";
+import type { ListenerScope } from "./listener-scope.ts";
 
 import type {
     DomRefs,
@@ -97,6 +98,8 @@ interface EventWin extends Window {
 interface EventDeps {
     cache: MediaCache;
     timers: TimerRegistry;
+    moveScope: ListenerScope;
+    dragScope: ListenerScope;
     isDisabled(): boolean;
     enableUntilPageReload(): void;
     rotate(deg?: number | boolean): void;
@@ -106,7 +109,7 @@ interface EventDeps {
     album(idx: string | number | boolean, manual?: boolean): void;
     create(): void;
     find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
-    getFzDragEnd(): EventListener;
+    onFzDragEnd(): void;
     gallery(state?: number): void;
     getCapHeight(): number;
     hide(e?: Event | EventMouseLike | boolean): void;
@@ -140,6 +143,8 @@ export function createEventController(
     {
         cache,
         timers,
+        moveScope,
+        dragScope,
         isDisabled,
         enableUntilPageReload,
         rotate,
@@ -149,7 +154,7 @@ export function createEventController(
         album,
         create,
         find,
-        getFzDragEnd,
+        onFzDragEnd,
         gallery,
         getCapHeight,
         hide,
@@ -290,7 +295,10 @@ export function createEventController(
                     setCursor("grabbing");
                     slices.dom.DIV?.classList.add("dragging");
                     if (slices.dom.CUR) slices.dom.CUR.classList.remove("show");
-                    win.addEventListener("mouseup", getFzDragEnd(), true);
+                    win.addEventListener("mouseup", () => onFzDragEnd(), {
+                        capture: true,
+                        signal: dragScope.signal()
+                    });
                 }
                 return;
             }
@@ -812,7 +820,10 @@ export function createEventController(
                 timers.clear("preview");
                 if (!cfg.hz.waitHide) timers.clear("anim_end");
                 if (!slices.popup.iFrame)
-                    win.addEventListener("mousemove", methods.m_move as EventListener, true);
+                    win.addEventListener("mousemove", methods.m_move as EventListener, {
+                        capture: true,
+                        signal: moveScope.signal()
+                    });
                 if (!cachedSrc && typeof src === "string" && !trg.IMGS_c_resolved) {
                     if (cfg.hz.preload === 2 && !cache.hasLoaded(src)) _preload(src);
                     trg.IMGS_c_resolved = src;
@@ -839,7 +850,10 @@ export function createEventController(
                 ) {
                     hide(e);
                     if (!slices.popup.anim.maxDelay && !slices.popup.iFrame)
-                        win.addEventListener("mousemove", methods.m_move as EventListener, true);
+                        win.addEventListener("mousemove", methods.m_move as EventListener, {
+                            capture: true,
+                            signal: moveScope.signal()
+                        });
                     if (slices.popup.hideTime) slices.popup.hideTime = 0;
                 }
                 slices.popup.fireHide = true;
@@ -891,7 +905,10 @@ export function createEventController(
                 slices.popup.anim.maxDelay &&
                 !slices.popup.iFrame
             )
-                win.addEventListener("mousemove", methods.m_move as EventListener, true);
+                win.addEventListener("mousemove", methods.m_move as EventListener, {
+                    capture: true,
+                    signal: moveScope.signal()
+                });
             if (!slices.hover.TRG) return;
             if (src === undefined)
                 src = (cfg.hz.delayOnIdle && slices.hover.TRG.IMGS_c_resolved) || slices.media.SRC;

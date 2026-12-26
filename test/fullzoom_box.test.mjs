@@ -33,6 +33,7 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
     const app = await import("../src/common/app.ts");
     app.setCfg({ hz: { lockedZoom: 1 } });
     const { createFullzoomMethods } = await import("../src/content/fullzoom.ts");
+    const { createListenerScope } = await import("../src/content/listener-scope.ts");
     const { RESIZE_MODE } = await import("../src/content/utils.ts");
 
     let moved;
@@ -66,7 +67,10 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
             getCapHeight: () => 0,
             m_move: (args) => {
                 moved = args;
-            }
+            },
+            moveScope: createListenerScope(),
+            fullzoomScope: createListenerScope(),
+            dragScope: createListenerScope()
         }
     );
     assert.doesNotThrow(() => methods.resize(RESIZE_MODE.ZOOMLOCK));

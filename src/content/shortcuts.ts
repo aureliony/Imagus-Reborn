@@ -4,6 +4,7 @@ import { Port, shortcut, cfg, sendRuntimeMessage } from "../common/app.ts";
 import { Keybindings } from "../common/keybindings.ts";
 import { LegacyKeys } from "../common/keybindings-legacy.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
+import type { ListenerScope } from "./listener-scope.ts";
 import type { KeyboardLikeEvent } from "../types/config.ts";
 import type {
     AlbumList,
@@ -27,6 +28,7 @@ type ShortcutActionHandler = (e: ShortcutEvent) => boolean | void;
 
 interface ShortcutMethodsDeps {
     isDisabled(): boolean;
+    pauseScope: ListenerScope;
     enableUntilPageReload(): boolean;
     shortcutActions: Record<string, ShortcutActionHandler>;
     setCursorHint(e?: Event | null): void;
@@ -53,6 +55,7 @@ export function createShortcutMethods(
     win: Window,
     {
         isDisabled,
+        pauseScope,
         enableUntilPageReload,
         shortcutActions,
         setCursorHint,
@@ -122,7 +125,7 @@ export function createShortcutMethods(
             const player = slices.media.PLAYER;
             if (!player) {
                 slices.input.pauseIsDown = 0;
-                win.removeEventListener("keyup", shortcutMethods.keyup_pause, true);
+                pauseScope.abort();
                 return;
             }
             const hideDelay = cfg.hz.hideControlsDelay ?? 0;
@@ -142,7 +145,7 @@ export function createShortcutMethods(
                 player.play();
             }
             slices.input.pauseIsDown = 0;
-            win.removeEventListener("keyup", shortcutMethods.keyup_pause, true);
+            pauseScope.abort();
         },
 
         key_action: function (e: ShortcutEvent) {
@@ -290,7 +293,8 @@ interface ShortcutActionsDeps {
     hiResToggle(e?: { shiftKey?: boolean }): void;
     history(auto?: boolean): void;
     isFullscreenVideo(): boolean;
-    getKeyupPause(): EventListener;
+    pauseScope: ListenerScope;
+    onKeyupPause(e: Event): void;
     m_over(e: { relatedTarget: HTMLElement | null }): void;
     preload(): void;
     reset(preventImmediateHover?: boolean): void;
@@ -325,7 +329,8 @@ export function createShortcutActions(
         hiResToggle,
         history,
         isFullscreenVideo,
-        getKeyupPause,
+        pauseScope,
+        onKeyupPause,
         m_over,
         preload,
         reset,
@@ -362,7 +367,10 @@ export function createShortcutActions(
             } else {
                 slices.input.pauseIsDown = 1;
                 slices.input.pauseKey = shortcut.key(e)[0];
-                win.addEventListener("keyup", getKeyupPause(), true);
+                win.addEventListener("keyup", (event) => onKeyupPause(event), {
+                    capture: true,
+                    signal: pauseScope.signal()
+                });
             }
         },
         "general.preload": function () {
