@@ -70,14 +70,6 @@ type ResolverTarget = HTMLElement & {
         | null;
 };
 
-interface AttrMutationEvent {
-    attrChange: number;
-    attrName: string;
-    prevValue: string;
-    target: HTMLElement;
-    stopPropagation(): void;
-}
-
 type ResolverViewer = Pick<
     ViewerState,
     | "TRG"
@@ -169,30 +161,6 @@ export function createResolverMethods(
                 return;
             }
             viewer.resetNode(target);
-        },
-
-        onAttrChange: function (event: AttrMutationEvent) {
-            if (event.attrChange !== 1) return;
-            const target = event.target;
-            switch (event.attrName) {
-                case "style": {
-                    const bgImg = target.style.backgroundImage;
-                    if (
-                        (!bgImg || event.prevValue.indexOf(bgImg.slice(5, -2)) !== -1) &&
-                        event.prevValue.indexOf("opacity") === -1 &&
-                        target.style.cssText.indexOf("opacity") === -1
-                    )
-                        return;
-                }
-                // eslint-disable-next-line no-fallthrough
-                case "href":
-                case "src":
-                case "title":
-                case "alt":
-                    if (target === viewer.TRG) viewer.nodeToReset = target;
-                    else viewer.resetNode(target);
-            }
-            event.stopPropagation();
         },
 
         listen_attr_changes: function (node: Element) {

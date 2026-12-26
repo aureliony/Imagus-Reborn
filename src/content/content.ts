@@ -191,7 +191,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         attrObserver:
             | ((target: HTMLElement, isStyle: boolean, oldValue: string | null) => void)
             | null;
-        onAttrChange: ((e: Event) => void) | null;
     }
 
     const viewer: ViewerRuntime = {
@@ -767,7 +766,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 viewer.attrObserver = null;
                 return;
             }
-            viewer.onAttrChange = null;
             if (viewer.mutObserver) {
                 viewer.mutObserver.disconnect();
                 viewer.mutObserver = null;

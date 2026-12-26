@@ -129,7 +129,7 @@ export async function vidToPngBlob(vid: HTMLVideoElement, doc: Document = docume
     return await canvasToPng(offscreenVid, doc);
 }
 
-export function copyTextToClipboard(text: string, doc: Document = document): void {
+function copyTextFallback(text: string, doc: Document): void {
     const oncopy = function (ev: ClipboardEvent) {
         doc.removeEventListener("copy", oncopy);
         ev.clipboardData?.setData("text/plain", text);
@@ -137,6 +137,14 @@ export function copyTextToClipboard(text: string, doc: Document = document): voi
     };
     doc.addEventListener("copy", oncopy);
     doc.execCommand("copy");
+}
+
+export function copyTextToClipboard(text: string, doc: Document = document): void {
+    if (typeof navigator !== "undefined" && typeof navigator.clipboard?.writeText === "function") {
+        navigator.clipboard.writeText(text).catch(() => copyTextFallback(text, doc));
+        return;
+    }
+    copyTextFallback(text, doc);
 }
 
 export function imageSendTo(sf: SendToPayload, translate: (msg: string) => string): void {
