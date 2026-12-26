@@ -1,0 +1,638 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildSync } from "esbuild";
+
+const REPO_ROOT = process.env.TARGET_REPO
+    ? path.resolve(process.env.TARGET_REPO)
+    : fileURLToPath(new URL("..", import.meta.url));
+const defaults = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "src/data/defaults.json"), "utf8")
+);
+
+function makeEventTarget(extra = {}) {
+    const map = new Map();
+    const keyOf = (type, capture) => `${type}:${capture ? 1 : 0}`;
+    return {
+        ...extra,
+        addEventListener(type, fn, opts) {
+            const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+            const key = keyOf(type, capture);
+            let list = map.get(key);
+            if (!list) {
+                list = [];
+                map.set(key, list);
+            }
+            if (!list.includes(fn)) list.push(fn);
+        },
+        removeEventListener(type, fn, opts) {
+            const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+            const list = map.get(keyOf(type, capture));
+            if (!list) return;
+            const idx = list.indexOf(fn);
+            if (idx >= 0) list.splice(idx, 1);
+        },
+        listeners(type, capture) {
+            if (capture === undefined) {
+                return [
+                    ...(map.get(keyOf(type, false)) || []),
+                    ...(map.get(keyOf(type, true)) || [])
+                ];
+            }
+            return [...(map.get(keyOf(type, capture)) || [])];
+        },
+        dispatch(event) {
+            const list = [
+                ...this.listeners(event.type, true),
+                ...this.listeners(event.type, false)
+            ];
+            for (const fn of list) fn(event);
+            return event;
+        }
+    };
+}
+
+function makeStyle() {
+    const props = {};
+    return new Proxy(props, {
+        get(target, prop) {
+            if (prop === "setProperty") return (k, v) => (target[k] = v);
+            if (prop === "removeProperty") return (k) => delete target[k];
+            if (prop === "getPropertyValue") return (k) => target[k] || "";
+            if (prop === "cssText") return "";
+            return target[prop] ?? "";
+        },
+        set(target, prop, value) {
+            target[prop] = value;
+            return true;
+        }
+    });
+}
+
+function makeClassList() {
+    const set = new Set();
+    return {
+        add: (...names) => names.forEach((n) => set.add(n)),
+        remove: (...names) => names.forEach((n) => set.delete(n)),
+        contains: (n) => set.has(n),
+        toggle: (n, force) => {
+            if (force === undefined) {
+                if (set.has(n)) {
+                    set.delete(n);
+                    return false;
+                }
+                set.add(n);
+                return true;
+            }
+            if (force) set.add(n);
+            else set.delete(n);
+            return Boolean(force);
+        }
+    };
+}
+
+function makeElement(tag, ownerDoc) {
+    const el = makeEventTarget({
+        tagName: tag.toUpperCase(),
+        localName: tag.toLowerCase(),
+        nodeName: tag.toUpperCase(),
+        nodeType: 1,
+        children: [],
+        childNodes: [],
+        childElementCount: 0,
+        dataset: {},
+        style: makeStyle(),
+        classList: makeClassList(),
+        attributes: new Map(),
+        parentNode: null,
+        parentElement: null,
+        shadowRoot: null,
+        naturalWidth: 0,
+        naturalHeight: 0,
+        clientWidth: 100,
+        clientHeight: 100,
+        clientTop: 0,
+        offsetLeft: 0,
+        offsetTop: 0,
+        title: "",
+        href: "",
+        src: "",
+        setAttribute(k, v) {
+            this.attributes.set(k, String(v));
+            if (k === "src") this.src = String(v);
+            if (k === "id") this.id = String(v);
+        },
+        getAttribute(k) {
+            return this.attributes.get(k) ?? null;
+        },
+        removeAttribute(k) {
+            this.attributes.delete(k);
+            if (k === "src") this.src = "";
+        },
+        hasAttribute(k) {
+            return this.attributes.has(k);
+        },
+        appendChild(child) {
+            if (child?.isFragment) {
+                for (const nested of child.children) this.appendChild(nested);
+                child.children.length = 0;
+                return child;
+            }
+            if (child.parentNode) child.parentNode.removeChild?.(child);
+            child.parentNode = this;
+            child.parentElement = this;
+            this.children.push(child);
+            this.childNodes.push(child);
+            this.childElementCount = this.children.length;
+            this.firstElementChild = this.children[0] || null;
+            return child;
+        },
+        insertBefore(child, ref) {
+            const idx = this.children.indexOf(ref);
+            if (idx < 0) return this.appendChild(child);
+            child.parentNode = this;
+            child.parentElement = this;
+            this.children.splice(idx, 0, child);
+            this.childNodes.splice(idx, 0, child);
+            this.childElementCount = this.children.length;
+            this.firstElementChild = this.children[0] || null;
+            return child;
+        },
+        removeChild(child) {
+            const idx = this.children.indexOf(child);
+            if (idx >= 0) {
+                this.children.splice(idx, 1);
+                this.childNodes.splice(idx, 1);
+                this.childElementCount = this.children.length;
+                this.firstElementChild = this.children[0] || null;
+                child.parentNode = null;
+                child.parentElement = null;
+            }
+            return child;
+        },
+        remove() {
+            this.parentNode?.removeChild?.(this);
+        },
+        cloneNode() {
+            return makeElement(tag, ownerDoc);
+        },
+        contains(other) {
+            let cur = other;
+            while (cur) {
+                if (cur === this) return true;
+                cur = cur.parentNode;
+            }
+            return false;
+        },
+        closest(selector) {
+            if (selector.includes(".vjs-control-bar") && this.classList.contains("vjs-control-bar"))
+                return this;
+            return null;
+        },
+        matches() {
+            return false;
+        },
+        querySelector(sel) {
+            if (sel === "#imagus-toolbar")
+                return this.children.find((c) => c.id === "imagus-toolbar") || null;
+            return null;
+        },
+        querySelectorAll() {
+            return [];
+        },
+        getBoundingClientRect() {
+            return { left: 10, top: 10, right: 110, bottom: 110, width: 100, height: 100 };
+        },
+        attachShadow() {
+            const sr = makeEventTarget({
+                children: [],
+                appendChild(c) {
+                    c.parentNode = this;
+                    this.children.push(c);
+                    return c;
+                },
+                contains(other) {
+                    return this.children.some((c) => c.contains?.(other));
+                },
+                elementFromPoint: () => null,
+                elementsFromPoint: () => []
+            });
+            this.shadowRoot = sr;
+            return sr;
+        },
+        click() {},
+        focus() {},
+        ownerDocument: ownerDoc
+    });
+    return el;
+}
+
+function makeEvent(type, props = {}) {
+    const ev = {
+        type,
+        isTrusted: true,
+        button: 0,
+        clientX: 50,
+        clientY: 50,
+        pageX: 50,
+        pageY: 50,
+        screenX: 50,
+        screenY: 50,
+        deltaY: 120,
+        timeStamp: 100,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        metaKey: false,
+        defaultPrevented: false,
+        propagationStopped: false,
+        target: null,
+        relatedTarget: null,
+        composedPath() {
+            return this.target ? [this.target] : [];
+        },
+        preventDefault() {
+            this.defaultPrevented = true;
+        },
+        stopPropagation() {
+            this.propagationStopped = true;
+        },
+        stopImmediatePropagation() {
+            this.propagationStopped = true;
+        },
+        ...props
+    };
+    return ev;
+}
+
+async function loadContentScript(hzOverride = {}) {
+    class HTMLDocument {}
+    class Node {}
+    class Element extends Node {}
+    class HTMLElement extends Element {}
+
+    const doc = makeEventTarget({
+        compatMode: "CSS1Compat",
+        readyState: "complete",
+        hidden: false,
+        fullscreenElement: null,
+        images: [],
+        documentElement: null,
+        head: null,
+        body: null,
+        createElement(tag) {
+            const el = makeElement(tag, doc);
+            Object.setPrototypeOf(el, HTMLElement.prototype);
+            return el;
+        },
+        createDocumentFragment() {
+            const frag = {
+                isFragment: true,
+                children: [],
+                childNodes: [],
+                appendChild(c) {
+                    this.children.push(c);
+                    this.childNodes.push(c);
+                    return c;
+                }
+            };
+            return frag;
+        },
+        createTextNode(text) {
+            return { nodeType: 3, textContent: text };
+        },
+        elementFromPoint: () => null,
+        elementsFromPoint: () => [],
+        querySelector: () => null,
+        exitFullscreen: () => Promise.resolve()
+    });
+    Object.setPrototypeOf(doc, HTMLDocument.prototype);
+    doc.documentElement = makeElement("html", doc);
+    doc.documentElement.clientWidth = 1280;
+    doc.documentElement.clientHeight = 720;
+    doc.head = makeElement("head", doc);
+    doc.body = makeElement("body", doc);
+
+    let onRuntimeMessage = null;
+    const prefs = JSON.parse(JSON.stringify(defaults));
+    prefs.sieve = {};
+    prefs.grantUrls = [];
+    prefs.messages = {};
+    prefs.app = { name: "Imagus Reborn" };
+    Object.assign(prefs.hz, {
+        deactivate: 1,
+        delay: 0,
+        waitHide: false,
+        fzOnPress: 1,
+        fzMode: 1,
+        fzDefault: false,
+        preload: 0,
+        history: false,
+        markOnHovered: "",
+        cursorHints: false,
+        cursorHintsOnHovered: false,
+        hideIdleCursor: -1,
+        scrollVideoWithCtrl: false,
+        pileWheel: 1,
+        ...hzOverride
+    });
+
+    const chrome = {
+        runtime: {
+            sendMessage(msg, cb) {
+                if (msg?.cmd === "hello") {
+                    const reply = { cmd: "hello", prefs, isIframe: false, disabled: false };
+                    if (cb) cb(reply);
+                    else onRuntimeMessage?.(reply);
+                    return Promise.resolve(reply);
+                }
+                if (msg?.cmd === "get_file") {
+                    if (cb) cb("");
+                    return Promise.resolve("");
+                }
+                return Promise.resolve({});
+            },
+            onMessage: {
+                addListener(fn) {
+                    onRuntimeMessage = fn;
+                },
+                removeListener() {}
+            }
+        },
+        extension: { inIncognitoContext: false }
+    };
+
+    const win = makeEventTarget({
+        HTMLDocument,
+        Node,
+        Element,
+        HTMLElement,
+        innerWidth: 1280,
+        innerHeight: 720,
+        pageXOffset: 0,
+        pageYOffset: 0,
+        screen: { width: 1920, height: 1080 },
+        location: { href: "https://example.com/page", protocol: "https:" },
+        document: doc,
+        getComputedStyle: () => ({
+            marginTop: "0px",
+            marginRight: "0px",
+            marginBottom: "0px",
+            marginLeft: "0px",
+            borderTopWidth: "0px",
+            borderRightWidth: "0px",
+            borderBottomWidth: "0px",
+            borderLeftWidth: "0px",
+            paddingTop: "0px",
+            paddingRight: "0px",
+            paddingBottom: "0px",
+            paddingLeft: "0px",
+            transitionProperty: "",
+            transitionDuration: "0s",
+            opacity: "1",
+            width: "38px",
+            height: "38px"
+        }),
+        requestAnimationFrame: (fn) => {
+            fn();
+            return 1;
+        },
+        cancelAnimationFrame: () => {},
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        setInterval: () => 1,
+        clearInterval: () => {},
+        MutationObserver: undefined,
+        Image: class {
+            constructor() {
+                this.src = "";
+            }
+        }
+    });
+    win.window = win;
+    win.globalThis = win;
+    win.chrome = chrome;
+    win.URL = URL;
+    win.RegExp = RegExp;
+    win.Date = Date;
+    win.Map = Map;
+    win.Set = Set;
+    win.Promise = Promise;
+    win.console = { info() {}, warn() {}, error() {}, log() {} };
+    win.navigator = { userAgent: "Chrome" };
+
+    const contentPath = path.join(REPO_ROOT, "src/content/content.ts");
+    const bundle = buildSync({
+        entryPoints: [contentPath],
+        bundle: true,
+        write: false,
+        format: "iife",
+        target: ["es2020"]
+    });
+    const context = vm.createContext(win);
+    vm.runInContext(bundle.outputFiles[0].text, context, { filename: contentPath });
+
+    // Wake initialization via initial mousemove -> hello handshake.
+    win.dispatch(makeEvent("mousemove", { clientX: 5, clientY: 5 }));
+    await new Promise((r) => setImmediate(r));
+
+    return { win, doc, makeElement: (tag) => doc.createElement(tag) };
+}
+
+test("full-zoom enter, drag, and click-out remove all window listeners and preserve page scroll", async () => {
+    const { win, doc, makeElement } = await loadContentScript();
+    const thumb = makeElement("img");
+    thumb.setAttribute("src", "https://example.com/photo.jpg");
+    thumb.naturalWidth = 800;
+    thumb.naturalHeight = 600;
+    thumb.clientWidth = 200;
+    thumb.clientHeight = 150;
+    const outside = makeElement("div");
+
+    // Hover image to open popup
+    win.dispatch(makeEvent("mouseover", { target: thumb, clientX: 50, clientY: 50 }));
+    await new Promise((r) => setImmediate(r));
+
+    const root = doc.documentElement.children.find((el) => el.classList.contains("imagus"));
+    assert.ok(root?.shadowRoot, "popup shadow root should be created");
+    const popup = root.shadowRoot.children.find((el) => el.id === "imagus-popup");
+    const img = popup.children.find((el) => el.id === "imagus-img");
+    assert.equal(win.listeners("wheel", true).length, 1, "wheel listener attached while open");
+
+    // Re-open with naturalWidth set so state reaches 4 (visible)
+    img.naturalWidth = 800;
+    img.naturalHeight = 600;
+    const thumb2 = makeElement("img");
+    thumb2.setAttribute("src", "https://example.com/photo2.jpg");
+    thumb2.naturalWidth = 800;
+    thumb2.naturalHeight = 600;
+    thumb2.clientWidth = 200;
+    thumb2.clientHeight = 150;
+    img.setAttribute("src", "https://example.com/photo2.jpg");
+    win.dispatch(makeEvent("mouseover", { target: thumb2, clientX: 60, clientY: 60 }));
+    await new Promise((r) => setImmediate(r));
+
+    // Enter full-zoom via right-click shortcut (mousedown + contextmenu)
+    win.dispatch(
+        makeEvent("mousedown", { button: 2, target: img, clientX: 60, clientY: 60, timeStamp: 100 })
+    );
+    win.dispatch(
+        makeEvent("contextmenu", {
+            button: 2,
+            target: img,
+            clientX: 60,
+            clientY: 60,
+            timeStamp: 150
+        })
+    );
+    assert.equal(doc.listeners("wheel", true).length, 0, "onPageScroll removed in full-zoom");
+    assert.equal(win.listeners("click", true).length, 1, "fzClickAct attached in full-zoom");
+
+    // Drag inside full-zoom and release: mouseup listener must be removed
+    win.dispatch(
+        makeEvent("mousedown", { button: 0, ctrlKey: true, target: img, clientX: 60, clientY: 60 })
+    );
+    assert.equal(win.listeners("mouseup", true).length, 2, "fzDragEnd attached during drag");
+    win.dispatch(makeEvent("mouseup", { button: 0, target: img, clientX: 80, clientY: 80 }));
+    assert.equal(win.listeners("mouseup", true).length, 1, "fzDragEnd removed after drag ends");
+
+    // Click outside popup to exit full-zoom / reset
+    win.dispatch(makeEvent("click", { button: 0, target: outside, clientX: 500, clientY: 500 }));
+    assert.equal(win.listeners("click", true).length, 0, "fzClickAct removed on reset");
+    assert.equal(win.listeners("wheel", true).length, 0, "onWheel removed on reset");
+    assert.equal(doc.listeners("wheel", true).length, 1, "onPageScroll restored once on reset");
+    assert.equal(
+        doc.documentElement.listeners("mouseleave", false).length,
+        1,
+        "mouseleave listener not duplicated on reset"
+    );
+
+    // Wheel scrolling on the page must NOT be prevented after closing full-zoom
+    const wheelEv = makeEvent("wheel", {
+        target: outside,
+        clientX: 500,
+        clientY: 500,
+        deltaY: 120
+    });
+    win.dispatch(wheelEv);
+    doc.dispatch(wheelEv);
+    assert.equal(wheelEv.defaultPrevented, false, "page scroll must not be blocked after exit");
+
+    // Repeat enter + exit to confirm no listener accumulation
+    win.dispatch(makeEvent("mousemove", { target: outside, clientX: 510, clientY: 510 }));
+    assert.equal(
+        win.listeners("mousemove", true).length,
+        0,
+        "m_move and mover both removed after exit and subsequent mousemove"
+    );
+    win.dispatch(makeEvent("mouseover", { target: thumb2, clientX: 60, clientY: 60 }));
+    await new Promise((r) => setImmediate(r));
+    win.dispatch(
+        makeEvent("mousedown", { button: 2, target: img, clientX: 60, clientY: 60, timeStamp: 300 })
+    );
+    win.dispatch(
+        makeEvent("contextmenu", {
+            button: 2,
+            target: img,
+            clientX: 60,
+            clientY: 60,
+            timeStamp: 350
+        })
+    );
+    win.dispatch(makeEvent("click", { button: 0, target: outside, clientX: 500, clientY: 500 }));
+    assert.equal(win.listeners("click", true).length, 0, "fzClickAct removed on second reset");
+    assert.equal(win.listeners("wheel", true).length, 0, "onWheel removed on second reset");
+    assert.equal(doc.listeners("wheel", true).length, 1, "onPageScroll still registered once");
+    assert.equal(
+        doc.documentElement.listeners("mouseleave", false).length,
+        1,
+        "mouseleave still registered once"
+    );
+    win.dispatch(makeEvent("mousemove", { target: outside, clientX: 520, clientY: 520 }));
+    assert.equal(
+        win.listeners("mousemove", true).length,
+        0,
+        "no mousemove listener leak after second exit"
+    );
+});
+
+test("media.playPause registers the same keyup listener that keyup_pause removes", async () => {
+    const win = makeEventTarget();
+    let shortcuts;
+    globalThis.window ??= win;
+    globalThis.chrome ??= { runtime: {} };
+    const { setCfg } = await import(pathToFileURL(path.join(REPO_ROOT, "src/common/app.ts")).href);
+    setCfg({ hz: { hideControlsDelay: 0 } });
+    const { createShortcutActions, createShortcutMethods } = await import(
+        pathToFileURL(path.join(REPO_ROOT, "src/content/shortcuts.ts")).href
+    );
+    const noop = () => {};
+    const slices = {
+        dom: {},
+        hover: {},
+        input: { pauseIsDown: 0 },
+        media: {
+            PLAYER: {
+                _isAudio: false,
+                paused: () => false,
+                pause: noop,
+                play: noop,
+                playbackRate: () => 1,
+                options: noop,
+                controls: () => true,
+                userActive: noop
+            }
+        },
+        popup: { state: 4 }
+    };
+    const actions = createShortcutActions(slices, win, {
+        cache: { getAlbum: () => undefined },
+        seekMediaBy: noop,
+        changeMediaVolume: noop,
+        changeMediaSpeed: noop,
+        stepMediaFrame: noop,
+        flip: noop,
+        rotate: noop,
+        copyImg: noop,
+        copyUrls: noop,
+        openTab: noop,
+        download: noop,
+        imageSendTo: noop,
+        setResizeMode: noop,
+        album: noop,
+        cycleCaptionState: () => false,
+        fzDisable: noop,
+        fzEnable: noop,
+        gallery: noop,
+        hiResToggle: noop,
+        history: noop,
+        isFullscreenVideo: () => false,
+        getKeyupPause: () => shortcuts.keyup_pause,
+        m_over: noop,
+        preload: noop,
+        reset: noop,
+        resize: noop,
+        show: noop,
+        toggleCaptionWrap: noop,
+        toggleFullscreen: noop
+    });
+    shortcuts = createShortcutMethods(slices, win, {
+        isDisabled: () => false,
+        enableUntilPageReload: () => false,
+        shortcutActions: actions,
+        setCursorHint: noop,
+        m_move: noop,
+        m_over: noop,
+        mover: noop,
+        load: noop,
+        isVideo: () => true
+    });
+    const ev = { type: "keydown", key: " ", code: "Space", which: 32, repeat: false };
+    actions["media.playPause"](ev);
+    assert.equal(win.listeners("keyup", true).length, 1, "keyup_pause listener attached");
+    win.dispatch({ ...ev, type: "keyup" });
+    assert.equal(win.listeners("keyup", true).length, 0, "keyup_pause listener removed on keyup");
+});

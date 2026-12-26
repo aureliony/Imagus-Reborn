@@ -892,7 +892,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         album: (idx, manual) => gallery.album(idx, manual),
         create: () => domShell.create(),
         find: (trg, x, y, srcOnly) => resolver.find(trg as never, x, y, srcOnly),
-        fzDragEnd: () => fullzoom.fzDragEnd(),
+        getFzDragEnd: () => fullzoom.fzDragEnd,
         gallery: (state) => gallery.gallery(state),
         getCapHeight: () => caption.getCapHeight(),
         hide: (e) => mediaLoader.hide(e as never),
@@ -955,7 +955,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         hiResToggle: (e) => gallery.hiResToggle(e as never),
         history: (auto) => mediaLoader.history(auto),
         isFullscreenVideo: () => events.methods.isFullscreenVideo(),
-        keyup_pause: (e) => shortcuts.keyup_pause(e as never),
+        getKeyupPause: () => shortcuts.keyup_pause as unknown as EventListener,
         m_over: (e) => events.methods.m_over(e as never),
         preload: () => preload.preload(),
         reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
@@ -993,37 +993,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         create: () => domShell.create(),
         popupRotation: () => video.popupRotation(),
         show: (msg) => show(msg)
-    });
-
-    mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, {
-        cache: mediaCache,
-        timers,
-        rotate,
-        resetWheelState,
-        getTopWinSize: events.getTopWinSize,
-        create: () => domShell.create(),
-        show: (msg) => show(msg),
-        httpPrepend: (url) => resolver.httpPrepend(url),
-        openVideojs: (src, sources) => {
-            void video.openVideojs(src, sources);
-        },
-        setPlayerNaturalSize: (w, h) => video.setPlayerNaturalSize(w, h),
-        hideCaption: (opts) => caption.hideCaption(opts),
-        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
-        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
-        hiResToggle: () => gallery.hiResToggle(),
-        HD_cursor: (reset) => cursor.HD_cursor(reset),
-        setState: (state, force) => setState(state, force),
-        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
-        setCursor: (c) => cursor.setCursor(c),
-        gallery: (state) => gallery.gallery(state),
-        onMove: (e) => events.methods.m_move(e as never),
-        onWheel: (e) => events.methods.onWheel(e as WheelEvent),
-        onKeyupPause: (e) => shortcuts.keyup_pause(e as never),
-        onFzClickAct: (e) => fullzoom.fzClickAct(e as MouseEvent),
-        onFzDragEnd: () => fullzoom.fzDragEnd(),
-        onPageScroll: (e) => events.methods.onPageScroll(e),
-        onMouseLeave: (e) => events.methods.m_leave(e as MouseEvent)
     });
 
     cursor = createCursorMethods({ dom, hover, popup }, win, doc, {
@@ -1103,8 +1072,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
         viewportDimensions,
         getWinSize: events.getWinSize,
         switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
-        m_move: (xyImg, incrementalZoom) => events.methods.m_move(xyImg as never, incrementalZoom),
-        onPageScroll: () => events.methods.onPageScroll(),
+        m_move: events.methods.m_move as (
+            xyImg?: Array<number | boolean | null> | MouseEvent,
+            incrementalZoom?: boolean
+        ) => void,
+        onPageScroll: events.methods.onPageScroll,
         setCursorHint: () => cursor.setCursorHint(),
         setCursor: (c) => cursor.setCursor(c),
         show: () => show(),
@@ -1140,6 +1112,37 @@ globalThis.getMainWorldVar = getMainWorldVar;
         mover: (e) => events.methods.mover(e as never),
         load: (src) => events.methods.load(src),
         isVideo: () => events.methods.isVideo()
+    });
+
+    mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, {
+        cache: mediaCache,
+        timers,
+        rotate,
+        resetWheelState,
+        getTopWinSize: events.getTopWinSize,
+        create: () => domShell.create(),
+        show: (msg) => show(msg),
+        httpPrepend: (url) => resolver.httpPrepend(url),
+        openVideojs: (src, sources) => {
+            void video.openVideojs(src, sources);
+        },
+        setPlayerNaturalSize: (w, h) => video.setPlayerNaturalSize(w, h),
+        hideCaption: (opts) => caption.hideCaption(opts),
+        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
+        hiResToggle: () => gallery.hiResToggle(),
+        HD_cursor: (reset) => cursor.HD_cursor(reset),
+        setState: (state, force) => setState(state, force),
+        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
+        setCursor: (c) => cursor.setCursor(c),
+        gallery: (state) => gallery.gallery(state),
+        onMove: events.methods.m_move as EventListener,
+        onWheel: events.methods.onWheel as EventListener,
+        onKeyupPause: shortcuts.keyup_pause as unknown as EventListener,
+        onFzClickAct: fullzoom.fzClickAct as EventListener,
+        onFzDragEnd: fullzoom.fzDragEnd as EventListener,
+        onPageScroll: events.methods.onPageScroll,
+        onMouseLeave: events.methods.m_leave as EventListener
     });
 
     attrObserver = (target, isStyle, oldValue) => resolver.attrObserver(target, isStyle, oldValue);

@@ -33,7 +33,7 @@ async function loadShortcutActions(viewer, extraDeps = {}) {
             hiResToggle: noop,
             history: noop,
             isFullscreenVideo: () => false,
-            keyup_pause: noop,
+            getKeyupPause: () => noop,
             m_over: noop,
             preload: noop,
             reset: noop,

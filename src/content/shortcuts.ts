@@ -290,7 +290,7 @@ interface ShortcutActionsDeps {
     hiResToggle(e?: { shiftKey?: boolean }): void;
     history(auto?: boolean): void;
     isFullscreenVideo(): boolean;
-    keyup_pause(e: Event): void;
+    getKeyupPause(): EventListener;
     m_over(e: { relatedTarget: HTMLElement | null }): void;
     preload(): void;
     reset(preventImmediateHover?: boolean): void;
@@ -325,7 +325,7 @@ export function createShortcutActions(
         hiResToggle,
         history,
         isFullscreenVideo,
-        keyup_pause,
+        getKeyupPause,
         m_over,
         preload,
         reset,
@@ -362,7 +362,7 @@ export function createShortcutActions(
             } else {
                 slices.input.pauseIsDown = 1;
                 slices.input.pauseKey = shortcut.key(e)[0];
-                win.addEventListener("keyup", keyup_pause, true);
+                win.addEventListener("keyup", getKeyupPause(), true);
             }
         },
         "general.preload": function () {

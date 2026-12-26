@@ -106,7 +106,7 @@ interface EventDeps {
     album(idx: string | number | boolean, manual?: boolean): void;
     create(): void;
     find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
-    fzDragEnd(e?: Event): void;
+    getFzDragEnd(): EventListener;
     gallery(state?: number): void;
     getCapHeight(): number;
     hide(e?: Event | EventMouseLike | boolean): void;
@@ -149,7 +149,7 @@ export function createEventController(
         album,
         create,
         find,
-        fzDragEnd,
+        getFzDragEnd,
         gallery,
         getCapHeight,
         hide,
@@ -290,7 +290,7 @@ export function createEventController(
                     setCursor("grabbing");
                     slices.dom.DIV?.classList.add("dragging");
                     if (slices.dom.CUR) slices.dom.CUR.classList.remove("show");
-                    win.addEventListener("mouseup", fzDragEnd, true);
+                    win.addEventListener("mouseup", getFzDragEnd(), true);
                 }
                 return;
             }

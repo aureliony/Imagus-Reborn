@@ -109,7 +109,7 @@ export function createFullzoomMethods(
             xyImg?: Array<number | boolean | null> | MouseEvent,
             incrementalZoom?: boolean
         ): void;
-        onPageScroll(): void;
+        onPageScroll(e?: Event): void;
         setCursorHint(): void;
         setCursor(cursor?: string): void;
         show(): void;
