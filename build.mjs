@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { createWriteStream } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ZipArchive } from "archiver";
 import { build as esbuild } from "esbuild";
+import { zipSync } from "fflate";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -156,15 +155,20 @@ function writeJson(filePath, data) {
 }
 
 function zipDir(sourceDir, outputPath) {
-    return new Promise((resolve, reject) => {
-        const out = createWriteStream(outputPath);
-        const archive = new ZipArchive({ zlib: { level: 9 } });
-        out.on("close", resolve);
-        archive.on("error", reject);
-        archive.pipe(out);
-        archive.directory(sourceDir, false);
-        archive.finalize();
-    });
+    const entries = fs
+        .readdirSync(sourceDir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => {
+            const fullPath = path.join(entry.parentPath, entry.name);
+            const zipPath = path.relative(sourceDir, fullPath).split(path.sep).join("/");
+            return [zipPath, fullPath];
+        })
+        .sort(([a], [b]) => a.localeCompare(b));
+
+    const files = Object.fromEntries(
+        entries.map(([zipPath, fullPath]) => [zipPath, fs.readFileSync(fullPath)])
+    );
+    fs.writeFileSync(outputPath, zipSync(files, { level: 9 }));
 }
 
 async function build() {
@@ -188,7 +192,7 @@ async function build() {
     if (!isDev) {
         const chromeZip = path.join(BUILD, `ImagusReborn_Chrome_v${version}.zip`);
         console.log("Zipping Chrome build...");
-        await zipDir(chromeDir, chromeZip);
+        zipDir(chromeDir, chromeZip);
     }
 
     // --- Firefox ---
@@ -212,7 +216,7 @@ async function build() {
     if (!isDev) {
         const firefoxZip = path.join(BUILD, `ImagusReborn_Firefox_v${version}.zip`);
         console.log("Zipping Firefox build...");
-        await zipDir(firefoxDir, firefoxZip);
+        zipDir(firefoxDir, firefoxZip);
     }
 
     console.log(`\nDone! (${bundledInputs.size} bundled source files excluded automatically)`);

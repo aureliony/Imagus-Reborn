@@ -4,3 +4,6 @@ patchedDependencies:
     "videojs-max-quality-selector@1.0.0": patches/videojs-max-quality-selector+1.0.0.patch
 allowBuilds:
     esbuild: true
+overrides:
+    minimatch: "^11.0.8"
+    glob: "^14.0.6"
