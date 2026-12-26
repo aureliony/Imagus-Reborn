@@ -128,8 +128,7 @@ export function createServiceWorker() {
     const downloads = createDownloadManager({
         state,
         manifestName: manifest.name,
-        platform,
-        sendTabMessage
+        platform
     });
 
     async function toggleIgnoreElementMenu(enabled?: boolean) {
@@ -527,7 +526,7 @@ export function createServiceWorker() {
                 registerContentScripts();
                 break;
             case "download":
-                downloads.download(msg, sender?.tab, sendResponse, sender?.frameId);
+                downloads.download(msg, sender?.tab, sendResponse);
                 return true;
             case "history":
                 if (chrome.extension?.inIncognitoContext || sender?.tab?.incognito) break;

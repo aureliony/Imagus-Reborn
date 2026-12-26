@@ -1,13 +1,12 @@
 "use strict";
 
-import type { ContentMessage, DownloadCommandMessage } from "../types/messages.ts";
+import type { DownloadCommandMessage } from "../types/messages.ts";
 import { errMsg } from "./storage.ts";
 import type { ServiceRuntimeState } from "./storage.ts";
 
 export interface PendingDownload {
     msg: DownloadCommandMessage;
     sendResponse?: (response?: unknown) => void;
-    frameId?: number;
     suggested: boolean;
     url: string;
     blobUrl: string | null;
@@ -87,17 +86,11 @@ export async function getFilenameFromHeaders(url: string): Promise<string | unde
 export function createDownloadManager({
     state,
     manifestName,
-    platform,
-    sendTabMessage
+    platform
 }: {
     state: ServiceRuntimeState;
     manifestName: string;
     platform: "firefox" | "chrome";
-    sendTabMessage: (
-        tabId: number,
-        message: ContentMessage,
-        options?: chrome.tabs.MessageSendOptions
-    ) => void;
 }) {
     const downloadItems: Record<number, PendingDownload> = {};
     const pendingDownloads: PendingDownload[] = [];
@@ -141,15 +134,7 @@ export function createDownloadManager({
 
             // Request alternative download method.
             msg.alterDownload = true;
-            if (entry.sendResponse) {
-                entry.sendResponse(msg);
-            } else if (msg.tabId !== undefined) {
-                sendTabMessage(
-                    msg.tabId,
-                    msg,
-                    entry.frameId !== undefined ? { frameId: entry.frameId } : undefined
-                );
-            }
+            entry.sendResponse?.(msg);
             if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
             delete downloadItems[item.id];
             disableRenaming();
@@ -199,8 +184,7 @@ export function createDownloadManager({
     async function download(
         msg: Record<string, unknown>,
         tab: chrome.tabs.Tab | undefined,
-        sendResponse?: (response?: unknown) => void,
-        frameId?: number
+        sendResponse?: (response?: unknown) => void
     ) {
         const url = typeof msg.url === "string" ? msg.url : "";
         if (!url) return;
@@ -249,7 +233,6 @@ export function createDownloadManager({
         const pending: PendingDownload = {
             msg: msg as PendingDownload["msg"],
             sendResponse,
-            frameId,
             suggested: false,
             url: params.url,
             blobUrl
