@@ -126,6 +126,16 @@ export const processLNG = function (nodes: ArrayLike<LngNode>): void {
     }
 };
 
+let saveStateListener: (() => void) | null = null;
+
+export function setSaveStateListener(listener: (() => void) | null): void {
+    saveStateListener = listener;
+}
+
+export function notifyRuleDirty(ruleNode: HTMLElement | null): void {
+    if (ruleNode) ruleDirtyHandler?.(ruleNode);
+}
+
 export const color_trans = function (
     node: ColorTransElement | null,
     color: string | null,
@@ -136,9 +146,11 @@ export const color_trans = function (
     if (color === null) {
         node.style.color = "";
         delete node.col_trans_timer;
+        if (node.id === "save_button") saveStateListener?.();
         return;
     }
     node.style.color = color;
+    if (node.id === "save_button") saveStateListener?.();
     node.col_trans_timer = setTimeout(function () {
         color_trans(node, null);
     }, time || 2e3);
@@ -168,6 +180,7 @@ export function hasUnsavedChanges(): boolean {
 
 export function syncSaveAlert(): void {
     $("save_button")?.classList.toggle("alert", hasUnsavedChanges());
+    saveStateListener?.();
 }
 
 export function getFieldValue(el: TrackedFieldElement): string {

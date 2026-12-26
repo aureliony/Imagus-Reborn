@@ -5,10 +5,21 @@ import type { AceEditorLike, AcePreElement, AceStatic, SieveRuleElement } from "
 
 declare const ace: AceStatic;
 
+export const ACE_BASE_OPTIONS: Record<string, unknown> = {
+    theme: "ace/theme/chrome",
+    useWorker: false,
+    selectionStyle: "text",
+    wrap: true,
+    cursorStyle: "slim",
+    printMargin: false,
+    tabSize: 2,
+    enableBasicAutocompletion: true
+};
+
 export interface RegexTesterDeps {
     regexTestStrings: Record<string, string>;
     translate: (key: string) => string;
-    onValueChange: (event: Event) => void;
+    onDirty: (ruleNode: HTMLElement | null) => void;
     onOpen: (pre: AcePreElement, editor: AceEditorLike) => void;
 }
 
@@ -45,7 +56,7 @@ export function setupRegexTest(
 export function openRegexTest(
     pre: AcePreElement,
     editor: AceEditorLike,
-    { regexTestStrings, translate, onValueChange }: Omit<RegexTesterDeps, "onOpen">
+    { regexTestStrings, translate, onDirty }: Omit<RegexTesterDeps, "onOpen">
 ): void {
     buildNodes(document.body, [
         {
@@ -110,18 +121,11 @@ export function openRegexTest(
     testField.value = regexTestStrings[testKey] || "";
 
     const regexEditor = ace.edit(regexField, {
+        ...ACE_BASE_OPTIONS,
         mode: "ace/mode/regex",
-        theme: "ace/theme/chrome",
-        useWorker: false,
-        selectionStyle: "text",
-        wrap: true,
-        cursorStyle: "slim",
-        printMargin: false,
         showGutter: false,
         highlightActiveLine: true,
         value: editor.getValue(),
-        tabSize: 2,
-        enableBasicAutocompletion: true,
         enableLiveAutocompletion: true
     });
     regexEditor.session.setOptions({
@@ -237,10 +241,7 @@ export function openRegexTest(
         const textArea = pre.querySelector<HTMLTextAreaElement>(":scope > textarea");
         if (textArea) {
             textArea.value = value;
-            onValueChange({
-                target: textArea,
-                stopPropagation: function () {}
-            } as unknown as Event);
+            onDirty(opened);
         }
 
         closeDialog();

@@ -18,15 +18,17 @@ import {
     _,
     color_trans,
     download,
-    onValueChange,
+    notifyRuleDirty,
     registerRuleDirtySync,
     restartAnimation,
+    setSaveStateListener,
     syncSaveAlert
 } from "./dom-helpers.ts";
 import { ImprtHandler } from "./importer.ts";
 import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.ts";
 import { startRuleDrag } from "./sieve-drag.ts";
 import {
+    ACE_BASE_OPTIONS,
     openRegexTest as openRegexTestDialog,
     setupRegexTest as setupRegexTestButton
 } from "./sieve-regex-tester.ts";
@@ -39,13 +41,7 @@ import {
     validateRegexPattern
 } from "./sieve-validation.ts";
 import type { RawSieveRule } from "../types/config.ts";
-import type {
-    AceEditorLike,
-    AcePreElement,
-    AceStatic,
-    SaveButtonClone,
-    SieveRuleElement
-} from "./sieve-types.ts";
+import type { AceEditorLike, AcePreElement, AceStatic, SieveRuleElement } from "./sieve-types.ts";
 
 type SearchFieldElement = HTMLInputElement & { timer?: ReturnType<typeof setTimeout> };
 type SieveRule = RawSieveRule;
@@ -398,6 +394,17 @@ export const SieveUI = {
             const aceEl = el as AcePreElement;
             return aceEl.env?.editor?.getValue().trim() !== "" || (aceEl.value ?? "").trim() !== "";
         };
+        const focusRuleError = (
+            ruleNode: SieveRuleElement,
+            message: string,
+            scrollTarget: HTMLElement = ruleNode
+        ) => {
+            ruleNode.classList.remove("hidden");
+            ruleNode.classList.add("opened");
+            if (!ruleNode.querySelector(":scope > .action_buttons")) SieveUI.genData(ruleNode);
+            scrollTarget.scrollIntoView({ block: "center" });
+            alert(message);
+        };
         for (let ruleIdx = 0; ruleIdx < rules.length; ++ruleIdx) {
             const rule = rules[ruleIdx].querySelector<HTMLElement>(":scope > [data-action='rule']");
             if (!rule) continue;
@@ -422,12 +429,7 @@ export const SieveUI = {
                 }
             }
             if (!ignore_dupes && !opt_name && !hasMatch) {
-                rules[ruleIdx].classList.remove("hidden");
-                rules[ruleIdx].classList.add("opened");
-                if (!rules[ruleIdx].querySelector(":scope > .action_buttons"))
-                    SieveUI.genData(rules[ruleIdx]);
-                rules[ruleIdx].scrollIntoView({ block: "center" });
-                alert(_("SIV_ERR_EMPTYRULE"));
+                focusRuleError(rules[ruleIdx], _("SIV_ERR_EMPTYRULE"));
                 rule.contentEditable = "true";
                 rule.focus();
                 return null;
@@ -468,21 +470,15 @@ export const SieveUI = {
             if (!params.length) {
                 const lookupName = rules[ruleIdx].dataset.origRule || rules[ruleIdx].rule || "";
                 const existing = SieveUI.sieve[lookupName];
-                const missing: string[] = [];
-                if (!existing || !(existing.link || existing.img)) missing.push("Link or Img");
-                if (existing && (!missing.length || ignore_dupes)) {
+                const hasRequiredField = Boolean(existing && (existing.link || existing.img));
+                if (existing && (hasRequiredField || ignore_dupes)) {
                     rule = { ...existing };
                     if (rules[ruleIdx].classList.contains("disabled")) rule.off = 1;
                     else delete rule.off;
                     output[opt_name] = rule;
                     if (rules[ruleIdx].rule === opt_name) rules[ruleIdx].rule = opt_name;
                 } else if (!ignore_dupes) {
-                    rules[ruleIdx].classList.remove("hidden");
-                    rules[ruleIdx].classList.add("opened");
-                    if (!rules[ruleIdx].querySelector(":scope > .action_buttons"))
-                        SieveUI.genData(rules[ruleIdx]);
-                    rules[ruleIdx].scrollIntoView({ block: "center" });
-                    alert(_("SIV_ERR_MISSINGFIELDS"));
+                    focusRuleError(rules[ruleIdx], _("SIV_ERR_MISSINGFIELDS"));
                     return null;
                 }
                 continue;
@@ -512,12 +508,11 @@ export const SieveUI = {
                             if (!ignore_dupes && !normalized.startsWith(":") && name !== "to") {
                                 const check = validateRegexPattern(normalized);
                                 if (!check.valid) {
-                                    rules[ruleIdx].classList.remove("hidden");
-                                    rules[ruleIdx].classList.add("opened");
                                     params[paramIdx].style.outline = "2px solid #e53935";
-                                    params[paramIdx].scrollIntoView({ block: "center" });
-                                    alert(
-                                        `Invalid "${name}" in rule "${opt_name}":\n${check.error}`
+                                    focusRuleError(
+                                        rules[ruleIdx],
+                                        `Invalid "${name}" in rule "${opt_name}":\n${check.error}`,
+                                        params[paramIdx]
                                     );
                                     params[paramIdx].env?.editor?.focus();
                                     return null;
@@ -538,16 +533,9 @@ export const SieveUI = {
                 }
             }
             rule.ci = 3; // for backward compatibility
-            if (!ignore_dupes) {
-                const missing: string[] = [];
-                if (!(rule.link || rule.img)) missing.push("Link or Img");
-                if (missing.length) {
-                    rules[ruleIdx].classList.remove("hidden");
-                    rules[ruleIdx].classList.add("opened");
-                    rules[ruleIdx].scrollIntoView({ block: "center" });
-                    alert(_("SIV_ERR_MISSINGFIELDS"));
-                    return null;
-                }
+            if (!ignore_dupes && !(rule.link || rule.img)) {
+                focusRuleError(rules[ruleIdx], _("SIV_ERR_MISSINGFIELDS"));
+                return null;
             }
         }
         return output;
@@ -627,80 +615,49 @@ export const SieveUI = {
             }
         ]);
 
+        const ruleFieldLine = (name: string, label: string, cls: string, withFlags = false) => ({
+            tag: "div",
+            attrs: { class: "rule_line" },
+            nodes: [
+                { tag: "label", nodes: [label] },
+                {
+                    tag: "div",
+                    attrs: { class: "regex-editor-field" },
+                    nodes: [
+                        {
+                            tag: "pre",
+                            attrs: { "data-name": name, placeholder: name, class: cls }
+                        }
+                    ]
+                },
+                ...(withFlags
+                    ? [
+                          {
+                              tag: "input",
+                              attrs: {
+                                  type: "checkbox",
+                                  id: `${name}_dc`,
+                                  "data-name": `${name}_dc`
+                              }
+                          },
+                          { tag: "label", attrs: { class: "checkbox" } },
+                          {
+                              tag: "input",
+                              attrs: {
+                                  type: "checkbox",
+                                  id: `${name}_loop`,
+                                  "data-name": `${name}_loop`
+                              }
+                          },
+                          { tag: "label", attrs: { class: "checkbox" } }
+                      ]
+                    : [])
+            ]
+        });
         buildNodes(formContainer, [
-            {
-                tag: "div",
-                attrs: { class: "rule_line" },
-                nodes: [
-                    { tag: "label", nodes: ["Link:"] },
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-editor-field" },
-                        nodes: [
-                            {
-                                tag: "pre",
-                                attrs: {
-                                    "data-name": "link",
-                                    placeholder: "link",
-                                    class: "tar_small"
-                                }
-                            }
-                        ]
-                    },
-                    {
-                        tag: "input",
-                        attrs: { type: "checkbox", id: "link_dc", "data-name": "link_dc" }
-                    },
-                    { tag: "label", attrs: { class: "checkbox" } },
-                    {
-                        tag: "input",
-                        attrs: { type: "checkbox", id: "link_loop", "data-name": "link_loop" }
-                    },
-                    { tag: "label", attrs: { class: "checkbox" } }
-                ]
-            },
-            {
-                tag: "div",
-                attrs: { class: "rule_line" },
-                nodes: [
-                    { tag: "label", nodes: ["Url:"] },
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-editor-field" },
-                        nodes: [
-                            {
-                                tag: "pre",
-                                attrs: {
-                                    "data-name": "url",
-                                    placeholder: "url",
-                                    class: "tar_small"
-                                }
-                            }
-                        ]
-                    }
-                ]
-            },
-            {
-                tag: "div",
-                attrs: { class: "rule_line" },
-                nodes: [
-                    { tag: "label", nodes: ["Res:"] },
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-editor-field" },
-                        nodes: [
-                            {
-                                tag: "pre",
-                                attrs: {
-                                    "data-name": "res",
-                                    placeholder: "res",
-                                    class: "tar_code"
-                                }
-                            }
-                        ]
-                    }
-                ]
-            },
+            ruleFieldLine("link", "Link:", "tar_small", true),
+            ruleFieldLine("url", "Url:", "tar_small"),
+            ruleFieldLine("res", "Res:", "tar_code"),
             { tag: "hr" },
             {
                 tag: "div",
@@ -720,58 +677,8 @@ export const SieveUI = {
                     }
                 ]
             },
-            {
-                tag: "div",
-                attrs: { class: "rule_line" },
-                nodes: [
-                    { tag: "label", nodes: ["Img:"] },
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-editor-field" },
-                        nodes: [
-                            {
-                                tag: "pre",
-                                attrs: {
-                                    "data-name": "img",
-                                    placeholder: "img",
-                                    class: "tar_small"
-                                }
-                            }
-                        ]
-                    },
-                    {
-                        tag: "input",
-                        attrs: { type: "checkbox", id: "img_dc", "data-name": "img_dc" }
-                    },
-                    { tag: "label", attrs: { class: "checkbox" } },
-                    {
-                        tag: "input",
-                        attrs: { type: "checkbox", id: "img_loop", "data-name": "img_loop" }
-                    },
-                    { tag: "label", attrs: { class: "checkbox" } }
-                ]
-            },
-            {
-                tag: "div",
-                attrs: { class: "rule_line" },
-                nodes: [
-                    { tag: "label", nodes: ["To:"] },
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-editor-field" },
-                        nodes: [
-                            {
-                                tag: "pre",
-                                attrs: {
-                                    "data-name": "to",
-                                    placeholder: "to",
-                                    class: "tar_code"
-                                }
-                            }
-                        ]
-                    }
-                ]
-            },
+            ruleFieldLine("img", "Img:", "tar_small", true),
+            ruleFieldLine("to", "To:", "tar_code"),
             { tag: "hr" },
             {
                 tag: "div",
@@ -811,22 +718,13 @@ export const SieveUI = {
                 const isCode = value.startsWith(":");
                 el.dataset.isCode = isCode ? "true" : "false";
                 const editor = ace.edit(el, {
+                    ...ACE_BASE_OPTIONS,
                     mode: !isCode ? "ace/mode/regex" : "ace/mode/javascript",
-                    theme: "ace/theme/chrome",
-                    useWorker: false,
-                    selectionStyle: "text",
-                    wrap: true,
-                    cursorStyle: "slim",
                     animatedScroll: true,
-                    printMargin: false,
                     showGutter: isCode,
                     highlightActiveLine: !small,
-                    // minLines: small ? 1 : 5,
-                    // maxLines: small ? 10 : 300,
                     value: value,
-                    tabSize: 2,
                     indentedSoftWrap: isCode,
-                    enableBasicAutocompletion: true,
                     enableSnippets: true,
                     enableLiveAutocompletion: !small
                 });
@@ -1033,11 +931,11 @@ export const SieveUI = {
         ruleNode.classList.toggle("fullscreen", isExpanded);
         document.documentElement.classList.toggle("sieve-fullscreen", isExpanded);
 
-        let saveButton = ruleNode.querySelector<SaveButtonClone>('[data-action="save-rule"]');
+        let saveButton = ruleNode.querySelector<HTMLElement>('[data-action="save-rule"]');
         if (isExpanded) {
             if (!saveButton) {
                 const original = $("save_button") as HTMLElement;
-                saveButton = original.cloneNode(true) as SaveButtonClone;
+                saveButton = original.cloneNode(true) as HTMLElement;
                 saveButton.dataset.action = "save-rule";
                 saveButton.id = "";
                 const syncSaveState = () => {
@@ -1045,11 +943,7 @@ export const SieveUI = {
                     if (saveButton) saveButton.style.color = original.style.color;
                 };
                 syncSaveState();
-                saveButton.saveStateObserver = new MutationObserver(syncSaveState);
-                saveButton.saveStateObserver.observe(original, {
-                    attributes: true,
-                    attributeFilter: ["class", "style"]
-                });
+                setSaveStateListener(syncSaveState);
                 saveButton.addEventListener("click", function (e) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -1058,7 +952,7 @@ export const SieveUI = {
                 ruleNode.querySelector(".action_buttons")?.appendChild(saveButton);
             }
         } else if (saveButton) {
-            saveButton.saveStateObserver?.disconnect();
+            setSaveStateListener(null);
             saveButton.remove();
         }
 
@@ -1129,7 +1023,7 @@ export const SieveUI = {
         openRegexTestDialog(pre, editor, {
             regexTestStrings: SieveUI.regexTestStrings,
             translate: _,
-            onValueChange
+            onDirty: notifyRuleDirty
         });
     },
     fitEditor: function (pre: AcePreElement, editor: AceEditorLike, maximum?: number) {

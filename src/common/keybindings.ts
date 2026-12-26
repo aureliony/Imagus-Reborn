@@ -1020,6 +1020,15 @@ for (const action of ACTION_DEFS) {
     }
 }
 
+const actionIsActiveById = new Map(
+    [...actionById.values()].map((action) => [action.id, compileWhen(action.when)])
+);
+
+export function isActionActive(actionId: string, context: WhenContext): boolean {
+    const predicate = actionIsActiveById.get(actionId);
+    return predicate ? predicate(context) : false;
+}
+
 export const ACTIONS: KeybindingAction[] = [...actionById.values()];
 export function getAction(actionId: string): KeybindingAction | undefined {
     return actionById.get(actionId);

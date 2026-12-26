@@ -235,10 +235,8 @@ export function createShortcutMethods(
                 return;
             }
             if (!e.repeat && slices.input.keyup_freeze_on) shortcutMethods.keyup_freeze();
-            const action = Keybindings.getAction(actionId);
-            if (!action) return;
-            const isActive = Keybindings.compileWhen(action.when);
-            if (!isActive(shortcutMethods.shortcutContext())) return;
+            if (!Keybindings.getAction(actionId)) return;
+            if (!Keybindings.isActionActive(actionId, shortcutMethods.shortcutContext())) return;
             return shortcutActions[actionId](e);
         },
 

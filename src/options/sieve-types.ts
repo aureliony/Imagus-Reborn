@@ -33,7 +33,3 @@ export interface AcePreElement extends HTMLElement {
     checked?: boolean;
     value?: string;
 }
-
-export interface SaveButtonClone extends HTMLElement {
-    saveStateObserver?: MutationObserver;
-}
