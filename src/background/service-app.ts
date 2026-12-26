@@ -56,22 +56,19 @@ export function createServiceWorker() {
         options?: chrome.tabs.MessageSendOptions
     ) {
         if (platform === "firefox" || userScriptPorts.size) {
-            if (typeof options?.frameId === "number") {
-                const port = userScriptPorts.get(`${tabId}:${options.frameId}`);
+            const postToPort = (key: string, port: chrome.runtime.Port | undefined) => {
                 try {
                     port?.postMessage(message);
                 } catch {
-                    userScriptPorts.delete(`${tabId}:${options.frameId}`);
+                    userScriptPorts.delete(key);
                 }
+            };
+            if (typeof options?.frameId === "number") {
+                const key = `${tabId}:${options.frameId}`;
+                postToPort(key, userScriptPorts.get(key));
             } else {
                 for (const [key, port] of userScriptPorts.entries()) {
-                    if (key.startsWith(`${tabId}:`)) {
-                        try {
-                            port.postMessage(message);
-                        } catch {
-                            userScriptPorts.delete(key);
-                        }
-                    }
+                    if (key.startsWith(`${tabId}:`)) postToPort(key, port);
                 }
             }
         } else {
@@ -87,35 +84,35 @@ export function createServiceWorker() {
         }
     };
 
-    const scriptMessages: Record<string, string> = {
-        INVALID_URL: "",
-        DOWNLOAD_FAILED: "",
-        HIDE_TOOLBAR: "",
-        SAVE: "",
-        OPEN_IN_NEW_TAB: "",
-        GALLERY: "",
-        GOTO_SEARCH: "",
-        ROTATE_RIGHT: "",
-        PREFERENCES: "",
-        CANNOT_FIND_URL: "",
-        ADD_TO_IGNORE_LIST: "",
-        COPY_URL: "",
-        COPY_CAPTION: "",
-        DOWNLOAD_START: "",
-        DOWNLOAD_DONE: "",
-        COPY_IMG: "",
-        COPY_IMG_START: "",
-        COPY_IMG_DONE: "",
-        COPY_IMG_FAIL: "",
-        COPY_URL_DONE: "",
-        COPY_URLS_DONE: "",
-        COPY_CAPTION_DONE: "",
-        FULLSCREEN: "",
-        SC_FULLSCREEN: ""
-    };
-    for (const key in scriptMessages) {
-        scriptMessages[key] = _(key) || key;
-    }
+    const SCRIPT_MESSAGE_KEYS = [
+        "INVALID_URL",
+        "DOWNLOAD_FAILED",
+        "HIDE_TOOLBAR",
+        "SAVE",
+        "OPEN_IN_NEW_TAB",
+        "GALLERY",
+        "GOTO_SEARCH",
+        "ROTATE_RIGHT",
+        "PREFERENCES",
+        "CANNOT_FIND_URL",
+        "ADD_TO_IGNORE_LIST",
+        "COPY_URL",
+        "COPY_CAPTION",
+        "DOWNLOAD_START",
+        "DOWNLOAD_DONE",
+        "COPY_IMG",
+        "COPY_IMG_START",
+        "COPY_IMG_DONE",
+        "COPY_IMG_FAIL",
+        "COPY_URL_DONE",
+        "COPY_URLS_DONE",
+        "COPY_CAPTION_DONE",
+        "FULLSCREEN",
+        "SC_FULLSCREEN"
+    ];
+    const scriptMessages: Record<string, string> = Object.fromEntries(
+        SCRIPT_MESSAGE_KEYS.map((key) => [key, _(key)])
+    );
 
     async function deinitTabs() {
         const tabs = await chrome.tabs.query({ url: "<all_urls>" });
@@ -456,20 +453,7 @@ export function createServiceWorker() {
         sender: chrome.runtime.MessageSender | null,
         sendResponse: (response?: unknown) => void
     ) {
-        let msg: BackgroundRequest;
-        let context:
-            | { msg: BackgroundRequest; origin?: string; postMessage: (r?: unknown) => void }
-            | undefined;
-        if (sender === null) {
-            msg = message as BackgroundRequest;
-        } else {
-            context = {
-                msg: message as BackgroundRequest,
-                origin: sender.url,
-                postMessage: sendResponse
-            };
-            msg = context.msg;
-        }
+        const msg = message as BackgroundRequest;
         if (!msg?.cmd) return;
 
         switch (msg.cmd) {
@@ -491,36 +475,30 @@ export function createServiceWorker() {
             case "deinit_tabs":
                 deinitTabs();
                 break;
-            case "cfg_get":
-                if (!Array.isArray(msg.keys)) {
-                    msg.keys = [msg.keys];
-                }
-                cfg.get(msg.keys as string[], function (data) {
-                    context?.postMessage({ cfg: data });
+            case "cfg_get": {
+                const keys = Array.isArray(msg.keys) ? msg.keys : [msg.keys];
+                cfg.get(keys as string[], function (data) {
+                    sendResponse({ cfg: data });
                 });
                 return true;
-            case "cfg_del":
-                if (!Array.isArray(msg.keys)) {
-                    msg.keys = [msg.keys];
-                }
-                cfg.remove(msg.keys as string[]);
+            }
+            case "cfg_del": {
+                const keys = Array.isArray(msg.keys) ? msg.keys : [msg.keys];
+                cfg.remove(keys as string[]);
                 break;
+            }
             case "getLocaleList":
                 fetch("/data/locales.json")
                     .then((resp) => resp.text())
-                    .then(function (resp) {
-                        context?.postMessage(resp);
-                    });
+                    .then((resp) => sendResponse(resp));
                 return true;
             case "savePrefs":
                 updatePrefs(msg.prefs as Record<string, unknown> | undefined)
-                    .then((res) => context?.postMessage(res))
-                    .catch((error) => context?.postMessage({ error: errMsg(error) }));
+                    .then((res) => sendResponse(res))
+                    .catch((error) => sendResponse({ error: errMsg(error) }));
                 return true;
             case "update_sieve":
-                runUpdateSieve(msg.local as boolean | undefined).then((res) =>
-                    context?.postMessage(res)
-                );
+                runUpdateSieve(msg.local as boolean | undefined).then((res) => sendResponse(res));
                 return true;
             case "loadScripts":
                 registerContentScripts();
@@ -586,10 +564,10 @@ export function createServiceWorker() {
                 break;
             case "resolve":
                 if (!prefsReadyDone) {
-                    prefsReady.finally(() => handleResolve(msg, context?.postMessage, state));
+                    prefsReady.finally(() => handleResolve(msg, sendResponse, state));
                     return true;
                 }
-                return handleResolve(msg, context?.postMessage, state);
+                return handleResolve(msg, sendResponse, state);
         }
         return false;
     }

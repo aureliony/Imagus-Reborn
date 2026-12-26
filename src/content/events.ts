@@ -1029,18 +1029,21 @@ export function createEventController(
                         posY = parseFloat(style.top) + e[1];
                     } else posX = null;
                 } else {
+                    let shift = 0;
                     if (slices.dom.BOX === slices.dom.DIV) {
                         width = e[2] || parseInt(slices.dom.DIV!.style.width, 10);
                         height = parseInt(
                             String(
                                 width *
-                                    (height ||
-                                        slices.dom.CNT!.naturalHeight /
-                                            slices.dom.CNT!.naturalWidth)
+                                    (slices.dom.CNT!.naturalHeight / slices.dom.CNT!.naturalWidth)
                             ),
                             10
                         );
-                        ({ w: width, h: height } = computeFullZoomBox({
+                        ({
+                            w: width,
+                            h: height,
+                            shift
+                        } = computeFullZoomBox({
                             contentW: width,
                             contentH: height,
                             dbox,
@@ -1049,9 +1052,11 @@ export function createEventController(
                     } else {
                         width = slices.popup.wh.ldrW;
                         height = slices.popup.wh.ldrH;
-                        if (rot) [width, height] = [height, width];
+                        if (rot) {
+                            [width, height] = [height, width];
+                            shift = (width - height) / 2;
+                        }
                     }
-                    const shift = rot ? (width - height) / 2 : 0;
                     posX =
                         (width - dbox["wpb"] > winW
                             ? -((slices.popup.x * (width - winW + 80)) / winW) + 40

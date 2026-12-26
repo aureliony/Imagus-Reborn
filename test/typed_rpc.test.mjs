@@ -3,7 +3,7 @@ import test from "node:test";
 
 test("sendCommand forwards typed RPC payloads and resolves responses", async () => {
     const sent = [];
-    globalThis.window ??= { catchEvent: {} };
+    globalThis.window ??= {};
     globalThis.navigator ??= { userAgent: "Chrome" };
     globalThis.chrome = {
         runtime: {

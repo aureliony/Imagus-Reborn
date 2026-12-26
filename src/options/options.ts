@@ -63,23 +63,6 @@ const fill_output = function (e: Event | HTMLInputElement) {
         : input.value;
 };
 
-const color_text_input = function (event: Event | HTMLInputElement) {
-    const input = (event instanceof Event ? event.currentTarget : event) as HTMLInputElement;
-    const hex = /^#([\da-f]{3}){1,2}$/i.test(input.value) ? input.value : "#ffffff";
-    const colorEl = input.previousElementSibling as HTMLInputElement | null;
-    if (colorEl) {
-        colorEl.value =
-            hex.length === 4 ? "#" + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3] : hex;
-    }
-};
-
-const color_change = function (this: HTMLInputElement) {
-    const next = this.nextElementSibling as HTMLInputElement | null;
-    if (!next) return;
-    next.value = this.value;
-    onValueChange({ target: next } as unknown as Event);
-};
-
 const setDefault = function (query: string | Element) {
     if (!query) return;
     const nodes = typeof query === "string" ? document.querySelectorAll(query) : [query];
@@ -109,40 +92,35 @@ const load = function () {
         TrackedFieldElement & HTMLInputElement & HTMLTextAreaElement
     >("input[name*=_], select[name*=_], textarea[name*=_]");
     let fieldIdx = fields.length;
-    const prefs: Record<string, Record<string, unknown> & GrantRecord[]> = {};
-    const cfgRecord = cfg as unknown as Record<string, string | undefined>;
+    const prefs: Record<string, unknown> = {};
+    const cfgRecord = cfg as unknown as Record<string, unknown>;
     while (fieldIdx--) {
         const fld = fields[fieldIdx];
         if (fld.disabled || fld.readOnly) continue;
         const pref = fld.name.split("_");
-        if (!prefs[pref[0]])
-            try {
-                prefs[pref[0]] = JSON.parse(cfgRecord[pref[0]] || "{}");
-            } catch {
-                prefs[pref[0]] = cfgRecord[pref[0]] as unknown as Record<string, unknown> &
-                    GrantRecord[];
-            }
+        if (!prefs[pref[0]]) {
+            const val = cfgRecord[pref[0]];
+            prefs[pref[0]] = val && typeof val === "object" ? val : {};
+        }
+        const group = prefs[pref[0]] as Record<string, unknown>;
         if (pref[0] === "tls" && pref[1] === "sendToHosts") {
-            const hosts = prefs.tls?.[pref[1]];
+            const hosts = group[pref[1]];
             if (Array.isArray(hosts)) {
                 fld.rows = hosts.length || 1;
                 fld.value = fld.defValue = formatSendToHosts(hosts as string[][]);
             }
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            fld.value = fld.defValue = formatGrantEntries(prefs[pref[0]] || []);
-        } else if (prefs[pref[0]] && prefs[pref[0]][pref[1]] !== void 0) {
-            let fld_type = fld.getAttribute("type") || "text";
-            if (fld.type !== fld_type) fld_type = fld.type;
-            if (fld_type === "checkbox") fld.checked = fld.defChecked = !!prefs[pref[0]][pref[1]];
+            fld.value = fld.defValue = formatGrantEntries(
+                (Array.isArray(group) ? group : []) as GrantRecord[]
+            );
+        } else if (group[pref[1]] !== void 0) {
+            const fld_type = fld.type;
+            if (fld_type === "checkbox") fld.checked = fld.defChecked = !!group[pref[1]];
             else {
-                fld.value = fld.defValue = String(prefs[pref[0]][pref[1]]);
+                fld.value = fld.defValue = String(group[pref[1]]);
                 if (fld_type === "range") {
-                    let prevEl = fld.previousElementSibling as HTMLElement | null;
+                    const prevEl = fld.previousElementSibling as HTMLElement | null;
                     if (prevEl && prevEl.nodeName === "OUTPUT") fill_output(fld);
-                    prevEl = prevEl?.previousElementSibling as HTMLElement | null;
-                    if (prevEl && prevEl.getAttribute("type") === "color") {
-                        prevEl.style.opacity = fld.value;
-                    }
                     fld.addEventListener("input", fill_output, false);
                     fld.addEventListener("wheel", function (e: WheelEvent) {
                         const target = e.target as HTMLInputElement;
@@ -153,18 +131,9 @@ const load = function () {
                             target.valueAsNumber -= step;
                         }
                         target.dispatchEvent(new Event("input", { bubbles: true }));
-                        fill_output(e);
                         e.preventDefault();
                         e.stopPropagation();
                     });
-                } else if (
-                    fld_type === "text" &&
-                    fld.previousElementSibling &&
-                    fld.previousElementSibling.getAttribute("type") === "color"
-                ) {
-                    fld.addEventListener("input", color_text_input, false);
-                    color_text_input(fld);
-                    fld.previousElementSibling.addEventListener("change", color_change, false);
                 }
             }
         }
@@ -179,7 +148,7 @@ const save = async function () {
     if (SieveUI.loaded) {
         const preparedSieve = SieveUI.prepareRules();
         if (!preparedSieve) return false;
-        prefs.sieve = JSON.stringify(preparedSieve);
+        prefs.sieve = preparedSieve;
     }
     for (let fieldIdx = 0; fieldIdx < fields.length; ++fieldIdx) {
         const fld = fields[fieldIdx];
@@ -216,8 +185,8 @@ const save = async function () {
         throw new Error(saveRes.error);
     }
     await readCfg();
-    if (SieveUI.loaded && typeof prefs.sieve === "string") {
-        SieveUI.sieve = JSON.parse(prefs.sieve);
+    if (SieveUI.loaded && prefs.sieve) {
+        SieveUI.sieve = prefs.sieve as Record<string, import("./sieve-types.ts").SieveRule>;
         document
             .querySelectorAll<HTMLElement & { rule?: string }>("#sieve_container > div")
             .forEach((ruleNode) => {
@@ -287,7 +256,7 @@ function updateSavedValues() {
             el.defValue = getFieldValue(el);
         }
     }
-    if (typeof SieveUI !== "undefined" && SieveUI.loaded) {
+    if (SieveUI.loaded) {
         document.querySelectorAll<HTMLElement>("#sieve_container > div").forEach((ruleNode) => {
             delete ruleNode.dataset.newRule;
         });
@@ -400,14 +369,10 @@ window.onhashchange = function () {
     if (section && !section.lng_loaded) {
         section.lng_loaded = true;
         if (hash === "sieve") {
-            chrome.runtime.sendMessage({ cmd: "cfg_get", keys: ["sieve"] }).then((d) => {
-                const payload = d.data || d;
-                cfg.sieve = payload.cfg.sieve;
-                SieveUI.load();
-                $("sieve_search")?.focus();
-                const filter = hashParams.get("filter");
-                if (filter) SieveUI.openSiteRule(filter, hashParams.get("expand") === "1");
-            });
+            SieveUI.load();
+            $("sieve_search")?.focus();
+            const filter = hashParams.get("filter");
+            if (filter) SieveUI.openSiteRule(filter, hashParams.get("expand") === "1");
         } else if (hash === "grants") {
             const actionBtns = section.querySelector(".action_buttons") as HTMLElement | null;
             if (actionBtns) {
@@ -421,21 +386,10 @@ window.onhashchange = function () {
                 };
             }
         } else if (hash === "info") {
-            /* section.querySelector(".action_buttons").onclick = function (e) {
-                switch (e.target.dataset.action) {
-                    case "prefs-import":
-                        ImprtHandler(_("SC_PREFS"), prefs, { overwrite: 1 });
-                        break;
-                    case "prefs-export":
-                        prefs(0, 0, e);
-                        break;
-                }
-            }; */
             if (args[0]) {
                 const el = $(args[0] === "0" ? "app_installed" : "app_updated");
                 if (el) el.style.display = "block";
             }
-            // section.querySelector("h3:not([data-lng])").textContent = " v" + app.version;
             chrome.runtime.sendMessage({ cmd: "getLocaleList" }).then((response: string) => {
                 const locales: Array<Record<string, unknown>> = [];
                 const locales_json = JSON.parse(response) as Record<string, LocaleInfo>;
@@ -516,22 +470,16 @@ window.addEventListener(
 
         const menu = $("nav_menu") as NavMenuElement | null;
         processLNG(document.querySelectorAll("body"));
-        const rangeAndTextareas = document.querySelectorAll<HTMLInputElement & HTMLTextAreaElement>(
-            'input[type="color"] + output + input[type="range"], textarea[name="tls_sendToHosts"]'
+        const sendToHostsTa = document.querySelector<HTMLTextAreaElement>(
+            'textarea[name="tls_sendToHosts"]'
         );
-        if (rangeAndTextareas.length) {
-            const range_onchange = function (this: HTMLInputElement) {
-                const first = this.parentElement?.firstElementChild as HTMLElement | null;
-                if (first) first.style.opacity = this.value;
+        if (sendToHostsTa) {
+            sendToHostsTa.oninput = function () {
+                sendToHostsTa.rows = Math.min(
+                    (sendToHostsTa.value.match(/(?:\n|\r\n?)/g) || []).length + 1,
+                    10
+                );
             };
-            rangeAndTextareas.forEach(function (el) {
-                if (el.nodeName === "TEXTAREA")
-                    el.oninput = function () {
-                        const ta = el as HTMLTextAreaElement;
-                        ta.rows = Math.min((ta.value.match(/(?:\n|\r\n?)/g) || []).length + 1, 10);
-                    };
-                else el.addEventListener("change", range_onchange);
-            });
         }
         if (menu) {
             menu.onclick = function (e: MouseEvent) {
@@ -588,10 +536,10 @@ window.addEventListener(
                     event.preventDefault();
                     setDefault(target);
                     onValueChange({ target } as unknown as Event);
-                } else if (event.shiftKey && target.name.indexOf("_") > -1) {
+                } else if (event.shiftKey) {
                     event.preventDefault();
                     const snapshot = formatPrefSnapshot(
-                        cfg as unknown as Record<string, string | undefined>,
+                        cfg as unknown as Record<string, unknown>,
                         target.name
                     );
                     if (snapshot !== null) alert(snapshot);
@@ -726,34 +674,7 @@ window.addEventListener(
         }
 
         window.onhashchange?.(new HashChangeEvent("hashchange"));
-        /* var advanced_prefs = $("tls_advanced");
-        advanced_prefs.onchange = function () {
-            document.body.classList[this.checked ? "add" : "remove"]("advanced");
-        };
-        advanced_prefs.onchange(); */
         document.body.style.display = "";
-
-        /* $('hz_hoverCss').addEventListener('blur', () => $('hz_hoverCss_style').textContent = '');
-        $('hz_hoverCss').addEventListener('focus', updateHoverStyle);
-        $('hz_hoverCss').addEventListener('keyup', updateHoverStyle);
-        function updateHoverStyle() {
-            $('hz_hoverCss_style').textContent =
-                `.hz_hoverCss:after {
-                    content: "";
-                    z-index: 2147483646;
-                    position: absolute;
-                    pointer-events: none;
-                    box-sizing: content-box;
-                    border-radius: 2px;
-                    width: 100%;
-                    height: 100%;
-                    top: 0;
-                    left: 0;
-                    padding: 0;
-                    margin: 0;
-                    ${this.value}
-                }`;
-        }; */
 
         $("allow_scripts_message")?.addEventListener("click", function (event) {
             event.preventDefault();

@@ -2,7 +2,6 @@
 // Kept purely as type declarations so runtime sieve compatibility is unaffected.
 
 interface Window {
-    catchEvent?: Record<string, (e: Event) => void>;
     getMainWorldVar?: (path: string | Array<string | number>) => unknown;
     cfg?: import("./config.ts").AppConfig;
 }
@@ -32,8 +31,6 @@ interface HTMLElement {
     IMGS_nohistory?: boolean;
     IMGS_loop_count?: number;
     IMGS_TRG?: HTMLElement;
-    IMGS_hover?: boolean;
-    IMGS_hide?: boolean;
     curdeg?: number;
     scale?: number;
     loaded?: boolean;

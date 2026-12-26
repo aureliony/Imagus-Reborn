@@ -158,7 +158,7 @@ export function imageSendTo(sf: SendToPayload, translate: (msg: string) => strin
         return;
     }
     const urls: string[] = [];
-    const hosts = (cfg.tls.sendToHosts ?? []) as unknown as Array<[string, string]>;
+    const hosts = cfg.tls.sendToHosts ?? [];
     for (let index = 0; index < hosts.length; ++index) {
         if (sf.host === index || (sf.host === undefined && hosts[index][0][0] === "+")) {
             urls.push(

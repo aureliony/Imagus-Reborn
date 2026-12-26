@@ -61,18 +61,12 @@ export function parseGrantEntries(text: string): GrantRecord[] {
 }
 
 export function formatPrefSnapshot(
-    cfgRecord: Record<string, string | undefined>,
+    cfgRecord: Record<string, unknown>,
     fieldName: string
 ): string | null {
     const parts = fieldName.split("_");
-    const raw = cfgRecord[parts[0]];
-    if (raw === undefined) return null;
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(raw);
-    } catch {
-        return null;
-    }
+    const parsed = cfgRecord[parts[0]];
+    if (parsed === undefined) return null;
     const out: Record<string, unknown> = {};
     if (parts[1]) {
         if (parsed === null || typeof parsed !== "object") return null;

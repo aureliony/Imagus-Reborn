@@ -1,7 +1,7 @@
 // Shared content-script viewer, cache, timer, and messaging types.
 // Pure type definitions — erased at build time, zero runtime impact.
 
-import type { Keymap, ResolveParams } from "./config.ts";
+import type { Keymap } from "./config.ts";
 
 export interface DBoxMetrics {
     mt?: number;
@@ -51,16 +51,6 @@ export interface VideoSource {
     url: string;
     label: string;
 }
-
-export interface VideoSourceObject {
-    src?: string;
-    url?: string;
-    videoUrl?: string;
-    label?: string | number | null;
-    quality?: string | number | null;
-}
-
-export type VideoSourceInput = string | VideoSourceObject;
 
 export type AlbumEntry = [string | string[], string?, string?];
 export type AlbumList = [number, ...AlbumEntry[]];
@@ -164,18 +154,6 @@ export interface VideoJsQualitySelector {
     selectedIndexPrevious?: number;
     options: { disableAuto?: boolean; [key: string]: unknown };
     changeLevel(index: number): void;
-}
-
-export interface ResolvedMessage {
-    cmd: "resolved";
-    id: number;
-    m: unknown;
-    cache?: boolean;
-    return_url?: boolean;
-    loop?: boolean;
-    noloop?: boolean;
-    idx?: number;
-    params: ResolveParams;
 }
 
 export interface DomRefs {

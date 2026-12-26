@@ -107,7 +107,6 @@ export function openRegexTest(
     const fieldName = pre.dataset.name;
     const opened = pre.closest(".opened") as SieveRuleElement | null;
     const testKey = `${opened?.rule || ""}|${fieldName}`;
-    const caseInsensitive = true;
     testField.value = regexTestStrings[testKey] || "";
 
     const regexEditor = ace.edit(regexField, {
@@ -131,15 +130,12 @@ export function openRegexTest(
     });
     regexEditor.setKeyboardHandler("ace/keyboard/vscode");
 
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
+    dialog.showModal();
 
     const closeDialog = function () {
         regexTestStrings[testKey] = testField.value;
         regexEditor.destroy();
-        if (typeof dialog.close === "function") dialog.close();
-        else dialog.removeAttribute("open");
-        dialog.remove();
+        dialog.close();
     };
 
     const runTest = function () {
@@ -149,7 +145,7 @@ export function openRegexTest(
 
         let regex: RegExp;
         try {
-            regex = new RegExp(pattern, caseInsensitive ? "gi" : "g");
+            regex = new RegExp(pattern, "gi");
         } catch (error: unknown) {
             const msg = error instanceof Error ? error.message : String(error);
             buildNodes(results, [
@@ -272,23 +268,21 @@ export function openRegexTest(
         true
     );
     let backdropPressed = false;
-    dialog.addEventListener("pointerdown", function (event) {
+    const isOutsideDialog = (event: PointerEvent) => {
         const rect = dialog.getBoundingClientRect();
-        backdropPressed =
+        return (
             event.clientX < rect.left ||
             event.clientX > rect.right ||
             event.clientY < rect.top ||
-            event.clientY > rect.bottom;
+            event.clientY > rect.bottom
+        );
+    };
+    dialog.addEventListener("pointerdown", function (event) {
+        backdropPressed = isOutsideDialog(event);
     });
     dialog.addEventListener("pointerup", function (event) {
         if (!backdropPressed) return;
-        const rect = dialog.getBoundingClientRect();
-        const outside =
-            event.clientX < rect.left ||
-            event.clientX > rect.right ||
-            event.clientY < rect.top ||
-            event.clientY > rect.bottom;
-        if (outside) closeDialog();
+        if (isOutsideDialog(event)) closeDialog();
         backdropPressed = false;
     });
 

@@ -55,29 +55,19 @@ export function errMsg(error: unknown): string {
 }
 
 export const cfg = {
-    sessionGet: (
-        keys?: string | string[] | Record<string, unknown> | null,
-        callback?: (items: Record<string, unknown>) => void
-    ) => {
-        return callback
-            ? chrome.storage.session.get(keys, callback)
-            : chrome.storage.session.get(keys);
-    },
-    sessionSet: (items: Record<string, unknown>) => {
-        return chrome.storage.session.set(items);
-    },
-    sessionRemove: (keys: string | string[]) => {
-        return chrome.storage.session.remove(keys);
-    },
     async get(
         keys?: string | string[] | Record<string, unknown> | null,
         callback?: (items: Record<string, unknown>) => void
     ): Promise<Record<string, unknown>> {
         const items: Record<string, unknown> = await chrome.storage.local.get(keys);
         for (const key in items) {
+            const raw = items[key];
+            if (!raw) {
+                delete items[key];
+                continue;
+            }
             try {
-                if (!items[key]) throw new Error();
-                items[key] = JSON.parse(items[key] as string);
+                items[key] = JSON.parse(raw as string);
             } catch {
                 delete items[key];
             }

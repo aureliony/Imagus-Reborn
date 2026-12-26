@@ -121,23 +121,6 @@ export const processLNG = function (nodes: ArrayLike<LngNode>): void {
                 el.removeAttribute("data-lngattr");
             } else insertHTML(el, str);
             el.removeAttribute("data-lng");
-            const lngArgs = el.dataset["lngargs"];
-            if (lngArgs === void 0) continue;
-            const args = lngArgs.split(" ");
-            for (let argIdx = args.length - 1; argIdx >= 0; argIdx--) {
-                const pair = args[argIdx].split(":");
-                const dataAttr = "data-" + pair[0];
-                const attrnode = el.querySelector("[" + dataAttr + "]");
-                if (!attrnode) continue;
-                const attrNames = pair[1].split(",");
-                for (let nameIdx = attrNames.length - 1; nameIdx >= 0; nameIdx--) {
-                    const attrName = attrNames[nameIdx];
-                    if (!/^(href|style|target)$/i.test(attrName)) continue;
-                    const val = el.getAttribute(dataAttr + "-" + attrName);
-                    if (val !== null) attrnode.setAttribute(attrName, val);
-                }
-            }
-            el.removeAttribute("data-lngargs");
         }
         nodes[nodeIdx].lng_loaded = true;
     }
@@ -163,7 +146,7 @@ export const color_trans = function (
 
 export const download = function (data: string, filename?: string, exportAsText?: boolean): void {
     const link = document.createElement("a");
-    if (exportAsText || link.download === void 0 || !URL.createObjectURL) {
+    if (exportAsText) {
         chrome.runtime.sendMessage({
             cmd: "open",
             url: "data:text/plain;charset=utf-8," + encodeURIComponent(data)

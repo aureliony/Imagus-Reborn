@@ -4,7 +4,7 @@ import test from "node:test";
 test("gallery() keeps finite dimensions on very narrow viewports", async () => {
     const prevWindow = globalThis.window;
     const prevChrome = globalThis.chrome;
-    globalThis.window = { innerWidth: 100, innerHeight: 1200, catchEvent: {} };
+    globalThis.window = { innerWidth: 100, innerHeight: 1200 };
     globalThis.chrome = { runtime: {} };
 
     try {

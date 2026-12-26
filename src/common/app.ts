@@ -14,7 +14,6 @@ export function setCfg(val: AppConfig): void {
     globalThis.cfg = val;
 }
 
-window.catchEvent = {};
 export const app: Record<string, unknown> = {};
 export const platform: "firefox" | "chrome" = navigator.userAgent.includes("Firefox")
     ? "firefox"
@@ -248,7 +247,7 @@ export const shortcut: {
     keys2: Record<number, string>;
     isModifier(e: KeyboardLikeEvent): boolean;
     chord(e: KeyboardLikeEvent): string;
-    key(e: KeyboardLikeEvent, simple?: boolean): string[];
+    key(e: KeyboardLikeEvent): string[];
 } = {
     keys1: {
         8: "BS",
@@ -328,7 +327,7 @@ export const shortcut: {
             keyName
         );
     },
-    key: function (event: KeyboardLikeEvent, simple?: boolean) {
+    key: function (event: KeyboardLikeEvent) {
         const mod =
             (event.ctrlKey && event.keyCode !== 17 ? "ctrl+" : "") +
             (event.shiftKey && event.keyCode !== 16 ? "shift+" : "") +
@@ -339,13 +338,9 @@ export const shortcut: {
             return [buttonKey, mod + buttonKey];
         }
 
-        if (simple && event.which < 47 && !this.keys1[event.which]) {
-            return [];
-        }
-
         const keyName =
             this.keys1[event.which] ||
-            (!simple && this.keys2[event.which]) ||
+            this.keys2[event.which] ||
             String.fromCharCode(event.which).toUpperCase();
         return [keyName, mod + keyName];
     }

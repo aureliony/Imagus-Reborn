@@ -887,16 +887,10 @@ export const SieveUI: SieveUIType = {
         const name = (nameEl?.textContent || "").trim();
         const isNew = ruleNode.dataset.newRule === "1";
         const savedName = isNew ? "" : ruleNode.dataset.origRule || ruleNode.rule || "";
-        let cfgSieve: Record<string, SieveRule> | null = null;
-        if (typeof cfg?.sieve === "string") {
-            try {
-                cfgSieve = JSON.parse(cfg.sieve) as Record<string, SieveRule>;
-            } catch {
-                cfgSieve = null;
-            }
-        } else if (cfg?.sieve && typeof cfg.sieve === "object") {
-            cfgSieve = cfg.sieve as Record<string, SieveRule>;
-        }
+        const cfgSieve =
+            cfg?.sieve && typeof cfg.sieve === "object"
+                ? (cfg.sieve as Record<string, SieveRule>)
+                : null;
         const savedRule = savedName
             ? cfgSieve?.[savedName] || this.sieve?.[savedName] || null
             : null;

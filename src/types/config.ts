@@ -1,8 +1,6 @@
 // Shared configuration, grant, sieve rule, and keybinding types.
 // Pure type definitions — erased at build time, zero runtime impact.
 
-export type GrantOp = "!" | "~" | "!!" | "~~" | ";";
-
 export interface GrantRule {
     op: string;
     url: string | RegExp;
@@ -179,7 +177,7 @@ export interface HzConfig {
 export interface TlsConfig {
     opzoom?: boolean;
     autoUpdateSieve?: boolean;
-    sendToHosts?: Array<{ name?: string; url?: string }>;
+    sendToHosts?: Array<[string, string]>;
     [key: string]: unknown;
 }
 

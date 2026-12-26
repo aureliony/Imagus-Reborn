@@ -30,12 +30,12 @@ test("formatGrantEntries and parseGrantEntries handle comments, plain rules, and
     assert.throws(() => parseGrantEntries("!!:[unclosed"), SyntaxError);
 });
 
-test("formatPrefSnapshot guards missing, invalid, and non-object JSON prefs", () => {
-    assert.equal(formatPrefSnapshot({ hz: '{"delay":100}' }, "hz_delay"), '{"hz":{"delay":100}}');
-    assert.equal(formatPrefSnapshot({ hz: '{"delay":100}' }, "hz_"), '{"hz":{"delay":100}}');
+test("formatPrefSnapshot guards missing and non-object prefs", () => {
+    assert.equal(formatPrefSnapshot({ hz: { delay: 100 } }, "hz_delay"), '{"hz":{"delay":100}}');
+    assert.equal(formatPrefSnapshot({ hz: { delay: 100 } }, "hz_"), '{"hz":{"delay":100}}');
     assert.equal(formatPrefSnapshot({}, "hz_delay"), null);
-    assert.equal(formatPrefSnapshot({ hz: "{bad" }, "hz_delay"), null);
-    assert.equal(formatPrefSnapshot({ hz: "null" }, "hz_delay"), null);
+    assert.equal(formatPrefSnapshot({ hz: null }, "hz_delay"), null);
+    assert.equal(formatPrefSnapshot({ hz: "raw" }, "hz_delay"), null);
 });
 
 test("getDefaultSelectIndex falls back to 0 when no option has selected attribute", () => {

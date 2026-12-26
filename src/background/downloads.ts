@@ -111,6 +111,22 @@ export function createDownloadManager({
         }
     }
 
+    function releaseDownload(id: number, entry: PendingDownload) {
+        if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
+        delete downloadItems[id];
+        disableRenaming();
+    }
+
+    function cancelForRetry(id: number, entry: PendingDownload) {
+        // Canceling download of HTML files, most probably an error page.
+        chrome.downloads.cancel(id);
+        chrome.downloads.erase({ id });
+        // Request alternative download method.
+        entry.msg.alterDownload = true;
+        entry.sendResponse?.(entry.msg);
+        releaseDownload(id, entry);
+    }
+
     function suggestName(
         item: chrome.downloads.DownloadItem,
         suggest: (suggestion?: chrome.downloads.FilenameSuggestion) => void
@@ -128,16 +144,7 @@ export function createDownloadManager({
         const { msg } = entry;
 
         if (!msg.alterDownload && item.mime === "text/html") {
-            // Canceling download of HTML files, most probably an error page.
-            chrome.downloads.cancel(item.id);
-            chrome.downloads.erase({ id: item.id });
-
-            // Request alternative download method.
-            msg.alterDownload = true;
-            entry.sendResponse?.(msg);
-            if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
-            delete downloadItems[item.id];
-            disableRenaming();
+            cancelForRetry(item.id, entry);
             return;
         }
 
@@ -161,20 +168,9 @@ export function createDownloadManager({
             ((delta.error && !delta.error.current?.startsWith("USER_")) ||
                 /\.html?$/i.exec(delta.filename?.current || ""))
         ) {
-            // Canceling download of HTML files, most probably an error page.
-            chrome.downloads.cancel(delta.id);
-            chrome.downloads.erase({ id: delta.id });
-
-            // Request alternative download method.
-            msg.alterDownload = true;
-            sendResponse?.(msg);
-            if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
-            delete downloadItems[delta.id];
-            disableRenaming();
+            cancelForRetry(delta.id, entry);
         } else if (delta.state?.current === "complete" || delta.state?.current === "interrupted") {
-            if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
-            delete downloadItems[delta.id];
-            disableRenaming();
+            releaseDownload(delta.id, entry);
             sendResponse?.({
                 cmd: delta.state?.current === "complete" ? "download_done" : "download_failed"
             });

@@ -75,10 +75,7 @@ function createFirefoxManifest(baseManifest) {
     return {
         ...baseManifest,
         browser_specific_settings,
-        permissions: [
-            "notifications",
-            ...baseManifest.permissions.filter((p) => p !== "userScripts")
-        ],
+        permissions: baseManifest.permissions.filter((p) => p !== "userScripts"),
         optional_permissions,
         incognito,
         background

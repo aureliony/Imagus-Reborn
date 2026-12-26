@@ -12,7 +12,6 @@ import {
 import {
     extractElementImages,
     findOverflowParent,
-    getBgUrl,
     resetAllNodes,
     resetNode
 } from "./resolver-dom.ts";
@@ -206,10 +205,6 @@ export function createResolverMethods(
             return slices.dom.HLP!.href;
         },
 
-        getBgUrl: function (str: string) {
-            return getBgUrl(str);
-        },
-
         resolve: function (
             URL: string,
             rule: ResolverSieveRule,
@@ -290,7 +285,7 @@ export function createResolverMethods(
             let index = 0,
                 n: ResolverTarget | null = trg,
                 ret: unknown = false,
-                URL: string | [string | undefined, string | false | undefined] = "",
+                URL: string = "",
                 rule: ResolverSieveRule | string | undefined,
                 imgs:
                     | {
@@ -554,8 +549,7 @@ export function createResolverMethods(
                 }
             }
 
-            const urlToIgnore =
-                (typeof URL === "string" ? URL : "") || (typeof ret === "string" ? ret : "");
+            const urlToIgnore = URL || (typeof ret === "string" ? ret : "");
             if (srcOnly) return urlToIgnore;
             if (isUrlIgnored(urlToIgnore)) return false;
 
@@ -588,7 +582,6 @@ export function createResolverMethods(
                         trg.hasAttribute("src") &&
                         (trg.currentSrc || trg.src).replace(protoRx, "")
                 ];
-                URL = urls;
                 const retArr = typeof ret === "string" ? [ret] : (ret as string[]);
                 ret = retArr;
                 const deduped = dedupeResolvedUrls(
