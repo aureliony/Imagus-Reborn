@@ -1,5 +1,5 @@
 "use strict";
-import type { AppConfig } from "../types/config.ts";
+import type { AppConfig, KeybindingEntryResolved, WhenContext } from "../types/config.ts";
 import type { ContentMessage } from "../types/messages.ts";
 import type { ViewerState } from "../types/viewer.ts";
 import {
@@ -145,8 +145,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const timers = createTimerRegistry(win);
 
     interface ViewerRuntime extends ViewerState {
+        HLP: HTMLAnchorElement | null;
+        TBOX: (DOMRect & { Left?: number; Right?: number; Top?: number; Bottom?: number }) | null;
         capturedMoveEvent?: MouseEvent;
-        contextEvent?: MouseEvent | null;
+        contextEvent: MouseEvent | null;
+        MSG: HTMLElement | null;
         timers: typeof timers;
         resetExtension(): void;
         fzDisable(): void;
@@ -161,22 +164,88 @@ globalThis.getMainWorldVar = getMainWorldVar;
         onInitMouseMove(e: MouseEvent): void;
         initOnMouseMoveEnd(triggerMouseover?: boolean): void;
         create(): void;
-        reset(preventImmediateHover?: boolean, target?: Node | null, buble?: boolean): void;
+        reset(
+            preventImmediateHover?: boolean | Event | null,
+            target?: Node | boolean | null,
+            buble?: boolean
+        ): void;
         showMsg(msg: string): void;
         showHVR(visible?: boolean, target?: Node | null): void;
         HD_cursor(reset?: boolean): void;
-        setCursorHint(e?: Event | false | null, target?: Element | null, state?: string): void;
-        parseExtensionItem(item: unknown): unknown;
+        setCursor(cursor?: string): void;
+        setCursorHint(e?: unknown, target?: unknown, state?: string): void;
+        parseExtensionItem(item: unknown): import("../types/viewer.ts").AlbumEntry | undefined;
+        createCAP(): void;
         prepareCaption(trg: HTMLElement, caption?: unknown): void;
         updateCaption(e?: Event | null, width?: number, height?: number): void;
+        hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
+        flick_caption(): void;
+        flash_caption(): void;
         getCapHeight(): number;
+        toggleCaptionWrap(): void;
+        cycleCaptionState(): boolean;
         popupRotation(): number;
+        setPlayerSize(width?: number, height?: number): void;
+        setPlayerNaturalSize(width?: number, height?: number): void;
+        content_onready(e?: Event): void;
+        content_onerror(e?: Event): void;
+        content_onload(e?: Event): void;
+        isVideo(): boolean;
         album(idx: string | number | boolean, manual?: boolean): void;
+        gallery(state?: number): void;
+        galleryClick(e: Event): void;
+        hiResToggle(e?: KeyboardEvent): void;
+        switchToHiResInFZ(): boolean;
+        toggleFullscreen(): void;
         set(src: unknown): void;
         _preload(src: unknown): void;
         preload(e?: Event | false | null): void;
         find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
-        resize(mode?: string | number | false, xyImg?: Array<number | boolean | null>): void;
+        resolve(
+            url: string,
+            rule: Record<string, unknown>,
+            trg: HTMLElement,
+            nowait?: boolean
+        ): unknown;
+        getBgUrl(str: string): string | undefined;
+        getImages(
+            el: HTMLElement,
+            flag?: boolean
+        ): {
+            imgSRC_o?: string | null;
+            imgSRC?: string;
+            imgBG_o?: string | null;
+            imgBG?: string;
+        } | null;
+        httpPrepend(url: string, preDomain?: string): string;
+        normalizeURL(url: string): string;
+        isEnlargeable(img: unknown, src?: unknown, isContainer?: boolean): boolean;
+        listen_attr_changes(node: Element): void;
+        _replace(
+            rule: Record<string, unknown>,
+            addr: string,
+            http: string,
+            param: string,
+            to: unknown,
+            trg: HTMLElement
+        ): unknown;
+        replace(
+            rule: Record<string, unknown>,
+            addr: string,
+            http: string,
+            param: string,
+            trg: HTMLElement
+        ): unknown;
+        toFunction(
+            rule: Record<string, unknown>,
+            param: string,
+            inline?: boolean
+        ): boolean | undefined;
+        shouldScroll(e: Event | null, target: Element | null): number;
+        resize(
+            mode?: string | number | boolean,
+            xyImg?: Array<number | boolean | null> | null
+        ): void;
         m_move(e?: Event | Array<number | boolean | null>, incrementalZoom?: boolean): void;
         m_over(e?: unknown): void;
         m_leave(e?: Event): void;
@@ -185,9 +254,31 @@ globalThis.getMainWorldVar = getMainWorldVar;
         onVisibilityChange(e: Event): void;
         onBlur(): void;
         onWinResize(): void;
-        key_action(e: Event): void;
-        fzEnable(e?: Event | null, mode?: string | null, noAnimation?: boolean): void;
+        key_action(e: Event | Record<string, unknown>): void;
+        fzEnable(e?: unknown, mode?: string | null, noAnimation?: boolean): void;
+        fzClickAct(e: MouseEvent): void;
+        fzDragEnd(e?: Event): void;
+        hide(e?: unknown): void;
+        tbarClick(e: Event): void;
+        md_x: number;
+        md_y: number;
+        keyup_pause(): void;
+        resolveShortcut(...args: unknown[]): KeybindingEntryResolved | null;
+        shortcutContext(...args: unknown[]): WhenContext;
+        mover(e: MouseEvent | { target: HTMLElement }): void;
+        runShortcutAction(action: string, e?: Event | Record<string, unknown>): void;
+        load(src?: unknown): void;
+        isFullscreenVideo(): boolean;
         loadKeymap(): void;
+        history(auto?: boolean): void;
+        cancelModifierTap(): void;
+        trackModifierTap(e: unknown): void;
+        keyup_modifierTap(e: unknown): void;
+        keyup_freeze(): void;
+        keyup_freeze_on?: boolean;
+        pauseKey?: string;
+        playerIsPaused?: boolean;
+        SRC?: unknown;
         attrObserver:
             | ((target: HTMLElement, isStyle: boolean, oldValue: string | null) => void)
             | null;
@@ -200,8 +291,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
         CAP: null,
         LDR: null,
         CUR: null,
+        MSG: null,
         PREVIEW: null,
         POSTVIEW: null,
+        contextEvent: null,
         HLP: doc.createElement("a"),
         anim: { maxDelay: 0 },
         cache: mediaCache,
@@ -832,7 +925,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         stepMediaFrameHelper(viewer.PLAYER, Boolean(viewer.PLAYER._isAudio), direction);
 
     ({ flip, rotate, copyImg, copyUrls, openTab, download } = createMediaActionHelpers(
-        viewer as unknown as Parameters<typeof createMediaActionHelpers>[0],
+        viewer,
         win,
         doc,
         { _, cache: mediaCache, timers }
@@ -852,137 +945,106 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
     );
     const { injectCss, injectJs, transitionOnce } = domShell;
-    const events = createEventController(
-        viewer as unknown as Parameters<typeof createEventController>[0],
-        win,
-        doc,
-        {
-            cache: mediaCache,
-            timers,
-            isDisabled,
-            enableUntilPageReload,
-            rotate,
-            getElementsFromPoint,
-            checkIMG
-        }
-    );
+    const events = createEventController(viewer, win, doc, {
+        cache: mediaCache,
+        timers,
+        isDisabled,
+        enableUntilPageReload,
+        rotate,
+        getElementsFromPoint,
+        checkIMG
+    });
     const { releaseFreeze, onMouseDown, onContextMenu, viewportDimensions, resetWheelState } =
         events;
 
-    setResizeMode = createSetResizeMode(
-        viewer as unknown as Parameters<typeof createSetResizeMode>[0],
-        { transitionOnce }
-    );
-    shortcutActions = createShortcutActions(
-        viewer as unknown as Parameters<typeof createShortcutActions>[0],
-        win,
+    setResizeMode = createSetResizeMode(viewer, { transitionOnce });
+    shortcutActions = createShortcutActions(viewer, win, {
+        cache: mediaCache,
+        seekMediaBy: (seconds, e) => seekMediaBy(seconds, e as Event | undefined),
+        changeMediaVolume,
+        changeMediaSpeed,
+        stepMediaFrame,
+        flip: (ori) => flip(Boolean(ori)),
+        rotate,
+        copyImg,
+        copyUrls: (e) => copyUrls(e as Event | null | undefined),
+        openTab: (e, how) => {
+            void openTab(e as MouseEvent | KeyboardEvent | null | undefined, how);
+        },
+        download: (msg) => {
+            void download(msg ?? undefined);
+        },
+        imageSendTo,
+        setResizeMode: (mode, e) => setResizeMode(mode, e as Event | null | undefined)
+    });
+
+    const ruleHost = createRuleHost(viewer);
+    const caption = createCaptionMethods(viewer, win, doc, { cache: mediaCache, timers });
+    const mediaLoader = createMediaLoader(viewer, win, doc, {
+        cache: mediaCache,
+        timers,
+        rotate,
+        resetWheelState,
+        getTopWinSize: events.getTopWinSize
+    });
+    const cursor = createCursorMethods(viewer, win, doc, {
+        isDisabled,
+        getElementFromPoint,
+        getWinSize: events.getWinSize
+    });
+    const hoverMark = createHoverMarkMethods(viewer, win, { timers });
+    const preload = createPreloadMethods(viewer, doc, { timers });
+    const iframeBridge = createIframeBridge(viewer, {
+        cache: mediaCache,
+        onMouseDown,
+        onContextMenu
+    });
+    const gallery = createGalleryMethods(viewer, { cache: mediaCache, timers });
+    const video = createVideoMethods(
+        viewer as unknown as Parameters<typeof createVideoMethods>[0],
         {
-            cache: mediaCache,
-            seekMediaBy: (seconds, e) => seekMediaBy(seconds, e as Event | undefined),
-            changeMediaVolume,
-            changeMediaSpeed,
-            stepMediaFrame,
-            flip: (ori) => flip(Boolean(ori)),
-            rotate,
-            copyImg,
-            copyUrls: (e) => copyUrls(e as Event | null | undefined),
-            openTab: (e, how) => {
-                void openTab(e as MouseEvent | KeyboardEvent | null | undefined, how);
-            },
-            download: (msg) => {
-                void download(msg ?? undefined);
-            },
-            imageSendTo,
-            setResizeMode: (mode, e) => setResizeMode(mode, e as Event | null | undefined)
+            injectCss,
+            injectJs
         }
     );
-
-    const ruleHost = createRuleHost(viewer as unknown as Parameters<typeof createRuleHost>[0]);
+    const fullzoom = createFullzoomMethods(viewer, win, doc, {
+        cache: mediaCache,
+        transitionOnce,
+        getMdownstart: events.getMdownstart,
+        setMdownstart: events.setMdownstart,
+        viewportDimensions,
+        getWinSize: events.getWinSize
+    });
+    const resolver = createResolverMethods(viewer, win, doc, {
+        cache: mediaCache,
+        timers,
+        ruleHost: ruleHost.host,
+        isDisabled,
+        isUrlIgnored,
+        getElementsFromPoint,
+        getTopWinSize: events.getTopWinSize
+    });
+    const shortcuts = createShortcutMethods(viewer, win, {
+        isDisabled,
+        enableUntilPageReload,
+        shortcutActions
+    });
 
     Object.assign(
         viewer,
         domShell,
         events.methods,
-        createCaptionMethods(
-            viewer as unknown as Parameters<typeof createCaptionMethods>[0],
-            win,
-            doc,
-            { cache: mediaCache, timers }
-        ),
-        createMediaLoader(viewer, win, doc, {
-            cache: mediaCache,
-            timers,
-            rotate,
-            resetWheelState,
-            getTopWinSize: events.getTopWinSize
-        }),
-        createCursorMethods(
-            viewer as unknown as Parameters<typeof createCursorMethods>[0],
-            win,
-            doc,
-            {
-                isDisabled,
-                getElementFromPoint,
-                getWinSize: events.getWinSize
-            }
-        ),
-        createHoverMarkMethods(
-            viewer as unknown as Parameters<typeof createHoverMarkMethods>[0],
-            win,
-            { timers }
-        ),
-        createPreloadMethods(viewer as unknown as Parameters<typeof createPreloadMethods>[0], doc, {
-            timers
-        }),
-        createIframeBridge(viewer as unknown as Parameters<typeof createIframeBridge>[0], {
-            cache: mediaCache,
-            onMouseDown,
-            onContextMenu
-        }),
-        createGalleryMethods(viewer as unknown as Parameters<typeof createGalleryMethods>[0], {
-            cache: mediaCache,
-            timers
-        }),
-        createVideoMethods(viewer as unknown as Parameters<typeof createVideoMethods>[0], {
-            injectCss,
-            injectJs
-        }),
-        createFullzoomMethods(
-            viewer as unknown as Parameters<typeof createFullzoomMethods>[0],
-            win,
-            doc,
-            {
-                cache: mediaCache,
-                transitionOnce,
-                getMdownstart: events.getMdownstart,
-                setMdownstart: events.setMdownstart,
-                viewportDimensions,
-                getWinSize: events.getWinSize
-            }
-        ),
-        createResolverMethods(
-            viewer as unknown as Parameters<typeof createResolverMethods>[0],
-            win,
-            doc,
-            {
-                cache: mediaCache,
-                timers,
-                ruleHost: ruleHost.host,
-                isDisabled,
-                isUrlIgnored,
-                getElementsFromPoint,
-                getTopWinSize: events.getTopWinSize
-            }
-        ),
-        createShortcutMethods(
-            viewer as unknown as Parameters<typeof createShortcutMethods>[0],
-            win,
-            {
-                isDisabled,
-                enableUntilPageReload,
-                shortcutActions
-            }
-        )
+        caption,
+        mediaLoader,
+        cursor,
+        hoverMark,
+        preload,
+        iframeBridge,
+        gallery,
+        video,
+        fullzoom,
+        resolver,
+        shortcuts
     );
 
     window.addEventListener("mousemove", viewer.onInitMouseMove, true);
