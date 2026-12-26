@@ -74,7 +74,18 @@ type EventViewer = Pick<
     fireHide: boolean | number;
     freeze?: boolean | number;
     lastScrollTRG: EventTarget | boolean | null;
-    TBOX: (DOMRect & { Left?: number; Right?: number; Top?: number; Bottom?: number }) | null;
+    TBOX: {
+        left: number;
+        right: number;
+        top: number;
+        bottom: number;
+        width: number;
+        height: number;
+        Left?: number;
+        Right?: number;
+        Top?: number;
+        Bottom?: number;
+    } | null;
     keyup_freeze_on?: boolean;
     lastScrollTime?: number;
     md_x: number;
