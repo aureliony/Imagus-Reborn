@@ -5,7 +5,15 @@ import { Keybindings } from "../common/keybindings.ts";
 import { LegacyKeys } from "../common/keybindings-legacy.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
 import type { KeyboardLikeEvent } from "../types/config.ts";
-import type { AlbumList, MediaCache, ViewerState } from "../types/viewer.ts";
+import type {
+    AlbumList,
+    DomRefs,
+    HoverState,
+    InputState,
+    MediaCache,
+    MediaPlaybackState,
+    PopupState
+} from "../types/viewer.ts";
 
 type ShortcutEvent = KeyboardLikeEvent & {
     target?: EventTarget | null;
@@ -29,33 +37,19 @@ interface ShortcutMethodsDeps {
     isVideo(): boolean;
 }
 
-type ShortcutViewer = Pick<
-    ViewerState,
-    | "tappedModifier"
-    | "iFrame"
-    | "PLAYER"
-    | "pauseIsDown"
-    | "state"
-    | "fireHide"
-    | "LDR_msg"
-    | "fullZm"
-    | "TRG"
-    | "CNT"
-    | "IMG"
-    | "VIDEOJS"
-    | "keymap"
-    | "lastEvent"
-    | "lastScrollTRG"
-    | "freeze"
-> & {
-    pauseKey?: string;
-    playerIsPaused?: boolean;
-    keyup_freeze_on?: boolean;
-    SRC?: unknown;
+type ShortcutViewer = {
+    dom: Pick<DomRefs, "CNT" | "IMG" | "VIDEOJS">;
+    hover: Pick<HoverState, "TRG" | "lastEvent" | "lastScrollTRG">;
+    input: Pick<
+        InputState,
+        "freeze" | "keymap" | "keyup_freeze_on" | "pauseIsDown" | "pauseKey" | "tappedModifier"
+    >;
+    media: Pick<MediaPlaybackState, "PLAYER" | "SRC" | "playerIsPaused">;
+    popup: Pick<PopupState, "LDR_msg" | "fireHide" | "fullZm" | "iFrame" | "state">;
 };
 
 export function createShortcutMethods(
-    viewer: ShortcutViewer,
+    slices: ShortcutViewer,
     win: Window,
     {
         isDisabled,
@@ -77,10 +71,10 @@ export function createShortcutMethods(
 
             const [modifier, combination] = shortcut.key(e);
             if (combination !== modifier || e.metaKey) return;
-            if (modifier === cfg.hz.actTrigger || !viewer.keymap?.entriesFor(modifier).length)
+            if (modifier === cfg.hz.actTrigger || !slices.input.keymap?.entriesFor(modifier).length)
                 return;
 
-            viewer.tappedModifier = modifier;
+            slices.input.tappedModifier = modifier;
             win.addEventListener("keyup", shortcutMethods.keyup_modifierTap, true);
             win.addEventListener("mousedown", shortcutMethods.cancelModifierTap, true);
             win.addEventListener("wheel", shortcutMethods.cancelModifierTap, {
@@ -89,17 +83,17 @@ export function createShortcutMethods(
             });
         },
         cancelModifierTap: function () {
-            if (!viewer.tappedModifier) return;
-            viewer.tappedModifier = null;
+            if (!slices.input.tappedModifier) return;
+            slices.input.tappedModifier = null;
             win.removeEventListener("keyup", shortcutMethods.keyup_modifierTap, true);
             win.removeEventListener("mousedown", shortcutMethods.cancelModifierTap, true);
             win.removeEventListener("wheel", shortcutMethods.cancelModifierTap, true);
         },
         keyup_modifierTap: function (e: ShortcutEvent) {
-            const chord = viewer.tappedModifier;
+            const chord = slices.input.tappedModifier;
             if (!chord || shortcut.key(e)[0] !== chord) return;
             shortcutMethods.cancelModifierTap();
-            if (viewer.iFrame) {
+            if (slices.popup.iFrame) {
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     event: serializeEvent(e as unknown as Record<string, unknown>)
@@ -111,8 +105,8 @@ export function createShortcutMethods(
         },
         keyup_freeze: function (e?: ShortcutEvent) {
             if (!e || shortcut.key(e)[0] === cfg.hz.actTrigger) {
-                viewer.freeze = !isDisabled();
-                viewer.keyup_freeze_on = false;
+                slices.input.freeze = !isDisabled();
+                slices.input.keyup_freeze_on = false;
                 win.removeEventListener(
                     "keyup",
                     shortcutMethods.keyup_freeze as unknown as EventListener,
@@ -122,12 +116,12 @@ export function createShortcutMethods(
         },
 
         keyup_pause: function (e: ShortcutEvent) {
-            if (!viewer.pauseIsDown) return;
-            if (shortcut.key(e)[0] !== viewer.pauseKey) return;
+            if (!slices.input.pauseIsDown) return;
+            if (shortcut.key(e)[0] !== slices.input.pauseKey) return;
 
-            const player = viewer.PLAYER;
+            const player = slices.media.PLAYER;
             if (!player) {
-                viewer.pauseIsDown = 0;
+                slices.input.pauseIsDown = 0;
                 win.removeEventListener("keyup", shortcutMethods.keyup_pause, true);
                 return;
             }
@@ -137,26 +131,26 @@ export function createShortcutMethods(
             });
             player.controls(hideDelay >= 0 || Boolean(player._isAudio));
             player.userActive(Boolean(player._isAudio) || hideDelay === 0);
-            if (viewer.pauseIsDown === 1) {
-                viewer.playerIsPaused = !player.paused();
-            } else if (viewer.pauseIsDown === 2) {
+            if (slices.input.pauseIsDown === 1) {
+                slices.media.playerIsPaused = !player.paused();
+            } else if (slices.input.pauseIsDown === 2) {
                 player.playbackRate(1);
             }
-            if (viewer.playerIsPaused) {
+            if (slices.media.playerIsPaused) {
                 player.pause();
             } else {
                 player.play();
             }
-            viewer.pauseIsDown = 0;
+            slices.input.pauseIsDown = 0;
             win.removeEventListener("keyup", shortcutMethods.keyup_pause, true);
         },
 
         key_action: function (e: ShortcutEvent) {
             if (!cfg) return;
-            if (e?.type) viewer.lastEvent = e as unknown as Event;
+            if (e?.type) slices.hover.lastEvent = e as unknown as Event;
 
-            if (viewer.iFrame) {
-                if (viewer.state >= 0 && !e.defaultPrevented) {
+            if (slices.popup.iFrame) {
+                if (slices.popup.state >= 0 && !e.defaultPrevented) {
                     sendRuntimeMessage({
                         cmd: "from_frame",
                         action: "key_action",
@@ -178,15 +172,20 @@ export function createShortcutMethods(
 
             if (shortcut.isModifier(e)) {
                 shortcutMethods.trackModifierTap(e);
-                if (viewer.keyup_freeze_on || typeof viewer.freeze === "number") return;
-                if (!e.repeat && viewer.fullZm && (e.shiftKey || e.altKey || e.ctrlKey))
+                if (slices.input.keyup_freeze_on || typeof slices.input.freeze === "number") return;
+                if (!e.repeat && slices.popup.fullZm && (e.shiftKey || e.altKey || e.ctrlKey))
                     m_move(e as unknown as Event);
                 if (e.repeat || shortcut.key(e)[0] !== cfg.hz.actTrigger) return;
-                if (viewer.fireHide && viewer.state < 3)
-                    if (isDisabled()) m_over({ relatedTarget: viewer.TRG });
-                    else load(viewer.SRC === null ? viewer.TRG?.IMGS_c_resolved : viewer.SRC);
+                if (slices.popup.fireHide && slices.popup.state < 3)
+                    if (isDisabled()) m_over({ relatedTarget: slices.hover.TRG });
+                    else
+                        load(
+                            slices.media.SRC === null
+                                ? slices.hover.TRG?.IMGS_c_resolved
+                                : slices.media.SRC
+                        );
                 enableUntilPageReload();
-                viewer.keyup_freeze_on = true;
+                slices.input.keyup_freeze_on = true;
                 win.addEventListener(
                     "keyup",
                     shortcutMethods.keyup_freeze as unknown as EventListener,
@@ -198,13 +197,17 @@ export function createShortcutMethods(
             shortcutMethods.cancelModifierTap();
 
             if (!e.repeat) {
-                if (viewer.keyup_freeze_on) shortcutMethods.keyup_freeze();
-            } else if (viewer.freeze === false && !viewer.fullZm && viewer.lastScrollTRG) {
-                mover({ target: viewer.lastScrollTRG });
+                if (slices.input.keyup_freeze_on) shortcutMethods.keyup_freeze();
+            } else if (
+                slices.input.freeze === false &&
+                !slices.popup.fullZm &&
+                slices.hover.lastScrollTRG
+            ) {
+                mover({ target: slices.hover.lastScrollTRG });
             }
 
             const chord = shortcut.chord(e);
-            if (!chord || !viewer.keymap) return;
+            if (!chord || !slices.input.keymap) return;
             const match = shortcutMethods.resolveShortcut(chord, e);
             if (!match) return;
             if (shortcutActions[match.action.id](e) !== false) pdsp(e as unknown as Event);
@@ -212,13 +215,13 @@ export function createShortcutMethods(
 
         shortcutContext: function () {
             return {
-                pending: viewer.state < 3 && !!viewer.fireHide,
-                popup: viewer.state > 2 || !!viewer.LDR_msg,
-                visible: viewer.state === 4,
-                fullZm: !!viewer.fullZm,
-                album: !!viewer.TRG?.IMGS_album,
+                pending: slices.popup.state < 3 && !!slices.popup.fireHide,
+                popup: slices.popup.state > 2 || !!slices.popup.LDR_msg,
+                visible: slices.popup.state === 4,
+                fullZm: !!slices.popup.fullZm,
+                album: !!slices.hover.TRG?.IMGS_album,
                 video: isVideo(),
-                image: viewer.CNT === viewer.IMG,
+                image: slices.dom.CNT === slices.dom.IMG,
                 singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
             };
         },
@@ -227,8 +230,9 @@ export function createShortcutMethods(
         resolveShortcut: function (chord: string, e: ShortcutEvent) {
             const inTextInput = !!cfg.hz.scOffInInput && isTextInput(e.target);
             return (
-                viewer.keymap?.resolve(chord, shortcutMethods.shortcutContext(), { inTextInput }) ??
-                null
+                slices.input.keymap?.resolve(chord, shortcutMethods.shortcutContext(), {
+                    inTextInput
+                }) ?? null
             );
         },
 
@@ -237,7 +241,7 @@ export function createShortcutMethods(
         // forwarded from an iframe to the top frame, and it does nothing outside the action's
         // context.
         runShortcutAction: function (actionId: string, e: ShortcutEvent = { which: 0 }) {
-            if (viewer.iFrame) {
+            if (slices.popup.iFrame) {
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     shortcutAction: actionId,
@@ -245,7 +249,7 @@ export function createShortcutMethods(
                 });
                 return;
             }
-            if (!e.repeat && viewer.keyup_freeze_on) shortcutMethods.keyup_freeze();
+            if (!e.repeat && slices.input.keyup_freeze_on) shortcutMethods.keyup_freeze();
             const action = Keybindings.getAction(actionId);
             if (!action) return;
             const isActive = Keybindings.compileWhen(action.when);
@@ -254,9 +258,9 @@ export function createShortcutMethods(
         },
 
         loadKeymap: function () {
-            viewer.keymap = Keybindings.createKeymap(cfg.keybindings);
+            slices.input.keymap = Keybindings.createKeymap(cfg.keybindings);
             // LEGACY-KEYS: sieve rules may read the old single-key settings
-            cfg.keys = LegacyKeys.view(viewer.keymap);
+            cfg.keys = LegacyKeys.view(slices.input.keymap);
         }
 
         // for backward compatibility with Extension rule
@@ -297,7 +301,7 @@ interface ShortcutActionsDeps {
 }
 
 export function createShortcutActions(
-    viewer: ShortcutViewer,
+    slices: ShortcutViewer,
     win: Window,
     {
         cache,
@@ -333,8 +337,8 @@ export function createShortcutActions(
 ): Record<string, ShortcutActionHandler> {
     const shortcutActions: Record<string, ShortcutActionHandler> = {
         "popup.reset": function () {
-            if (viewer.state < 3 && viewer.fireHide) {
-                m_over({ relatedTarget: viewer.TRG });
+            if (slices.popup.state < 3 && slices.popup.fireHide) {
+                m_over({ relatedTarget: slices.hover.TRG });
                 return;
             }
             // leave the key to the browser, so it can exit fullscreen
@@ -342,13 +346,13 @@ export function createShortcutActions(
             reset(true);
         },
         "media.playPause": function (e: ShortcutEvent) {
-            const player = viewer.PLAYER;
+            const player = slices.media.PLAYER;
             if (!player) return;
             if (e.repeat) {
                 // held down: play at double speed until it's released (see keyup_pause)
-                if (viewer.pauseIsDown === 1) {
-                    viewer.pauseIsDown = 2;
-                    viewer.playerIsPaused = player.paused();
+                if (slices.input.pauseIsDown === 1) {
+                    slices.input.pauseIsDown = 2;
+                    slices.media.playerIsPaused = player.paused();
                     player.play();
                     player.playbackRate(2);
                     player.options({ inactivityTimeout: 0 });
@@ -356,8 +360,8 @@ export function createShortcutActions(
                     player.userActive(true);
                 }
             } else {
-                viewer.pauseIsDown = 1;
-                viewer.pauseKey = shortcut.key(e)[0];
+                slices.input.pauseIsDown = 1;
+                slices.input.pauseKey = shortcut.key(e)[0];
                 win.addEventListener("keyup", keyup_pause, true);
             }
         },
@@ -394,14 +398,14 @@ export function createShortcutActions(
             hiResToggle({ shiftKey: true });
         },
         "view.fullZoom": function () {
-            if (viewer.fullZm) fzDisable();
+            if (slices.popup.fullZm) fzDisable();
             else fzEnable({ shiftKey: false });
         },
         "view.fullZoomOtherMode": function () {
             fzEnable({ shiftKey: true });
         },
         "media.controls": function () {
-            if (viewer.PLAYER) viewer.PLAYER.controls(!viewer.PLAYER.controls());
+            if (slices.media.PLAYER) slices.media.PLAYER.controls(!slices.media.PLAYER.controls());
         },
         "media.forward": function (e: ShortcutEvent) {
             seekMediaBy(5, e);
@@ -446,7 +450,7 @@ export function createShortcutActions(
             album(false, true);
         },
         "album.jump": function () {
-            const albumData = cache.getAlbum(viewer.TRG?.IMGS_album) as
+            const albumData = cache.getAlbum(slices.hover.TRG?.IMGS_album) as
                 | (AlbumList & { search?: string })
                 | undefined;
             if (!albumData) return;
@@ -469,9 +473,9 @@ export function createShortcutActions(
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => [
                 "media.jumpTo" + tenths * 10,
                 function () {
-                    if (!viewer.PLAYER) return;
-                    viewer.PLAYER.currentTime(viewer.PLAYER.duration() * (tenths / 10));
-                    viewer.PLAYER.userActive(true);
+                    if (!slices.media.PLAYER) return;
+                    slices.media.PLAYER.currentTime(slices.media.PLAYER.duration() * (tenths / 10));
+                    slices.media.PLAYER.userActive(true);
                 }
             ])
         ),
@@ -494,7 +498,7 @@ export function createShortcutActions(
             setResizeMode(RESIZE_MODE.ZOOMLOCK, e);
         },
         "view.scaleUp": function () {
-            if (!viewer.fullZm && viewer.state > 2) {
+            if (!slices.popup.fullZm && slices.popup.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
                 Port.send({ cmd: "savePrefs", prefs: { hz: { scaleUp: cfg.hz.scaleUp } } });
                 show();
@@ -535,12 +539,12 @@ export function createShortcutActions(
             history(true);
         },
         "open.sendTo": function () {
-            if (viewer.CNT && viewer.CNT === viewer.IMG)
-                imageSendTo({ url: viewer.CNT.src, active: true });
+            if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
+                imageSendTo({ url: slices.dom.CNT.src, active: true });
         },
         "open.sendToBackground": function () {
-            if (viewer.CNT && viewer.CNT === viewer.IMG)
-                imageSendTo({ url: viewer.CNT.src, active: false });
+            if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
+                imageSendTo({ url: slices.dom.CNT.src, active: false });
         },
         "open.tab": function (e: ShortcutEvent) {
             openTab(e, "tab");
@@ -553,15 +557,15 @@ export function createShortcutActions(
         },
         "general.preferences": function () {
             Port.send({ cmd: "options" });
-            if (!viewer.fullZm) reset();
+            if (!slices.popup.fullZm) reset();
         },
         "general.editSiteRule": function () {
             Port.send({ cmd: "edit_site_rule" });
-            if (!viewer.fullZm) reset();
+            if (!slices.popup.fullZm) reset();
         },
         "media.mute": function () {
-            if (viewer.CNT !== viewer.VIDEOJS || !viewer.PLAYER) return false;
-            viewer.PLAYER.muted(!viewer.PLAYER.muted());
+            if (slices.dom.CNT !== slices.dom.VIDEOJS || !slices.media.PLAYER) return false;
+            slices.media.PLAYER.muted(!slices.media.PLAYER.muted());
         }
     };
 

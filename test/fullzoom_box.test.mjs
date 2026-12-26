@@ -38,17 +38,24 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
 
     let moved;
     const cache = createMediaCache();
-    const viewer = {
-        state: 4,
-        fullZm: 1,
-        resizeMode: RESIZE_MODE.ZOOMLOCK,
-        TRG: { IMGS_SVG: true },
-        IMG: { src: "https://example.com/missing.svg" },
-        CNT: { naturalWidth: 400, naturalHeight: 300 },
-        DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 }
+    const slices = {
+        dom: {
+            IMG: { src: "https://example.com/missing.svg" },
+            CNT: { naturalWidth: 400, naturalHeight: 300 }
+        },
+        hover: {
+            TRG: { IMGS_SVG: true }
+        },
+        media: {},
+        popup: {
+            state: 4,
+            fullZm: 1,
+            resizeMode: RESIZE_MODE.ZOOMLOCK,
+            DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 }
+        }
     };
     const methods = createFullzoomMethods(
-        viewer,
+        slices,
         {},
         {},
         {

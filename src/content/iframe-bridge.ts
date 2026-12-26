@@ -1,7 +1,14 @@
 "use strict";
 
 import { cfg } from "../common/app.ts";
-import type { AlbumList, MediaCache, TargetBox, ViewerState } from "../types/viewer.ts";
+import type {
+    AlbumList,
+    DomRefs,
+    HoverState,
+    MediaCache,
+    PopupState,
+    TargetBox
+} from "../types/viewer.ts";
 
 interface IframeMessagePayload {
     event?: Record<string, unknown> & { type?: string };
@@ -43,10 +50,11 @@ interface IframeBridgeDeps {
  * Handles cross-frame messages forwarded through the background service worker.
  */
 export function createIframeBridge(
-    viewer: Pick<
-        ViewerState,
-        "fullZm" | "fireHide" | "TRG" | "HLP" | "DIV" | "x" | "y" | "x0" | "y0" | "TBOX"
-    >,
+    slices: {
+        dom: Pick<DomRefs, "DIV" | "HLP">;
+        hover: Pick<HoverState, "TRG">;
+        popup: Pick<PopupState, "TBOX" | "fireHide" | "fullZm" | "x" | "x0" | "y" | "y0">;
+    },
     {
         cache,
         onMouseDown,
@@ -93,7 +101,7 @@ export function createIframeBridge(
                 return;
             }
 
-            if (viewer.fullZm) return;
+            if (slices.popup.fullZm) return;
 
             if (d.reset) {
                 reset();
@@ -101,27 +109,27 @@ export function createIframeBridge(
             }
 
             create();
-            viewer.fireHide = true;
-            viewer.TRG = viewer.HLP;
-            resetNode(viewer.TRG);
-            if (d.hide && viewer.DIV) {
+            slices.popup.fireHide = true;
+            slices.hover.TRG = slices.dom.HLP;
+            resetNode(slices.hover.TRG);
+            if (d.hide && slices.dom.DIV) {
                 hide({
-                    target: viewer.TRG,
-                    clientX: viewer.DIV.offsetWidth / 2 + (cfg.hz.margin ?? 0),
-                    clientY: viewer.DIV.offsetHeight / 2 + (cfg.hz.margin ?? 0)
+                    target: slices.hover.TRG,
+                    clientX: slices.dom.DIV.offsetWidth / 2 + (cfg.hz.margin ?? 0),
+                    clientY: slices.dom.DIV.offsetHeight / 2 + (cfg.hz.margin ?? 0)
                 });
                 return;
             }
 
             if (d.x !== undefined && d.y !== undefined) {
                 const iRect = {
-                    x: (d.x0 ?? 0) - viewer.x0 || 0,
-                    y: (d.y0 ?? 0) - viewer.y0 || 0
+                    x: (d.x0 ?? 0) - slices.popup.x0 || 0,
+                    y: (d.y0 ?? 0) - slices.popup.y0 || 0
                 };
-                viewer.x = d.x + iRect.x;
-                viewer.y = d.y + iRect.y;
+                slices.popup.x = d.x + iRect.x;
+                slices.popup.y = d.y + iRect.y;
                 if (d.tbox) {
-                    viewer.TBOX = {
+                    slices.popup.TBOX = {
                         left: d.tbox.left + iRect.x,
                         right: d.tbox.right + iRect.x,
                         top: d.tbox.top + iRect.y,
@@ -137,17 +145,17 @@ export function createIframeBridge(
                 return;
             }
 
-            if (!d.src || !viewer.TRG) return;
-            viewer.TRG.IMGS_caption = d.caption;
+            if (!d.src || !slices.hover.TRG) return;
+            slices.hover.TRG.IMGS_caption = d.caption;
             let albumIdx: string | undefined;
             if (d.album && typeof d.album === "object") {
-                viewer.TRG.IMGS_album = d.album.id;
+                slices.hover.TRG.IMGS_album = d.album.id;
                 if (!cache.hasAlbum(d.album.id)) cache.setAlbum(d.album.id, d.album.list);
                 albumIdx = "" + (cache.getAlbum(d.album.id)?.[0] ?? 1);
             }
             if (d.thumb && d.thumb[0]) {
-                viewer.TRG.IMGS_thumb = d.thumb[0];
-                viewer.TRG.IMGS_thumb_ok = d.thumb[1];
+                slices.hover.TRG.IMGS_thumb = d.thumb[0];
+                slices.hover.TRG.IMGS_thumb_ok = d.thumb[1];
             }
             if (albumIdx) album(albumIdx);
             else set(d.src);

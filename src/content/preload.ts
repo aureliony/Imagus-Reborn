@@ -2,7 +2,7 @@
 
 import { cfg } from "../common/app.ts";
 import { rgxIsSVG } from "./utils.ts";
-import type { TimerRegistry, ViewerState } from "../types/viewer.ts";
+import type { HoverState, PopupState, TimerRegistry } from "../types/viewer.ts";
 
 /**
  * Manages background image preloading and the eager page preload queue.
@@ -10,7 +10,10 @@ import type { TimerRegistry, ViewerState } from "../types/viewer.ts";
 const PRELOAD_SELECTOR = 'img[src], :not(img)[style*="background-image"], a[href]';
 
 export function createPreloadMethods(
-    viewer: Pick<ViewerState, "state" | "preloading" | "resolve_delay">,
+    slices: {
+        popup: Pick<PopupState, "state">;
+        hover: Pick<HoverState, "preloading" | "resolve_delay">;
+    },
     doc: Document,
     {
         timers,
@@ -38,8 +41,8 @@ export function createPreloadMethods(
         if (found?.length) {
             nodes.push(...Array.from(found));
         }
-        if (!nodes.length || !viewer.preloading) return;
-        viewer.preloading = viewer.preloading.concat(nodes);
+        if (!nodes.length || !slices.hover.preloading) return;
+        slices.hover.preloading = slices.hover.preloading.concat(nodes);
         if (timers.has("preload")) {
             timers.setTimeout("preload", processQueue, 300);
         } else {
@@ -56,8 +59,8 @@ export function createPreloadMethods(
             if (next !== undefined) this.src = next.replace(/^#/, "");
             if (!this.IMGS_src_arr?.length) this.onerror = null;
         };
-        viewer.resolve_delay = 200;
-        while ((node = viewer.preloading?.shift())) {
+        slices.hover.resolve_delay = 200;
+        while ((node = slices.hover.preloading?.shift())) {
             if (
                 (node.nodeName.toUpperCase() === "A" && node.childElementCount) ||
                 node.IMGS_c_resolved ||
@@ -86,8 +89,8 @@ export function createPreloadMethods(
             }
             if (src === null || processAmount-- < 1) break;
         }
-        viewer.resolve_delay = 0;
-        if (viewer.preloading?.length) timers.setTimeout("preload", processQueue, 300);
+        slices.hover.resolve_delay = 0;
+        if (slices.hover.preloading?.length) timers.setTimeout("preload", processQueue, 300);
         else timers.clear("preload");
     }
 
@@ -121,11 +124,11 @@ export function createPreloadMethods(
         },
 
         preload: function (event?: Event | false | null) {
-            if (viewer.state < 0) return;
+            if (slices.popup.state < 0) return;
 
-            if (viewer.preloading) {
+            if (slices.hover.preloading) {
                 if (event === false) {
-                    delete viewer.preloading;
+                    delete slices.hover.preloading;
                     domObserver?.disconnect();
                     domObserver = null;
                     timers.clear("preload");
@@ -135,10 +138,10 @@ export function createPreloadMethods(
 
             if (event === false) return;
 
-            viewer.preloading = [];
+            slices.hover.preloading = [];
             if (ObserverCtor && doc.body) {
                 domObserver = new ObserverCtor((mutations) => {
-                    if (viewer.state < 0 || !viewer.preloading) return;
+                    if (slices.popup.state < 0 || !slices.hover.preloading) return;
                     for (const mutation of mutations) {
                         for (const added of Array.from(mutation.addedNodes)) {
                             if (added && added.nodeType === 1) {

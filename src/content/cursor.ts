@@ -2,7 +2,7 @@
 
 import { cfg } from "../common/app.ts";
 import { computeLoaderLayout } from "./positioning.ts";
-import type { ViewerState } from "../types/viewer.ts";
+import type { DomRefs, HoverState, PopupState } from "../types/viewer.ts";
 
 interface CursorDeps {
     isDisabled(): boolean;
@@ -16,46 +16,39 @@ interface CursorDeps {
  * Manages the popup cursor style, HD crosshair cursor, and floating cursor hint.
  */
 export function createCursorMethods(
-    viewer: Pick<
-        ViewerState,
-        | "TRG"
-        | "DIV"
-        | "CUR"
-        | "GLR"
-        | "x"
-        | "y"
-        | "wh"
-        | "state"
-        | "fullZm"
-        | "galleryState"
-        | "lastTRGStyle"
-        | "lastEvent"
-    >,
+    slices: {
+        dom: Pick<DomRefs, "CUR" | "DIV" | "GLR">;
+        hover: Pick<HoverState, "TRG" | "lastEvent" | "lastTRGStyle">;
+        popup: Pick<PopupState, "fullZm" | "galleryState" | "state" | "wh" | "x" | "y">;
+    },
     win: Window,
     doc: Document,
     { isDisabled, getElementFromPoint, getWinSize, create, shouldScroll }: CursorDeps
 ) {
     return {
         HD_cursor: function (reset?: boolean) {
-            if (!viewer.TRG || (!reset && (cfg.hz.capWH || viewer.TRG.IMGS_HD === undefined)))
+            if (
+                !slices.hover.TRG ||
+                (!reset && (cfg.hz.capWH || slices.hover.TRG.IMGS_HD === undefined))
+            )
                 return;
             if (reset) {
-                if (viewer.DIV) viewer.DIV.style.cursor = "";
-                if (viewer.lastTRGStyle.cursor !== null) {
-                    viewer.TRG.style.cursor = viewer.lastTRGStyle.cursor;
-                    viewer.lastTRGStyle.cursor = null;
+                if (slices.dom.DIV) slices.dom.DIV.style.cursor = "";
+                if (slices.hover.lastTRGStyle.cursor !== null) {
+                    slices.hover.TRG.style.cursor = slices.hover.lastTRGStyle.cursor;
+                    slices.hover.lastTRGStyle.cursor = null;
                 }
             } else {
-                if (viewer.lastTRGStyle.cursor === null)
-                    viewer.lastTRGStyle.cursor = viewer.TRG.style.cursor;
-                if (viewer.DIV) viewer.DIV.style.cursor = "crosshair";
-                viewer.TRG.style.cursor = "crosshair";
+                if (slices.hover.lastTRGStyle.cursor === null)
+                    slices.hover.lastTRGStyle.cursor = slices.hover.TRG.style.cursor;
+                if (slices.dom.DIV) slices.dom.DIV.style.cursor = "crosshair";
+                slices.hover.TRG.style.cursor = "crosshair";
             }
         },
 
         setCursor: function (cursor?: string) {
             doc.documentElement.style.setProperty("cursor", cursor || "", "important");
-            viewer.DIV?.style.setProperty("cursor", cursor || "");
+            slices.dom.DIV?.style.setProperty("cursor", cursor || "");
         },
 
         setCursorHint: function (
@@ -66,17 +59,17 @@ export function createCursorMethods(
             const cursorHintsEnabled =
                 state === "zoom" ? cfg?.hz?.cursorHintsOnHovered : cfg?.hz?.cursorHints;
             if (!cursorHintsEnabled || event === false || target?.nodeName === "IFRAME") {
-                viewer.CUR?.classList.remove("show");
-                if (viewer.CUR) viewer.CUR.textContent = "";
+                slices.dom.CUR?.classList.remove("show");
+                if (slices.dom.CUR) slices.dom.CUR.textContent = "";
                 return;
             }
             create();
-            if (!viewer.CUR) return;
+            if (!slices.dom.CUR) return;
 
             const [winW, winH] = getWinSize();
             const mouseEv = event && "clientX" in event ? event : null;
-            const posX = mouseEv?.clientX !== undefined ? mouseEv.clientX : viewer.x;
-            const posY = mouseEv?.clientY !== undefined ? mouseEv.clientY : viewer.y;
+            const posX = mouseEv?.clientX !== undefined ? mouseEv.clientX : slices.popup.x;
+            const posY = mouseEv?.clientY !== undefined ? mouseEv.clientY : slices.popup.y;
             if (
                 posX === undefined ||
                 posY === undefined ||
@@ -85,92 +78,99 @@ export function createCursorMethods(
                 posY < 0 ||
                 posY >= winH
             ) {
-                viewer.CUR.classList.remove("show");
+                slices.dom.CUR.classList.remove("show");
                 return;
             }
 
-            const activeEv = event?.type ? event : viewer.lastEvent;
+            const activeEv = event?.type ? event : slices.hover.lastEvent;
             target ||=
                 getElementFromPoint(posX, posY) ||
                 (activeEv?.target instanceof Element ? activeEv.target : null);
             const isTrgHover =
-                state === "zoom" || (!viewer.fullZm && viewer.lastTRGStyle.cursor !== null);
+                state === "zoom" ||
+                (!slices.popup.fullZm && slices.hover.lastTRGStyle.cursor !== null);
             if (
-                (!isTrgHover && viewer.state < 4) ||
+                (!isTrgHover && slices.popup.state < 4) ||
                 (target && win.getComputedStyle(target)?.cursor === "none")
             ) {
-                viewer.CUR.classList.remove("show");
+                slices.dom.CUR.classList.remove("show");
                 return;
             }
 
-            if (isTrgHover && viewer.state < 4) {
-                viewer.CUR.classList.remove("scroll", "scroll-h", "zoom", "hover", "key");
+            if (isTrgHover && slices.popup.state < 4) {
+                slices.dom.CUR.classList.remove("scroll", "scroll-h", "zoom", "hover", "key");
                 if (cfg.hz.actTrigger === "m2" && !isDisabled()) {
-                    viewer.CUR.classList.add("mouse", "show");
+                    slices.dom.CUR.classList.add("mouse", "show");
                 } else {
-                    viewer.CUR.classList.remove("mouse");
+                    slices.dom.CUR.classList.remove("mouse");
                     const trigger = cfg.hz.actTrigger ?? "";
                     if (["shift", "ctrl", "alt"].includes(trigger) && !isDisabled()) {
-                        viewer.CUR.dataset.content = trigger[0].toUpperCase() + trigger.slice(1);
-                        viewer.CUR.classList.add("key", "show");
-                    } else if (!viewer.CUR.classList.contains("hover")) {
-                        viewer.CUR.style.setProperty(
+                        slices.dom.CUR.dataset.content =
+                            trigger[0].toUpperCase() + trigger.slice(1);
+                        slices.dom.CUR.classList.add("key", "show");
+                    } else if (!slices.dom.CUR.classList.contains("hover")) {
+                        slices.dom.CUR.style.setProperty(
                             "--imagus-hover-duration",
                             `${Math.max(cfg.hz.delay || 300, 50)}ms`
                         );
-                        viewer.CUR.classList.add("hover");
+                        slices.dom.CUR.classList.add("hover");
                     }
-                    if (!viewer.CUR.classList.contains("key")) viewer.CUR.classList.add("show");
+                    if (!slices.dom.CUR.classList.contains("key"))
+                        slices.dom.CUR.classList.add("show");
                 }
             } else {
                 const scroll = shouldScroll(activeEv, target);
-                if (scroll === 0 && !viewer.fullZm) {
-                    viewer.CUR.classList.remove("show");
+                if (scroll === 0 && !slices.popup.fullZm) {
+                    slices.dom.CUR.classList.remove("show");
                     return;
                 }
                 const isControlBar =
                     target?.closest?.(".imagus-sidebar, .vjs-control-bar") &&
                     !target?.closest?.(".vjs-progress-control, .vjs-volume-panel");
                 const isGallery =
-                    viewer.galleryState === 2 &&
+                    slices.popup.galleryState === 2 &&
                     target !== null &&
-                    viewer.GLR?.contains(target) &&
+                    slices.dom.GLR?.contains(target) &&
                     !(activeEv && "altKey" in activeEv && activeEv.altKey);
-                const isDragging = viewer.DIV?.classList.contains("dragging") ?? false;
+                const isDragging = slices.dom.DIV?.classList.contains("dragging") ?? false;
 
                 if (!isGallery && !isDragging && !isControlBar) {
-                    viewer.CUR.classList.remove("hover", "mouse", "key");
-                    viewer.CUR.classList.toggle("scroll", scroll === 1);
-                    viewer.CUR.classList.toggle("scroll-h", scroll === 2);
-                    viewer.CUR.classList.toggle("zoom", scroll === 0 && !!viewer.fullZm);
-                    viewer.CUR.classList.toggle("show", scroll > 0 || !!viewer.fullZm);
+                    slices.dom.CUR.classList.remove("hover", "mouse", "key");
+                    slices.dom.CUR.classList.toggle("scroll", scroll === 1);
+                    slices.dom.CUR.classList.toggle("scroll-h", scroll === 2);
+                    slices.dom.CUR.classList.toggle("zoom", scroll === 0 && !!slices.popup.fullZm);
+                    slices.dom.CUR.classList.toggle("show", scroll > 0 || !!slices.popup.fullZm);
                 } else {
-                    viewer.CUR.classList.remove("show");
+                    slices.dom.CUR.classList.remove("show");
                 }
             }
 
             const hoverHint =
-                viewer.CUR.classList.contains("mouse") ||
-                viewer.CUR.classList.contains("hover") ||
-                viewer.CUR.classList.contains("key");
+                slices.dom.CUR.classList.contains("mouse") ||
+                slices.dom.CUR.classList.contains("hover") ||
+                slices.dom.CUR.classList.contains("key");
             if (hoverHint) {
                 const loaderPos = computeLoaderLayout({
                     x: posX,
                     y: posY,
                     winW,
                     winH,
-                    ldrW: viewer.wh.ldrW,
-                    ldrH: viewer.wh.ldrH,
+                    ldrW: slices.popup.wh.ldrW,
+                    ldrH: slices.popup.wh.ldrH,
                     placement: cfg.hz.placement,
                     minPopupDistance: cfg.hz.minPopupDistance
                 });
-                viewer.CUR.style.left =
-                    loaderPos.left + (viewer.wh.ldrW - viewer.wh.curW) / 2 + "px";
-                viewer.CUR.style.top = loaderPos.top + (viewer.wh.ldrH - viewer.wh.curH) / 2 + "px";
+                slices.dom.CUR.style.left =
+                    loaderPos.left + (slices.popup.wh.ldrW - slices.popup.wh.curW) / 2 + "px";
+                slices.dom.CUR.style.top =
+                    loaderPos.top + (slices.popup.wh.ldrH - slices.popup.wh.curH) / 2 + "px";
             } else {
-                viewer.CUR.style.left =
-                    (posX + viewer.wh.curW + 10 <= winW ? posX + 10 : posX - viewer.wh.curW) + "px";
-                viewer.CUR.style.top = Math.max(0, Math.min(posY, winH - viewer.wh.curH)) + "px";
+                slices.dom.CUR.style.left =
+                    (posX + slices.popup.wh.curW + 10 <= winW
+                        ? posX + 10
+                        : posX - slices.popup.wh.curW) + "px";
+                slices.dom.CUR.style.top =
+                    Math.max(0, Math.min(posY, winH - slices.popup.wh.curH)) + "px";
             }
         }
     };

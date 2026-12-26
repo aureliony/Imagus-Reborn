@@ -49,7 +49,7 @@ async function loadShortcutActions(viewer, extraDeps = {}) {
 test("caption.cycle delegates to cycleCaptionState safely when CAP is null", async () => {
     let called = 0;
     const actions = await loadShortcutActions(
-        { CAP: null },
+        { dom: { CAP: null }, hover: {}, input: {}, media: {}, popup: {} },
         {
             cycleCaptionState: () => {
                 called++;
@@ -70,8 +70,11 @@ test("album.jump returns safely when stack entry for IMGS_album is missing", asy
     };
     try {
         const actions = await loadShortcutActions({
-            cache: createMediaCache(),
-            TRG: { IMGS_album: "https://example.com/album" }
+            dom: {},
+            hover: { TRG: { IMGS_album: "https://example.com/album" } },
+            input: {},
+            media: {},
+            popup: {}
         });
         assert.doesNotThrow(() => actions["album.jump"]());
         assert.equal(prompted, false);

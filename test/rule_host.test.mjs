@@ -5,14 +5,20 @@ import { createRuleHost } from "../src/content/rule-host.ts";
 
 function makeViewer() {
     const calls = [];
-    const viewer = {
-        node: null,
-        TRG: null,
-        CNT: { tag: "IMG" },
-        DIV: { id: "imagus-popup" },
-        IMG: { tag: "IMG" },
-        VID: { tag: "VIDEO" },
-        EXTENSION: undefined,
+    const slices = {
+        dom: {
+            CNT: { tag: "IMG" },
+            DIV: { id: "imagus-popup" },
+            IMG: { tag: "IMG" },
+            VID: { tag: "VIDEO" }
+        },
+        hover: {
+            node: null,
+            TRG: null
+        },
+        media: {
+            EXTENSION: undefined
+        },
         cache: createMediaCache()
     };
     const actions = {
@@ -29,35 +35,35 @@ function makeViewer() {
         onMessage: (...a) => calls.push(["onMessage", ...a]),
         _preload: (...a) => calls.push(["_preload", ...a])
     };
-    return { viewer, actions, calls };
+    return { slices, actions, calls };
 }
 
 test("createRuleHost proxies verified sieve contract properties and methods", () => {
-    const { viewer, actions, calls } = makeViewer();
-    const { host } = createRuleHost(viewer, actions);
+    const { slices, actions, calls } = makeViewer();
+    const { host } = createRuleHost(slices, actions);
 
     const el = { id: "thumb" };
     host.node = el;
     host.TRG = el;
-    assert.equal(viewer.node, el);
-    assert.equal(viewer.TRG, el);
-    assert.equal(host.CNT, viewer.CNT);
-    assert.equal(host.DIV, viewer.DIV);
-    assert.equal(host.IMG, viewer.IMG);
-    assert.equal(host.VID, viewer.VID);
+    assert.equal(slices.hover.node, el);
+    assert.equal(slices.hover.TRG, el);
+    assert.equal(host.CNT, slices.dom.CNT);
+    assert.equal(host.DIV, slices.dom.DIV);
+    assert.equal(host.IMG, slices.dom.IMG);
+    assert.equal(host.VID, slices.dom.VID);
 
     host.VID.filename = "clip.mp4";
-    assert.equal(viewer.VID.filename, "clip.mp4");
+    assert.equal(slices.dom.VID.filename, "clip.mp4");
 
     host.createCAP();
     host.stack["album-1"] = [1, ["https://example.com/1.jpg"]];
-    assert.equal(viewer.cache.hasAlbum("album-1"), true);
+    assert.equal(slices.cache.hasAlbum("album-1"), true);
     assert.deepEqual(calls, [["createCAP"]]);
 });
 
 test("createRuleHost isolates arbitrary and dynamic scratch fields including gallery array", () => {
-    const { viewer, actions } = makeViewer();
-    const { host, clearScratch } = createRuleHost(viewer, actions);
+    const { slices, actions } = makeViewer();
+    const { host, clearScratch } = createRuleHost(slices, actions);
 
     host._4chan_page_ = 2;
     host["_1_org_42"] = "data";
@@ -67,9 +73,9 @@ test("createRuleHost isolates arbitrary and dynamic scratch fields including gal
     assert.equal(host._4chan_page_, 2);
     assert.equal(host["_1_org_42"], "data");
     assert.deepEqual(host.gallery, ["https://example.com/g1.jpg"]);
-    assert.equal("_4chan_page_" in viewer, false);
-    assert.equal("_1_org_42" in viewer, false);
-    assert.equal("gallery" in viewer, false);
+    assert.equal("_4chan_page_" in slices, false);
+    assert.equal("_1_org_42" in slices, false);
+    assert.equal("gallery" in slices, false);
 
     clearScratch();
     assert.equal(host._4chan_page_, undefined);
@@ -77,8 +83,8 @@ test("createRuleHost isolates arbitrary and dynamic scratch fields including gal
 });
 
 test("createRuleHost supports monkey-patching find and restoring via resetExtension()", () => {
-    const { viewer, actions, calls } = makeViewer();
-    const { host, resetExtension } = createRuleHost(viewer, actions);
+    const { slices, actions, calls } = makeViewer();
+    const { host, resetExtension } = createRuleHost(slices, actions);
 
     assert.equal(host.find("a"), "original-find");
     assert.deepEqual(calls, [["find", "a"]]);
@@ -91,7 +97,7 @@ test("createRuleHost supports monkey-patching find and restoring via resetExtens
     host.EXTENSION = { active: true };
     resetExtension();
 
-    assert.equal(viewer.EXTENSION, undefined);
+    assert.equal(slices.media.EXTENSION, undefined);
     assert.equal(host.find_original, undefined);
     assert.equal(host.find("d"), "original-find");
 });

@@ -23,21 +23,25 @@ test("updateCaption falls back to natural dimensions when SVG stack entry is mis
         lastChild: textEl
     };
     const cnt = { naturalWidth: 320, naturalHeight: 240, offsetHeight: 240 };
-    const viewer = {
-        CAP: cap,
-        CNT: cnt,
-        IFR: {},
-        IMG: { src: "https://example.com/missing.svg" },
-        TRG: { IMGS_SVG: true },
-        VIDEOJS: {},
-        cache: createMediaCache(),
-        palette: { wh_fg: "white", wh_fg_hd: "cyan" },
-        galleryState: 0,
-        popupRotation: () => 0
+    const slices = {
+        dom: {
+            CAP: cap,
+            CNT: cnt,
+            IMG: { src: "https://example.com/missing.svg" },
+            VIDEOJS: {}
+        },
+        hover: {
+            TRG: { IMGS_SVG: true }
+        },
+        media: {},
+        popup: {
+            palette: { wh_fg: "white", wh_fg_hd: "cyan" },
+            galleryState: 0
+        }
     };
 
     const methods = createCaptionMethods(
-        viewer,
+        slices,
         {},
         {},
         { cache, timers, create: () => {}, popupRotation: () => 0, show: () => {} }
@@ -62,8 +66,8 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
         show: () => {}
     };
 
-    const nullPVI = { CAP: null, CAP_TIME: null };
-    const nullMethods = createCaptionMethods(nullPVI, {}, {}, nullDeps);
+    const nullSlices = { dom: { CAP: null, CAP_TIME: null }, hover: {}, media: {}, popup: {} };
+    const nullMethods = createCaptionMethods(nullSlices, {}, {}, nullDeps);
     assert.doesNotThrow(() => nullMethods.hideCaption({ resetBadge: true, resetTime: true }));
     assert.doesNotThrow(() => nullMethods.toggleCaptionWrap());
     assert.equal(nullMethods.cycleCaptionState(), false);
@@ -72,9 +76,11 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     const badge = { style: { display: "inline-block" } };
     const cap = { state: 1, style: { display: "block", whiteSpace: "nowrap" }, children: [badge] };
     const capTime = { style: { display: "inline-block" } };
-    const viewer = {
-        CAP: cap,
-        CAP_TIME: capTime
+    const slices = {
+        dom: { CAP: cap, CAP_TIME: capTime },
+        hover: {},
+        media: {},
+        popup: {}
     };
     const deps = {
         ...nullDeps,
@@ -82,7 +88,7 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
             shown++;
         }
     };
-    const methods = createCaptionMethods(viewer, {}, {}, deps);
+    const methods = createCaptionMethods(slices, {}, {}, deps);
 
     methods.hideCaption({ resetBadge: true, resetTime: true });
     assert.equal(cap.style.display, "none");

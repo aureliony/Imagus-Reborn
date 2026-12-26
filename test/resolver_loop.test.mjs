@@ -14,29 +14,28 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     const { createResolverMethods } = await import("../src/content/resolver.ts");
     const { createMediaCache } = await import("../src/content/cache.ts");
     const { createTimerRegistry } = await import("../src/content/timers.ts");
-    const viewer = {
-        rgxHTTPs: /^https?:\/\/(?:www\.)?/,
-        pageProtocol: "https:",
-        HLP: { href: "" },
-        httpPrepend: (url) => url,
-        normalizeURL: (url) => url,
-        toFunction: () => true,
-        _replace: (_rule, _addr, _http, _param, to) => to,
-        replace(rule, addr, http, param, trg) {
-            return this._replace(rule, addr, http, param, rule.to, trg);
+    const slices = {
+        dom: { HLP: { href: "" } },
+        hover: {
+            rgxHTTPs: /^https?:\/\/(?:www\.)?/,
+            pageProtocol: "https:",
+            resolving: []
         },
-        getImages: () => null,
-        listen_attr_changes() {}
+        popup: { state: 0, fireHide: false, hideTime: 0 }
     };
     const win = { HTMLElement: class {}, location: { href: "https://other.example/" } };
     const doc = { body: {} };
-    const { find } = createResolverMethods(viewer, win, doc, {
+    const { find } = createResolverMethods(slices, win, doc, {
         cache: createMediaCache(),
         timers: createTimerRegistry(),
         isDisabled: () => false,
         isUrlIgnored: () => false,
         getElementsFromPoint: () => [],
-        getTopWinSize: () => [1920, 1080]
+        getTopWinSize: () => [1920, 1080],
+        isEnlargeable: () => false,
+        onMessage: () => {},
+        prepareCaption: () => {},
+        showMsg: () => {}
     });
 
     assert.doesNotThrow(() => {

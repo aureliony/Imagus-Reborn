@@ -8,7 +8,7 @@ import type {
     MediaCache,
     TimerRegistry,
     VideoSource,
-    ViewerState
+    ViewerSlices
 } from "../types/viewer.ts";
 
 interface MediaLoaderDeps {
@@ -45,7 +45,7 @@ interface MediaLoaderDeps {
  * enlargeability checks, history recording, hiding, and popup reset.
  */
 export function createMediaLoader(
-    viewer: ViewerState,
+    slices: ViewerSlices,
     win: Window,
     doc: Document,
     {
@@ -91,8 +91,8 @@ export function createMediaLoader(
             let srcLeft: string[];
             let srcHD: string[];
             if (!src) return;
-            if (viewer.iFrame) {
-                const trgEl = viewer.TRG;
+            if (slices.popup.iFrame) {
+                const trgEl = slices.hover.TRG;
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     src: src,
@@ -101,18 +101,18 @@ export function createMediaLoader(
                         ? { id: trgEl.IMGS_album, list: cache.getAlbum(trgEl.IMGS_album) }
                         : null,
                     caption: trgEl?.IMGS_caption,
-                    x: viewer.x,
-                    y: viewer.y,
-                    x0: viewer.x0,
-                    y0: viewer.y0,
-                    tbox: viewer.TBOX
+                    x: slices.popup.x,
+                    y: slices.popup.y,
+                    x0: slices.popup.x0,
+                    y0: slices.popup.y0,
+                    tbox: slices.popup.TBOX
                 });
                 return;
             }
             timers.clear("onReady");
             create();
-            const div = viewer.DIV;
-            const trg = viewer.TRG;
+            const div = slices.dom.DIV;
+            const trg = slices.hover.TRG;
             if (!div || !trg) return;
             div.classList.remove("video1", "video2");
             let videoSources: VideoSource[] = [];
@@ -168,30 +168,30 @@ export function createMediaLoader(
             if (resolvedSrc.includes("&amp;")) resolvedSrc = resolvedSrc.replace(/&amp;/g, "&");
             if (rgxIsSVG.test(resolvedSrc)) trg.IMGS_SVG = true;
             else delete trg.IMGS_SVG;
-            if (viewer.CNT && resolvedSrc === viewer.CNT.src) {
+            if (slices.dom.CNT && resolvedSrc === slices.dom.CNT.src) {
                 loader.checkContentRediness(resolvedSrc, false);
                 return;
             }
             if (isVideoUrl(resolvedSrc)) {
-                if (!viewer.VIDEOJS) show("load");
+                if (!slices.dom.VIDEOJS) show("load");
                 openVideojs(resolvedSrc, videoSources);
                 return;
             }
-            viewer.PLAYER?.pause();
-            viewer.onVideojsReady = null;
-            if (viewer.CNT !== viewer.IMG) {
-                viewer.CNT = viewer.IMG;
+            slices.media.PLAYER?.pause();
+            slices.media.onVideojsReady = null;
+            if (slices.dom.CNT !== slices.dom.IMG) {
+                slices.dom.CNT = slices.dom.IMG;
             }
-            const cnt = viewer.CNT;
-            const img = viewer.IMG;
+            const cnt = slices.dom.CNT;
+            const img = slices.dom.IMG;
             if (!cnt || !img) return;
-            viewer.PREVIEW?.classList.remove("show");
+            slices.dom.PREVIEW?.classList.remove("show");
             cnt.loaded = trg.IMGS_SVG || cache.isFullyLoaded(resolvedSrc);
             if (!trg.IMGS_SVG && !cache.hasLoaded(resolvedSrc) && cfg.hz.preload === 1)
                 new Image().src = resolvedSrc;
-            if (cnt.src && viewer.POSTVIEW) {
-                viewer.POSTVIEW.style.backgroundImage = `url("${encodeURI(cnt.src)}")`;
-                viewer.POSTVIEW.classList.add("show");
+            if (cnt.src && slices.dom.POSTVIEW) {
+                slices.dom.POSTVIEW.style.backgroundImage = `url("${encodeURI(cnt.src)}")`;
+                slices.dom.POSTVIEW.classList.add("show");
             }
             cnt.removeAttribute("src");
             if (trg.IMGS_SVG && !cache.getSvgSize(resolvedSrc)) {
@@ -207,7 +207,7 @@ export function createMediaLoader(
                     timers.clear("onReady");
                     if (svg?.parentNode) svg.parentNode.removeChild(svg);
                     svg = null;
-                    if (viewer.IMG) loader.content_onerror.call(viewer.IMG, e);
+                    if (slices.dom.IMG) loader.content_onerror.call(slices.dom.IMG, e);
                 };
                 svg.src = resolvedSrc;
                 svg.counter = 0;
@@ -242,8 +242,11 @@ export function createMediaLoader(
         },
 
         checkContentRediness: function (src: string, showLoader?: boolean) {
-            if (!viewer.CNT) return;
-            if (viewer.CNT.naturalWidth || (viewer.TRG?.IMGS_SVG && cache.getSvgSize(src))) {
+            if (!slices.dom.CNT) return;
+            if (
+                slices.dom.CNT.naturalWidth ||
+                (slices.hover.TRG?.IMGS_SVG && cache.getSvgSize(src))
+            ) {
                 loader.assign_src();
                 return;
             }
@@ -251,28 +254,28 @@ export function createMediaLoader(
             timers.setInterval(
                 "onReady",
                 loader.content_onready,
-                viewer.CNT === viewer.IMG ? 100 : 300
+                slices.dom.CNT === slices.dom.IMG ? 100 : 300
             );
         },
 
         content_onready: function () {
-            if (!viewer.CNT || !viewer.fireHide) {
+            if (!slices.dom.CNT || !slices.popup.fireHide) {
                 timers.clear("onReady");
-                if (!viewer.fireHide) loader.reset();
+                if (!slices.popup.fireHide) loader.reset();
                 return;
             }
-            if (viewer.CNT === viewer.VIDEOJS) {
-                if (!viewer.PLAYER || !viewer.DIV) return;
+            if (slices.dom.CNT === slices.dom.VIDEOJS) {
+                if (!slices.media.PLAYER || !slices.dom.DIV) return;
                 setPlayerNaturalSize(
-                    viewer.PLAYER.videoWidth() || 640,
-                    viewer.PLAYER.videoHeight() || 480
+                    slices.media.PLAYER.videoWidth() || 640,
+                    slices.media.PLAYER.videoHeight() || 480
                 );
-                viewer.DIV.classList.add(
-                    viewer.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1"
+                slices.dom.DIV.classList.add(
+                    slices.media.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1"
                 );
-            } else if (!viewer.IMG?.naturalWidth) return;
+            } else if (!slices.dom.IMG?.naturalWidth) return;
             timers.clear("onReady");
-            viewer.POSTVIEW?.classList.remove("show");
+            slices.dom.POSTVIEW?.classList.remove("show");
             // an album step can switch between an image and a video, which turn differently
             rotate(0);
             loader.assign_src();
@@ -283,10 +286,11 @@ export function createMediaLoader(
             event?: Event | string
         ) {
             timers.clear("onReady");
-            if (!viewer.TRG || (this !== viewer.CNT && this !== viewer.PLAYER)) return;
-            viewer.POSTVIEW?.classList.remove("show");
+            if (!slices.hover.TRG || (this !== slices.dom.CNT && this !== slices.media.PLAYER))
+                return;
+            slices.dom.POSTVIEW?.classList.remove("show");
             let nextSrc: unknown;
-            const trg = viewer.TRG;
+            const trg = slices.hover.TRG;
             const srcResArr = trg.IMGS_c_resolved;
             const src = typeof this.src === "function" ? this.src() : this.src;
             if (!src) return;
@@ -309,7 +313,7 @@ export function createMediaLoader(
             } else {
                 hideCaption();
                 delete trg.IMGS_c_resolved;
-                if (this !== viewer.PLAYER) {
+                if (this !== slices.media.PLAYER) {
                     show("R_load");
                 }
             }
@@ -318,29 +322,30 @@ export function createMediaLoader(
 
         content_onload: function (this: HTMLImageElement & { loaded?: boolean }, e?: Event) {
             this.loaded = true;
-            if (viewer.TRG) delete viewer.TRG.IMGS_c_resolved;
+            if (slices.hover.TRG) delete slices.hover.TRG.IMGS_c_resolved;
             if (
                 cache.hasLoaded(this.src) &&
-                !(viewer.TRG?.IMGS_SVG || (e as { IMGS_SVG?: boolean } | undefined)?.IMGS_SVG)
+                !(slices.hover.TRG?.IMGS_SVG || (e as { IMGS_SVG?: boolean } | undefined)?.IMGS_SVG)
             )
                 cache.markLoaded(this.src);
-            viewer.PREVIEW?.classList.remove("show");
-            viewer.POSTVIEW?.classList.remove("show");
+            slices.dom.PREVIEW?.classList.remove("show");
+            slices.dom.POSTVIEW?.classList.remove("show");
         },
 
         history: function (manual?: boolean) {
             let url: unknown;
             let depth: number;
             let node: (HTMLElement & { href?: string | { baseVal?: string } }) | null;
-            if (!viewer.CNT || !viewer.TRG || chrome?.extension?.inIncognitoContext) return;
+            if (!slices.dom.CNT || !slices.hover.TRG || chrome?.extension?.inIncognitoContext)
+                return;
             if (manual) {
                 cfg.hz.history = !cfg.hz.history;
                 return;
             }
             const isManual = manual !== undefined;
-            if (!isManual && viewer.TRG.IMGS_nohistory) return;
-            if (viewer.TRG.IMGS_album) {
-                const album = cache.getAlbum(viewer.TRG.IMGS_album) as
+            if (!isManual && slices.hover.TRG.IMGS_nohistory) return;
+            if (slices.hover.TRG.IMGS_album) {
+                const album = cache.getAlbum(slices.hover.TRG.IMGS_album) as
                     | (AlbumList & { in_history?: boolean })
                     | undefined;
                 if (album) {
@@ -349,7 +354,7 @@ export function createMediaLoader(
                     album.in_history = !album.in_history;
                 }
             }
-            node = viewer.TRG;
+            node = slices.hover.TRG;
             depth = 0;
             do {
                 if (node.localName !== "a") continue;
@@ -373,7 +378,7 @@ export function createMediaLoader(
             isOverflow?: boolean
         ) {
             if (!img) return true;
-            if (viewer.CNT && viewer.CNT !== viewer.IMG) return true;
+            if (slices.dom.CNT && slices.dom.CNT !== slices.dom.IMG) return true;
             const orig = oImg || (img as HTMLImageElement);
             const width = img.clientWidth;
             const height = img.clientHeight;
@@ -420,32 +425,35 @@ export function createMediaLoader(
         },
 
         not_enlargeable: function () {
-            const trg = viewer.TRG;
+            const trg = slices.hover.TRG;
             if (!trg) return;
             resetNode(trg);
             trg.IMGS_c = true;
             loader.reset();
             if (!cfg.hz.markOnHovered) return;
             if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
-                viewer.lastTRGStyle.cursor = trg.style.cursor;
+                slices.hover.lastTRGStyle.cursor = trg.style.cursor;
                 trg.style.cursor = "not-allowed";
                 return;
             }
-            if (viewer.lastTRGStyle.outline === null || viewer.lastTRGStyle.outline === undefined)
-                viewer.lastTRGStyle.outline = trg.style.outline;
-            viewer.lastScrollTRG = trg;
+            if (
+                slices.hover.lastTRGStyle.outline === null ||
+                slices.hover.lastTRGStyle.outline === undefined
+            )
+                slices.hover.lastTRGStyle.outline = trg.style.outline;
+            slices.hover.lastScrollTRG = trg;
             trg.style.outline = "1px solid purple";
         },
 
         assign_src: function () {
-            const trg = viewer.TRG;
-            const img = viewer.IMG;
-            const cnt = viewer.CNT;
-            const div = viewer.DIV;
+            const trg = slices.hover.TRG;
+            const img = slices.dom.IMG;
+            const cnt = slices.dom.CNT;
+            const div = slices.dom.DIV;
             if (!trg || !img || !cnt || !div || switchToHiResInFZ()) return;
             if (!trg.IMGS_SVG) {
                 if (
-                    trg !== viewer.HLP &&
+                    trg !== slices.dom.HLP &&
                     trg.IMGS_thumb &&
                     !loader.isEnlargeable(trg, img as HTMLImageElement)
                 ) {
@@ -476,7 +484,7 @@ export function createMediaLoader(
                         } else {
                             delete trg.IMGS_thumb;
                             delete trg.IMGS_thumb_ok;
-                            viewer.PREVIEW?.classList.remove("show");
+                            slices.dom.PREVIEW?.classList.remove("show");
                         }
                     } else if (typeof trg.IMGS_thumb !== "string") {
                         const trgSrc =
@@ -507,9 +515,9 @@ export function createMediaLoader(
                                 thumbOkWidth < img.naturalWidth &&
                                 thumbHeight < img.naturalHeight;
                         }
-                        if (thumbOkWidth && trg.IMGS_thumb_ok && viewer.PREVIEW) {
-                            viewer.PREVIEW.style.backgroundImage = `url("${encodeURI(trg.IMGS_thumb)}")`;
-                            viewer.PREVIEW.classList.add("show");
+                        if (thumbOkWidth && trg.IMGS_thumb_ok && slices.dom.PREVIEW) {
+                            slices.dom.PREVIEW.style.backgroundImage = `url("${encodeURI(trg.IMGS_thumb)}")`;
+                            slices.dom.PREVIEW.classList.add("show");
                         }
                         delete trg.IMGS_thumb;
                         delete trg.IMGS_thumb_ok;
@@ -517,17 +525,17 @@ export function createMediaLoader(
                 }
             }
             delete trg.IMGS_c_resolved;
-            trg.IMGS_c = cnt === viewer.VIDEOJS ? viewer.VIDEOJS?.IMGS_src : cnt.src;
+            trg.IMGS_c = cnt === slices.dom.VIDEOJS ? slices.dom.VIDEOJS?.IMGS_src : cnt.src;
             if (!trg.IMGS_SVG && img.src) cache.markSeen(img.src);
             show(true);
             HD_cursor(trg.IMGS_HD !== false);
             if (cfg.hz.history) loader.history();
-            if (!viewer.fullZm && viewer.anim.maxDelay && trg.IMGS_album)
+            if (!slices.popup.fullZm && slices.popup.anim.maxDelay && trg.IMGS_album)
                 timers.setTimeout(
                     "no_anim_in_album",
                     function () {
-                        if (viewer.DIV && viewer.anim.css) {
-                            viewer.DIV.style.transition = viewer.anim.css;
+                        if (slices.dom.DIV && slices.popup.anim.css) {
+                            slices.dom.DIV.style.transition = slices.popup.anim.css;
                         }
                     },
                     100
@@ -536,82 +544,84 @@ export function createMediaLoader(
 
         hide: function (e: { relatedTarget?: EventTarget | null }) {
             HD_cursor(true);
-            viewer.fireHide = false;
-            if (viewer.iFrame) {
+            slices.popup.fireHide = false;
+            if (slices.popup.iFrame) {
                 sendRuntimeMessage({ cmd: "from_frame", hide: true });
                 return;
             } else win.removeEventListener("mousemove", onMove, true);
-            if (viewer.state < 3 || viewer.LDR_msg || viewer.state === null) {
-                if (viewer.state >= 2) loader.reset();
+            if (slices.popup.state < 3 || slices.popup.LDR_msg || slices.popup.state === null) {
+                if (slices.popup.state >= 2) loader.reset();
                 return;
             }
-            if (viewer.fullZm) {
-                if (!cfg.hz.waitHide) viewer.hideTime = Date.now();
+            if (slices.popup.fullZm) {
+                if (!cfg.hz.waitHide) slices.popup.hideTime = Date.now();
                 loader.reset();
                 return;
             }
             setState(2);
-            viewer.LDR?.classList.remove("show");
-            viewer.CUR?.classList.remove("show");
-            viewer.DIV?.classList.remove("show");
+            slices.dom.LDR?.classList.remove("show");
+            slices.dom.CUR?.classList.remove("show");
+            slices.dom.DIV?.classList.remove("show");
             timers.setTimeout(
                 "anim_end",
                 () => loader.reset(false, e?.relatedTarget as Node | null | undefined),
-                viewer.anim.maxDelay
+                slices.popup.anim.maxDelay
             );
         },
 
         reset: function (preventImmediateHover?: boolean, target?: Node | null, buble = true) {
-            if (!viewer.DIV) return;
-            if (viewer.iFrame && buble) sendRuntimeMessage({ cmd: "from_frame", reset: true });
-            if (viewer.state > 0) win.removeEventListener("mousemove", onMove, true);
-            viewer.node = null;
-            viewer.LDR_msg = null;
-            viewer.onVideojsReady = null;
+            if (!slices.dom.DIV) return;
+            if (slices.popup.iFrame && buble)
+                sendRuntimeMessage({ cmd: "from_frame", reset: true });
+            if (slices.popup.state > 0) win.removeEventListener("mousemove", onMove, true);
+            slices.hover.node = null;
+            slices.popup.LDR_msg = null;
+            slices.media.onVideojsReady = null;
             win.removeEventListener("wheel", onWheel, true);
             if (doc.fullscreenElement) doc.exitFullscreen();
 
             resetWheelState();
 
-            viewer.LDR?.classList.remove("show");
-            viewer.CUR?.classList.remove("show");
-            viewer.DIV.classList.remove("show");
-            viewer.DIV.classList.remove("video1", "video2", "album");
-            if (viewer.CNT && viewer.CNT === viewer.IMG) viewer.CNT.removeAttribute("src");
-            if (viewer.TBAR) viewer.TBAR.style.display = "";
-            viewer.PLAYER?.pause();
-            viewer.PLAYER?.poster("");
-            if (viewer.PLAYER) {
-                viewer.PLAYER._qualitySwitch = null;
-                viewer.PLAYER._manualSources = [];
+            slices.dom.LDR?.classList.remove("show");
+            slices.dom.CUR?.classList.remove("show");
+            slices.dom.DIV.classList.remove("show");
+            slices.dom.DIV.classList.remove("video1", "video2", "album");
+            if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
+                slices.dom.CNT.removeAttribute("src");
+            if (slices.dom.TBAR) slices.dom.TBAR.style.display = "";
+            slices.media.PLAYER?.pause();
+            slices.media.PLAYER?.poster("");
+            if (slices.media.PLAYER) {
+                slices.media.PLAYER._qualitySwitch = null;
+                slices.media.PLAYER._manualSources = [];
             }
-            viewer.manualQualityBtn?.setSources([], null);
-            if (viewer.VIDEOJS) viewer.VIDEOJS.IMGS_src = undefined;
-            if (viewer.anim.left || viewer.anim.top)
-                viewer.DIV.style.left = viewer.DIV.style.top = "auto";
+            slices.media.manualQualityBtn?.setSources([], null);
+            if (slices.dom.VIDEOJS) slices.dom.VIDEOJS.IMGS_src = undefined;
+            if (slices.popup.anim.left || slices.popup.anim.top)
+                slices.dom.DIV.style.left = slices.dom.DIV.style.top = "auto";
             hideCaption({ resetBadge: true, resetTime: true });
-            for (const picture of [viewer.IMG, viewer.VID]) {
+            for (const picture of [slices.dom.IMG, slices.dom.VID]) {
                 if (!picture?.scale) continue;
                 delete picture.scale;
                 picture.style.transform = "";
             }
-            if (viewer.VIDEOJS) viewer.VIDEOJS.dataset.rotate = "";
-            if (viewer.CNT) viewer.CNT.filename = undefined;
-            if (viewer.VID) viewer.VID.filename = undefined;
-            if (viewer.IMG) viewer.IMG.filename = undefined;
+            if (slices.dom.VIDEOJS) slices.dom.VIDEOJS.dataset.rotate = "";
+            if (slices.dom.CNT) slices.dom.CNT.filename = undefined;
+            if (slices.dom.VID) slices.dom.VID.filename = undefined;
+            if (slices.dom.IMG) slices.dom.IMG.filename = undefined;
 
-            viewer.DIV.curdeg = 0;
-            viewer.DIV.style.transform = "";
-            viewer.DIV.dataset.rotate = "";
-            viewer.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
+            slices.dom.DIV.curdeg = 0;
+            slices.dom.DIV.style.transform = "";
+            slices.dom.DIV.dataset.rotate = "";
+            slices.dom.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
             doc.documentElement.classList.remove("imagus-fz");
-            viewer.fzDefaultSuspended = false;
-            viewer.pauseIsDown = 0;
+            slices.popup.fzDefaultSuspended = false;
+            slices.input.pauseIsDown = 0;
             win.removeEventListener("keyup", onKeyupPause, true);
             HD_cursor(true);
-            if (viewer.fullZm) {
-                viewer.fullZm = false;
-                viewer.hideTime = null;
+            if (slices.popup.fullZm) {
+                slices.popup.fullZm = false;
+                slices.popup.hideTime = null;
                 win.removeEventListener("click", onFzClickAct, true);
                 win.removeEventListener("mouseup", onFzDragEnd, true);
                 doc.addEventListener("wheel", onPageScroll as EventListener, {
@@ -621,7 +631,7 @@ export function createMediaLoader(
                 doc.documentElement.addEventListener("mouseleave", onMouseLeave);
             }
             if (preventImmediateHover) {
-                viewer.lastScrollTRG = viewer.TRG;
+                slices.hover.lastScrollTRG = slices.hover.TRG;
                 onPageScroll();
             }
             showHVR(false, target);
@@ -629,7 +639,7 @@ export function createMediaLoader(
             gallery(0);
             setState(1);
 
-            if (!viewer.iFrame) {
+            if (!slices.popup.iFrame) {
                 sendRuntimeMessage({ cmd: "to_frame", reset: true });
             }
         }

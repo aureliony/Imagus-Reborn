@@ -3,7 +3,7 @@
 import { Port, cfg } from "../common/app.ts";
 import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.ts";
 
-import type { MediaCache, TimerRegistry, ViewerState } from "../types/viewer.ts";
+import type { HoverState, MediaCache, PopupState, TimerRegistry } from "../types/viewer.ts";
 
 type ResolverSieveRule = Record<string, unknown> & {
     id?: string | number;
@@ -70,22 +70,21 @@ type ResolverTarget = HTMLElement & {
         | null;
 };
 
-type ResolverViewer = Pick<
-    ViewerState,
-    | "TRG"
-    | "fireHide"
-    | "hideTime"
-    | "mutObserver"
-    | "mutObserverConf"
-    | "node"
-    | "nodeToReset"
-    | "pageProtocol"
-    | "resolve_delay"
-    | "resolving"
-    | "rgxHTTPs"
-    | "state"
-> & {
-    HLP: HTMLAnchorElement | null;
+type ResolverViewer = {
+    dom: { HLP: HTMLAnchorElement | null };
+    hover: Pick<
+        HoverState,
+        | "TRG"
+        | "mutObserver"
+        | "mutObserverConf"
+        | "node"
+        | "nodeToReset"
+        | "pageProtocol"
+        | "resolve_delay"
+        | "resolving"
+        | "rgxHTTPs"
+    >;
+    popup: Pick<PopupState, "fireHide" | "hideTime" | "state">;
 };
 
 interface ResolverDeps {
@@ -103,13 +102,13 @@ interface ResolverDeps {
 }
 
 export function createResolverMethods(
-    viewer: ResolverViewer,
+    slices: ResolverViewer,
     win: Window & typeof globalThis,
     doc: Document,
     {
         cache,
         timers,
-        ruleHost = viewer,
+        ruleHost = slices,
         isDisabled,
         isUrlIgnored,
         getElementsFromPoint,
@@ -136,7 +135,7 @@ export function createResolverMethods(
         },
 
         listen_attr_changes: function (node: Element) {
-            viewer.mutObserver?.observe(node, viewer.mutObserverConf);
+            slices.hover.mutObserver?.observe(node, slices.hover.mutObserverConf);
         },
 
         resetAllNodes: function () {
@@ -246,7 +245,7 @@ export function createResolverMethods(
                     ((el.naturalHeight ?? 0) > 0 && (el.naturalHeight ?? 0) < 3)
                 )
                     imgs.imgSRC_o = null;
-                if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(viewer.rgxHTTPs, "");
+                if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(slices.hover.rgxHTTPs, "");
             }
             if (!isHTMLElement) return imgs.imgSRC ? imgs : null;
             imgs.imgBG_o = resolverMethods.getBgUrl(el.style.backgroundImage);
@@ -274,7 +273,7 @@ export function createResolverMethods(
                 bgMatch.slice(/'|"/.test(bgMatch[4]) ? 5 : 4)
             );
             imgs.imgBG_o = normalizedBg;
-            imgs.imgBG = normalizedBg.replace(viewer.rgxHTTPs, "");
+            imgs.imgBG = normalizedBg.replace(slices.hover.rgxHTTPs, "");
             return imgs;
         },
 
@@ -287,7 +286,7 @@ export function createResolverMethods(
             trg: HTMLElement
         ) {
             let partIdx: number;
-            if (typeof to === "function") viewer.node = trg;
+            if (typeof to === "function") slices.hover.node = trg;
             const rRaw = to ? addr.replace(rule[param] as RegExp | string, to as string) : addr;
             if (typeof to === "function") {
                 if (rRaw === "") return 2;
@@ -393,16 +392,16 @@ export function createResolverMethods(
             if (preDomain)
                 url = url.replace(/^(?!#?(?:https?:|\/\/|data:)|$)(#?)/, "$1" + preDomain);
             if (url[1] === "/")
-                if (url[0] === "/") url = viewer.pageProtocol + url;
+                if (url[0] === "/") url = slices.hover.pageProtocol + url;
                 else if (url[0] === "#" && url[2] === "/")
-                    url = "#" + viewer.pageProtocol + url.slice(1);
+                    url = "#" + slices.hover.pageProtocol + url.slice(1);
             return url;
         },
 
         normalizeURL: function (url: string) {
-            if (url[1] === "/" && url[0] === "/") url = viewer.pageProtocol + url;
-            viewer.HLP!.href = url;
-            return viewer.HLP!.href;
+            if (url[1] === "/" && url[0] === "/") url = slices.hover.pageProtocol + url;
+            slices.dom.HLP!.href = url;
+            return slices.dom.HLP!.href;
         },
 
         getBgUrl: function (str: string) {
@@ -454,7 +453,7 @@ export function createResolverMethods(
                     params.url = [URL];
                     onMessage({
                         cmd: "resolved",
-                        id: viewer.resolving.push(trg) - 1,
+                        id: slices.hover.resolving.push(trg) - 1,
                         m: false,
                         return_url: false,
                         params: params
@@ -463,12 +462,12 @@ export function createResolverMethods(
                 } else delete rule.skip_resolve;
             if (
                 !cfg.hz.waitHide &&
-                ((viewer.fireHide && viewer.state > 2) ||
-                    viewer.state === 2 ||
-                    (viewer.hideTime && Date.now() - viewer.hideTime < 200))
+                ((slices.popup.fireHide && slices.popup.state > 2) ||
+                    slices.popup.state === 2 ||
+                    (slices.popup.hideTime && Date.now() - slices.popup.hideTime < 200))
             )
                 nowait = true;
-            if (!viewer.resolve_delay) timers.clear("resolver");
+            if (!slices.hover.resolve_delay) timers.clear("resolver");
             trg.IMGS_c_resolved = { URL: URL, params: params };
             timers.setTimeout(
                 "resolver",
@@ -477,10 +476,10 @@ export function createResolverMethods(
                         cmd: "resolve",
                         url: URL,
                         params: params,
-                        id: viewer.resolving.push(trg) - 1
+                        id: slices.hover.resolving.push(trg) - 1
                     });
                 },
-                viewer.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay ?? 0))
+                slices.hover.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay ?? 0))
             );
             return null;
         },
@@ -557,7 +556,8 @@ export function createResolverMethods(
                                 )
                                     imgs = resolverMethods.getImages(el, true);
                             }
-                            if (viewer.TRG) (viewer.TRG as ResolverTarget).IMGS_MEDIA = el;
+                            if (slices.hover.TRG)
+                                (slices.hover.TRG as ResolverTarget).IMGS_MEDIA = el;
                             break;
                         }
                     }
@@ -579,7 +579,7 @@ export function createResolverMethods(
                     }
                     n.href = resolverMethods.normalizeURL(n.href ?? "");
                 }
-                const urlStr = (n.href ?? "").replace(viewer.rgxHTTPs, "");
+                const urlStr = (n.href ?? "").replace(slices.hover.rgxHTTPs, "");
                 URL = urlStr;
                 if (
                     imgs &&
@@ -634,7 +634,7 @@ export function createResolverMethods(
                         )
                             break;
                         if (resolverMethods.toFunction(rule, "url", true) === false) return 1;
-                        if (typeof rule.url === "function") viewer.node = trg;
+                        if (typeof rule.url === "function") slices.hover.node = trg;
                         const activeRx = (tmp_el ? rule.img : rule.link)!;
                         ret = rule.url ? urlStr.replace(activeRx, rule.url as string) : urlStr;
                         ret = resolverMethods.resolve(
@@ -721,7 +721,7 @@ export function createResolverMethods(
                             if (!rule.to && rule.res && rule.url) {
                                 if (resolverMethods.toFunction(rule, "url", true) === false)
                                     return 1;
-                                if (typeof rule.url === "function") viewer.node = trg;
+                                if (typeof rule.url === "function") slices.hover.node = trg;
                                 ret = urlMatch.replace(rule.img!, rule.url as string);
                                 ret = resolverMethods.resolve(
                                     resolverMethods.httpPrepend(
@@ -849,8 +849,8 @@ export function createResolverMethods(
                         else continue;
                         if (widthVal > bestSrc.naturalWidth) {
                             bestSrc.naturalWidth = widthVal;
-                            viewer.HLP!.href = srcItem[0];
-                            bestSrc.src = viewer.HLP!.href;
+                            slices.dom.HLP!.href = srcItem[0];
+                            bestSrc.src = slices.dom.HLP!.href;
                         }
                     }
                 }

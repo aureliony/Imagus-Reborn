@@ -275,9 +275,3 @@ export interface ViewerSlices {
     media: MediaPlaybackState;
     input: InputState;
 }
-
-// Transitional flat shape for Phase 1; removed in Phase 2 once all factories accept slices.
-export interface ViewerState
-    extends DomRefs, PopupState, HoverState, MediaPlaybackState, InputState {
-    cache: MediaCache;
-}

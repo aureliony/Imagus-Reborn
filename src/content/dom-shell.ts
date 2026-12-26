@@ -32,31 +32,35 @@ interface DomShellDeps {
 }
 
 export interface DomShellViewer {
-    ROOT: HTMLElement | null;
-    DIV: (HTMLElement & { curdeg?: number; opacity?: string; cursor_hide?: () => void }) | null;
-    VID: HTMLElement | null;
-    IMG: (HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean | string | string[] }) | null;
-    CNT: HTMLElement | null;
-    LDR: HTMLElement | null;
-    CUR: HTMLElement | null;
-    HVR: HTMLElement | null;
-    GLR: HTMLElement | null;
-    MSG: HTMLElement | null;
-    TBAR: HTMLElement | null;
-    HLP: HTMLElement | null;
-    PREVIEW: HTMLElement | null;
-    POSTVIEW: HTMLElement | null;
-    VIDEOJS: HTMLElement | null;
-    DBOX: Record<string, number | undefined> | undefined;
-    anim: { maxDelay: number; css?: string; [key: string]: number | string | undefined };
-    wh: { curW: number; curH: number; ldrW: number; ldrH: number };
-    state: number;
-    iFrame?: boolean;
-    resizeMode?: string;
+    dom: {
+        ROOT: HTMLElement | null;
+        DIV: (HTMLElement & { curdeg?: number; opacity?: string; cursor_hide?: () => void }) | null;
+        VID: HTMLElement | null;
+        IMG: (HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean | string | string[] }) | null;
+        CNT: HTMLElement | null;
+        LDR: HTMLElement | null;
+        CUR: HTMLElement | null;
+        HVR: HTMLElement | null;
+        GLR: HTMLElement | null;
+        MSG: HTMLElement | null;
+        TBAR: HTMLElement | null;
+        HLP: HTMLElement | null;
+        PREVIEW: HTMLElement | null;
+        POSTVIEW: HTMLElement | null;
+        VIDEOJS: HTMLElement | null;
+    };
+    popup: {
+        DBOX: Record<string, number | undefined> | undefined;
+        anim: { maxDelay: number; css?: string; [key: string]: number | string | undefined };
+        wh: { curW: number; curH: number; ldrW: number; ldrH: number };
+        state: number;
+        iFrame?: boolean;
+        resizeMode?: string;
+    };
 }
 
 export function createDomShell(
-    viewer: DomShellViewer,
+    slices: DomShellViewer,
     win: Window,
     doc: Document,
     {
@@ -95,7 +99,7 @@ export function createDomShell(
         if (inHead) {
             doc.head.appendChild(style);
         } else {
-            viewer.ROOT?.shadowRoot?.appendChild(style);
+            slices.dom.ROOT?.shadowRoot?.appendChild(style);
         }
     }
 
@@ -106,16 +110,16 @@ export function createDomShell(
     }
 
     function transitionOnce() {
-        const div = viewer.DIV;
+        const div = slices.dom.DIV;
         if (!div) return;
         div.classList.add("transition-all");
         timers.setTimeout("transitionOnce", () => div.classList.remove("transition-all"), 100);
     }
 
     function computeStyles() {
-        const div = viewer.DIV;
+        const div = slices.dom.DIV;
         if (!div) return;
-        viewer.DBOX = {};
+        slices.popup.DBOX = {};
         div.style.border = "";
         div.style.boxShadow = "";
 
@@ -142,17 +146,17 @@ export function createDomShell(
         let metricKey: string;
         for (const shortKey in boxPropMap) {
             const metricValue = parseInt(style[boxPropMap[shortKey]], 10);
-            if (shortKey[0] === "m") viewer.DBOX[shortKey] = metricValue;
+            if (shortKey[0] === "m") slices.popup.DBOX[shortKey] = metricValue;
             if (shortKey[1] === "t" || shortKey[1] === "b") {
                 metricKey = shortKey[1] + (shortKey[0] === "p" ? "p" : "bm");
-                viewer.DBOX[metricKey] = (viewer.DBOX[metricKey] || 0) + metricValue;
+                slices.popup.DBOX[metricKey] = (slices.popup.DBOX[metricKey] || 0) + metricValue;
             }
             metricKey =
                 (shortKey[1] === "l" || shortKey[1] === "r" ? "w" : "h") +
                 (shortKey[0] === "m" ? "m" : "pb");
-            viewer.DBOX[metricKey] = (viewer.DBOX[metricKey] || 0) + metricValue;
+            slices.popup.DBOX[metricKey] = (slices.popup.DBOX[metricKey] || 0) + metricValue;
         }
-        viewer.anim = {
+        slices.popup.anim = {
             maxDelay: 0
         };
         const prop = "transition";
@@ -162,25 +166,25 @@ export function createDomShell(
                 style[prop + "Property"].split(sep),
                 style[prop + "Duration"].replace(/initial/g, "0s").split(sep)
             ];
-            viewer.anim.css = style[prop] || div.style[prop];
+            slices.popup.anim.css = style[prop] || div.style[prop];
             ["opacity", "left", "top", "width", "height"].forEach(function (el) {
                 const idx = parts[0].indexOf(el),
                     val = parseFloat(parts[1][idx]) * 1e3;
                 if (val > 0 && idx > -1) {
-                    viewer.anim[el] = val;
-                    if (val > viewer.anim.maxDelay) viewer.anim.maxDelay = val;
+                    slices.popup.anim[el] = val;
+                    if (val > slices.popup.anim.maxDelay) slices.popup.anim.maxDelay = val;
                     if (el === "opacity" && style.opacity)
                         div.opacity = "" + Math.max(0.01, Number(style.opacity));
                 }
             });
         }
 
-        let elemStyle = win.getComputedStyle(viewer.CUR!);
-        viewer.wh.curW = parseInt(elemStyle.width, 10) || viewer.wh.curW;
-        viewer.wh.curH = parseInt(elemStyle.height, 10) || viewer.wh.curH;
-        elemStyle = win.getComputedStyle(viewer.LDR!);
-        viewer.wh.ldrW = parseInt(elemStyle.width, 10) || viewer.wh.ldrW;
-        viewer.wh.ldrH = parseInt(elemStyle.height, 10) || viewer.wh.ldrH;
+        let elemStyle = win.getComputedStyle(slices.dom.CUR!);
+        slices.popup.wh.curW = parseInt(elemStyle.width, 10) || slices.popup.wh.curW;
+        slices.popup.wh.curH = parseInt(elemStyle.height, 10) || slices.popup.wh.curH;
+        elemStyle = win.getComputedStyle(slices.dom.LDR!);
+        slices.popup.wh.ldrW = parseInt(elemStyle.width, 10) || slices.popup.wh.ldrW;
+        slices.popup.wh.ldrH = parseInt(elemStyle.height, 10) || slices.popup.wh.ldrH;
     }
 
     function tbarClick(event: Event) {
@@ -195,7 +199,7 @@ export function createDomShell(
 
         switch (action) {
             case "hide":
-                if (viewer.TBAR) viewer.TBAR.style.display = "none";
+                if (slices.dom.TBAR) slices.dom.TBAR.style.display = "none";
                 break;
             case "gallery":
                 gallery();
@@ -234,10 +238,10 @@ export function createDomShell(
     }
 
     function create() {
-        if (viewer.DIV || viewer.state < 0) return;
+        if (slices.dom.DIV || slices.popup.state < 0) return;
 
         const root = doc.createElement("div");
-        viewer.ROOT = root;
+        slices.dom.ROOT = root;
         root.classList.add("imagus");
         const docEl = root.attachShadow({ mode: "open" });
         root.style.display = "none";
@@ -261,18 +265,18 @@ export function createDomShell(
         const msg = doc.createElement("div");
         const preview = doc.createElement("div");
         const postview = doc.createElement("div");
-        viewer.HLP = hlp;
-        viewer.DIV = div;
-        viewer.VID = vid;
-        viewer.IMG = img;
-        viewer.CNT = img;
-        viewer.LDR = ldr;
-        viewer.CUR = cur;
-        viewer.HVR = hvr;
-        viewer.GLR = glr;
-        viewer.MSG = msg;
-        viewer.PREVIEW = preview;
-        viewer.POSTVIEW = postview;
+        slices.dom.HLP = hlp;
+        slices.dom.DIV = div;
+        slices.dom.VID = vid;
+        slices.dom.IMG = img;
+        slices.dom.CNT = img;
+        slices.dom.LDR = ldr;
+        slices.dom.CUR = cur;
+        slices.dom.HVR = hvr;
+        slices.dom.GLR = glr;
+        slices.dom.MSG = msg;
+        slices.dom.PREVIEW = preview;
+        slices.dom.POSTVIEW = postview;
         (div as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_ =
             (div as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_c =
             (vid as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_ =
@@ -312,30 +316,30 @@ export function createDomShell(
         const idleDelay = cfg.hz.hideIdleCursor ?? -1;
         if (idleDelay >= 50) {
             div.cursor_hide = function () {
-                if (viewer.CNT) viewer.CNT.style.cursor = "none";
+                if (slices.dom.CNT) slices.dom.CNT.style.cursor = "none";
                 setCursorHint(false);
                 timers.clear("cursor_hide");
             };
             div.addEventListener("mousemove", function (event: MouseEvent) {
                 if (
                     !(event.target instanceof Node) ||
-                    !viewer.CNT?.contains(event.target) ||
+                    !slices.dom.CNT?.contains(event.target) ||
                     (isVideo() &&
-                        viewer.VIDEOJS &&
-                        viewer.VIDEOJS.clientHeight - 35 < (event.offsetY || 0))
+                        slices.dom.VIDEOJS &&
+                        slices.dom.VIDEOJS.clientHeight - 35 < (event.offsetY || 0))
                 ) {
                     timers.clear("cursor_hide");
                     return;
                 }
-                if (viewer.CNT) viewer.CNT.style.cursor = "";
+                if (slices.dom.CNT) slices.dom.CNT.style.cursor = "";
                 timers.setTimeout("cursor_hide", div.cursor_hide!, idleDelay);
             });
             div.addEventListener(
                 "mouseout",
                 function (event: MouseEvent) {
-                    if (event.target !== viewer.CNT) return;
+                    if (event.target !== slices.dom.CNT) return;
                     timers.clear("cursor_hide");
-                    if (viewer.CNT) viewer.CNT.style.cursor = "";
+                    if (slices.dom.CNT) slices.dom.CNT.style.cursor = "";
                 },
                 false
             );
@@ -345,7 +349,7 @@ export function createDomShell(
         root.addEventListener("fullscreenchange", () => {
             div.classList.toggle("fs", doc.fullscreenElement === root);
             computeStyles();
-            resize(viewer.resizeMode || false);
+            resize(slices.popup.resizeMode || false);
         });
 
         docEl.appendChild(ldr);
@@ -469,7 +473,7 @@ export function createDomShell(
             }
         ]);
         const tbar = div.querySelector<HTMLElement>("#imagus-toolbar")!;
-        viewer.TBAR = tbar;
+        slices.dom.TBAR = tbar;
         tbar.addEventListener("click", tbarClick);
         tbar.addEventListener("mousedown", tbarClick);
 
@@ -477,19 +481,19 @@ export function createDomShell(
         msg.id = "imagus-message-area";
         docEl.appendChild(msg);
 
-        if (!viewer.iFrame) reset();
+        if (!slices.popup.iFrame) reset();
     }
 
     function showMsg(text: string) {
-        if (viewer.iFrame) {
+        if (slices.popup.iFrame) {
             sendRuntimeMessage({ cmd: "from_frame", message: text });
             return;
         }
-        if (!viewer.MSG) return;
+        if (!slices.dom.MSG) return;
         const msg = doc.createElement("p");
         msg.classList.add("imagus-message");
         msg.textContent = text;
-        viewer.MSG.appendChild(msg);
+        slices.dom.MSG.appendChild(msg);
         setTimeout(() => msg.remove(), 10_000);
     }
 

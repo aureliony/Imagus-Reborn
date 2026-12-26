@@ -4,7 +4,15 @@ import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
 import { serializeEvent, pdsp, checkBG } from "./utils.ts";
 import { computeFullZoomBox } from "./fullzoom.ts";
 
-import type { MediaCache, TimerRegistry, ViewerState } from "../types/viewer.ts";
+import type {
+    DomRefs,
+    HoverState,
+    InputState,
+    MediaCache,
+    MediaPlaybackState,
+    PopupState,
+    TimerRegistry
+} from "../types/viewer.ts";
 
 interface EventMouseLike {
     type?: string;
@@ -37,59 +45,49 @@ interface EventMouseLike {
     stopImmediatePropagation?: () => void;
 }
 
-type EventViewer = Pick<
-    ViewerState,
-    | "BOX"
-    | "CAP"
-    | "CNT"
-    | "CUR"
-    | "DBOX"
-    | "DIV"
-    | "GLR"
-    | "IMG"
-    | "ROOT"
-    | "TBAR"
-    | "TRG"
-    | "VID"
-    | "VIDEOJS"
-    | "anim"
-    | "contextEvent"
-    | "fullZm"
-    | "galleryState"
-    | "hideTime"
-    | "iFrame"
-    | "keymap"
-    | "lastEvent"
-    | "lastTRGStyle"
-    | "nodeToReset"
-    | "resizeMode"
-    | "state"
-    | "wh"
-    | "x"
-    | "x0"
-    | "y"
-    | "y0"
-> & {
-    SRC?: unknown;
-    fireHide: boolean | number;
-    freeze?: boolean | number;
-    lastScrollTRG: EventTarget | boolean | null;
-    TBOX: {
-        left: number;
-        right: number;
-        top: number;
-        bottom: number;
-        width: number;
-        height: number;
-        Left?: number;
-        Right?: number;
-        Top?: number;
-        Bottom?: number;
-    } | null;
-    keyup_freeze_on?: boolean;
-    lastScrollTime?: number;
-    md_x: number;
-    md_y: number;
+type EventViewer = {
+    dom: Pick<
+        DomRefs,
+        "BOX" | "CAP" | "CNT" | "CUR" | "DIV" | "GLR" | "IMG" | "ROOT" | "TBAR" | "VID" | "VIDEOJS"
+    >;
+    hover: Pick<HoverState, "TRG" | "lastEvent" | "lastTRGStyle" | "nodeToReset"> & {
+        lastScrollTRG: EventTarget | boolean | null;
+        lastScrollTime?: number;
+    };
+    input: Pick<InputState, "contextEvent" | "keymap" | "keyup_freeze_on" | "md_x" | "md_y"> & {
+        freeze?: boolean | number;
+    };
+    media: Pick<MediaPlaybackState, "SRC">;
+    popup: Pick<
+        PopupState,
+        | "DBOX"
+        | "anim"
+        | "fullZm"
+        | "galleryState"
+        | "hideTime"
+        | "iFrame"
+        | "resizeMode"
+        | "state"
+        | "wh"
+        | "x"
+        | "x0"
+        | "y"
+        | "y0"
+    > & {
+        fireHide: boolean | number;
+        TBOX: {
+            left: number;
+            right: number;
+            top: number;
+            bottom: number;
+            width: number;
+            height: number;
+            Left?: number;
+            Right?: number;
+            Top?: number;
+            Bottom?: number;
+        } | null;
+    };
 };
 
 interface EventWin extends Window {
@@ -136,7 +134,7 @@ interface EventDeps {
  * interaction handlers for the content script.
  */
 export function createEventController(
-    viewer: EventViewer,
+    slices: EventViewer,
     win: EventWin,
     doc: Document,
     {
@@ -189,8 +187,8 @@ export function createEventController(
     let lastZoomScrollTime = 0;
 
     function savePointerPos(e: EventMouseLike) {
-        if (e.clientX !== undefined) viewer.x = e.clientX;
-        if (e.clientY !== undefined) viewer.y = e.clientY;
+        if (e.clientX !== undefined) slices.popup.x = e.clientX;
+        if (e.clientY !== undefined) slices.popup.y = e.clientY;
 
         if (
             e.screenX !== undefined &&
@@ -198,8 +196,8 @@ export function createEventController(
             e.clientX !== undefined &&
             e.clientY !== undefined
         ) {
-            viewer.x0 = e.screenX - e.clientX;
-            viewer.y0 = e.screenY - e.clientY;
+            slices.popup.x0 = e.screenX - e.clientX;
+            slices.popup.y0 = e.screenY - e.clientY;
         }
     }
 
@@ -217,7 +215,7 @@ export function createEventController(
         wheelRAF = null;
         const delta = wheelDeltaAccum;
         wheelDeltaAccum = 0;
-        if (delta === 0 || !viewer.fullZm) return;
+        if (delta === 0 || !slices.popup.fullZm) return;
         resize(delta, wheelLastXY);
     }
 
@@ -236,15 +234,15 @@ export function createEventController(
     }
 
     function releaseFreeze(e?: MouseEvent | Event) {
-        if (typeof viewer.freeze === "number") {
-            viewer.freeze = !isDisabled();
+        if (typeof slices.input.freeze === "number") {
+            slices.input.freeze = !isDisabled();
             return;
         }
         if (e && e.type === "mouseup") {
             const me = e as MouseEvent;
             const target = me.composedPath?.()[0] as Node | undefined;
             if ([1, 3, 4].includes(me.button)) {
-                if (me.button === 1 && target && viewer.TBAR?.contains(target)) {
+                if (me.button === 1 && target && slices.dom.TBAR?.contains(target)) {
                     // middle click on the toolbar
                     tbarClick(me);
                 } else {
@@ -252,60 +250,64 @@ export function createEventController(
                 }
                 return;
             }
-            if (target !== viewer.ROOT || viewer.fullZm || me.button !== 0) return;
+            if (target !== slices.dom.ROOT || slices.popup.fullZm || me.button !== 0) return;
             if (me.ctrlKey || me.shiftKey || me.altKey) return;
-            if (viewer.md_x !== me.clientX || viewer.md_y !== me.clientY) return;
+            if (slices.input.md_x !== me.clientX || slices.input.md_y !== me.clientY) return;
             reset(true);
             return;
         }
-        if (viewer.keyup_freeze_on) keyup_freeze();
+        if (slices.input.keyup_freeze_on) keyup_freeze();
     }
 
     function onMouseDown(e: MouseEvent & { fromIframe?: boolean }) {
-        if (!cfg || !e.isTrusted || viewer.state < 0) return;
+        if (!cfg || !e.isTrusted || slices.popup.state < 0) return;
         const root = doc.compatMode && doc.compatMode[0] === "B" ? doc.body : doc.documentElement;
         if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) return;
         const target = e.composedPath?.()[0] as (HTMLElement & { href?: string }) | undefined;
 
         const isRightButton = e.button === 2;
         let shouldFreeze =
-            isRightButton && viewer.freeze && viewer.SRC !== undefined && !isDisabled();
+            isRightButton && slices.input.freeze && slices.media.SRC !== undefined && !isDisabled();
 
-        if (viewer.fireHide && viewer.state < 3 && !shouldFreeze) {
-            methods.m_over({ relatedTarget: viewer.TRG });
-            if (!viewer.freeze || viewer.lastScrollTRG) viewer.freeze = 1;
+        if (slices.popup.fireHide && slices.popup.state < 3 && !shouldFreeze) {
+            methods.m_over({ relatedTarget: slices.hover.TRG });
+            if (!slices.input.freeze || slices.hover.lastScrollTRG) slices.input.freeze = 1;
             return;
         }
         if (e.button === 0) {
             if (isVideo() && target?.closest?.(".vjs-control-bar")) return;
 
-            if (viewer.fullZm) {
+            if (slices.popup.fullZm) {
                 if (e.fromIframe) return;
-                if (e.ctrlKey || (target && viewer.CAP?.contains(target)) || viewer.fullZm === 2) {
+                if (
+                    e.ctrlKey ||
+                    (target && slices.dom.CAP?.contains(target)) ||
+                    slices.popup.fullZm === 2
+                ) {
                     mdownstart = true;
                     pdsp(e);
-                    viewer.fullZm = 3;
+                    slices.popup.fullZm = 3;
                     setCursor("grabbing");
-                    viewer.DIV?.classList.add("dragging");
-                    if (viewer.CUR) viewer.CUR.classList.remove("show");
+                    slices.dom.DIV?.classList.add("dragging");
+                    if (slices.dom.CUR) slices.dom.CUR.classList.remove("show");
                     win.addEventListener("mouseup", fzDragEnd, true);
                 }
                 return;
             }
-            if (target === viewer.CNT) {
-                viewer.md_x = e.clientX;
-                viewer.md_y = e.clientY;
+            if (target === slices.dom.CNT) {
+                slices.input.md_x = e.clientX;
+                slices.input.md_y = e.clientY;
                 return;
             }
-            if (viewer.fireHide)
+            if (slices.popup.fireHide)
                 methods.m_over({
-                    relatedTarget: viewer.TRG,
+                    relatedTarget: slices.hover.TRG,
                     clientX: e.clientX,
                     clientY: e.clientY
                 });
-            if (!viewer.freeze || viewer.lastScrollTRG) viewer.freeze = 1;
+            if (!slices.input.freeze || slices.hover.lastScrollTRG) slices.input.freeze = 1;
 
-            if (viewer.iFrame) {
+            if (slices.popup.iFrame) {
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     event: serializeEvent(e as unknown as Record<string, unknown>)
@@ -318,8 +320,8 @@ export function createEventController(
         // middle button pressed
         if (
             e.button === 1 &&
-            ((target && viewer.TBAR?.contains(target)) || // on the toolbar
-                (viewer.state === 4 && viewer.keymap?.usesKey("M1"))) // visible and the middle button is bound
+            ((target && slices.dom.TBAR?.contains(target)) || // on the toolbar
+                (slices.popup.state === 4 && slices.input.keymap?.usesKey("M1"))) // visible and the middle button is bound
         ) {
             e.preventDefault();
             return;
@@ -329,28 +331,31 @@ export function createEventController(
         if (cfg.hz.actTrigger === "m2") {
             enableUntilPageReload();
             shouldFreeze = isDisabled();
-            if (viewer.fireHide && shouldFreeze) {
+            if (slices.popup.fireHide && shouldFreeze) {
                 const srcObj =
-                    viewer.SRC && typeof viewer.SRC === "object"
-                        ? (viewer.SRC as { m2?: unknown })
+                    slices.media.SRC && typeof slices.media.SRC === "object"
+                        ? (slices.media.SRC as { m2?: unknown })
                         : null;
-                viewer.SRC = {
-                    m2: viewer.SRC === null ? viewer.TRG?.IMGS_c_resolved : srcObj?.m2 || viewer.SRC
+                slices.media.SRC = {
+                    m2:
+                        slices.media.SRC === null
+                            ? slices.hover.TRG?.IMGS_c_resolved
+                            : srcObj?.m2 || slices.media.SRC
                 };
             }
-        } else if (viewer.keyup_freeze_on) {
+        } else if (slices.input.keyup_freeze_on) {
             keyup_freeze();
-            viewer.freeze = viewer.freeze ? 1 : 0;
+            slices.input.freeze = slices.input.freeze ? 1 : 0;
         }
         mdownstart = e.timeStamp;
-        viewer.md_x = e.clientX;
-        viewer.md_y = e.clientY;
+        slices.input.md_x = e.clientX;
+        slices.input.md_y = e.clientY;
 
         if (target?.href || (target?.parentNode as (Node & { href?: string }) | null)?.href) {
             e.preventDefault();
         }
 
-        if (viewer.iFrame) {
+        if (slices.popup.iFrame) {
             sendRuntimeMessage({
                 cmd: "from_frame",
                 event: serializeEvent(e as unknown as Record<string, unknown>)
@@ -359,9 +364,9 @@ export function createEventController(
         }
 
         if (
-            viewer.state > 2 &&
+            slices.popup.state > 2 &&
             (cfg.hz.fzOnPress === 1 || cfg.hz.fzOnPress === 2) &&
-            !viewer.fullZm
+            !slices.popup.fullZm
         ) {
             timers.clear("cursor_hide");
             timers.clear("cursor_wait");
@@ -381,20 +386,21 @@ export function createEventController(
     }
 
     function onContextMenu(e: MouseEvent & { fromIframe?: boolean }) {
-        if (viewer.state < 0) return;
+        if (slices.popup.state < 0) return;
 
         if (e.button === 2) {
-            viewer.contextEvent = e;
+            slices.input.contextEvent = e;
         }
 
         const isCursorMoved =
-            Math.abs(viewer.md_x - e.clientX) > 5 || Math.abs(viewer.md_y - e.clientY) > 5;
+            Math.abs(slices.input.md_x - e.clientX) > 5 ||
+            Math.abs(slices.input.md_y - e.clientY) > 5;
         if (!mdownstart || e.button !== 2 || isCursorMoved) {
             if (mdownstart) mdownstart = null;
 
             if (
                 e.button === 2 &&
-                (!viewer.fireHide || viewer.state > 2) &&
+                (!slices.popup.fireHide || slices.popup.state > 2) &&
                 isCursorMoved &&
                 cfg.hz.actTrigger === "m2" &&
                 !isDisabled()
@@ -408,37 +414,39 @@ export function createEventController(
         mdownstart = null;
 
         const shouldFullZoom =
-            viewer.state > 2 &&
+            slices.popup.state > 2 &&
             ((elapsed && cfg.hz.fzOnPress === 2) ||
-                (!elapsed && !viewer.fullZm && cfg.hz.fzOnPress === 1));
+                (!elapsed && !slices.popup.fullZm && cfg.hz.fzOnPress === 1));
 
         if (shouldFullZoom) {
             runShortcutAction(
-                viewer.fullZm || e.shiftKey ? "view.fullZoomOtherMode" : "view.fullZoom"
+                slices.popup.fullZm || e.shiftKey ? "view.fullZoomOtherMode" : "view.fullZoom"
             );
             pdsp(e);
             return;
         }
 
         const srcObj =
-            viewer.SRC && typeof viewer.SRC === "object" ? (viewer.SRC as { m2?: unknown }) : null;
-        const hasAltSrc = viewer.state < 3 && srcObj?.m2 !== undefined;
+            slices.media.SRC && typeof slices.media.SRC === "object"
+                ? (slices.media.SRC as { m2?: unknown })
+                : null;
+        const hasAltSrc = slices.popup.state < 3 && srcObj?.m2 !== undefined;
 
         if (hasAltSrc) {
             if (elapsed) return;
             methods.load(srcObj.m2);
-            viewer.SRC = undefined;
+            slices.media.SRC = undefined;
             pdsp(e);
             return;
         }
 
-        if (elapsed && viewer.state > 2 && !viewer.fullZm && cfg.hz.fzOnPress === 1) {
+        if (elapsed && slices.popup.state > 2 && !slices.popup.fullZm && cfg.hz.fzOnPress === 1) {
             return;
         }
 
         if (
-            (viewer.DIV && viewer.DIV.contains(e.target as Node)) ||
-            (viewer.ROOT && e.target === viewer.ROOT)
+            (slices.dom.DIV && slices.dom.DIV.contains(e.target as Node)) ||
+            (slices.dom.ROOT && e.target === slices.dom.ROOT)
         ) {
             pdsp(e, false);
         } else if (
@@ -447,7 +455,7 @@ export function createEventController(
             !e.shiftKey &&
             !e.altKey &&
             cfg.tls.opzoom &&
-            viewer.state < 2
+            slices.popup.state < 2
         ) {
             const tags = ["IMG", "VIDEO", "SVG", "CANVAS", "EMBED", "OBJECT", "AREA"];
             const elements = getElementsFromPoint(e.clientX, e.clientY) || [];
@@ -459,8 +467,8 @@ export function createEventController(
                 checkIMG(target) || checkBG(win.getComputedStyle(target).backgroundImage);
 
             if (imgSrc) {
-                viewer.TRG = viewer.nodeToReset = target as HTMLElement;
-                viewer.fireHide = true;
+                slices.hover.TRG = slices.hover.nodeToReset = target as HTMLElement;
+                slices.popup.fireHide = true;
                 savePointerPos(e as unknown as EventMouseLike);
                 set(Array.isArray(imgSrc) ? imgSrc[0] : imgSrc);
                 pdsp(e);
@@ -472,46 +480,46 @@ export function createEventController(
         onVisibilityChange: function (e: Event) {
             if (doc.hidden) {
                 setCursorHint(false);
-                if (!viewer.fullZm && viewer.fireHide)
-                    methods.m_over({ relatedTarget: viewer.TRG });
-            } else if (!viewer.fullZm) {
+                if (!slices.popup.fullZm && slices.popup.fireHide)
+                    methods.m_over({ relatedTarget: slices.hover.TRG });
+            } else if (!slices.popup.fullZm) {
                 releaseFreeze(e);
             }
         },
 
         onPageScroll: function (e?: Event) {
             if (e) {
-                if (viewer.fullZm) return;
-                if (!(e.target as HTMLElement | null)?.IMGS_ && e.target !== viewer.ROOT) {
-                    if (viewer.lastScrollTRG && viewer.lastScrollTRG !== e.target) {
-                        viewer.lastScrollTRG = false;
-                    } else if (viewer.lastScrollTRG !== false) {
-                        viewer.lastScrollTRG = e.target;
+                if (slices.popup.fullZm) return;
+                if (!(e.target as HTMLElement | null)?.IMGS_ && e.target !== slices.dom.ROOT) {
+                    if (slices.hover.lastScrollTRG && slices.hover.lastScrollTRG !== e.target) {
+                        slices.hover.lastScrollTRG = false;
+                    } else if (slices.hover.lastScrollTRG !== false) {
+                        slices.hover.lastScrollTRG = e.target;
                     }
                 }
             }
-            if (viewer.freeze || viewer.keyup_freeze_on) return;
+            if (slices.input.freeze || slices.input.keyup_freeze_on) return;
             if (e) {
-                if (viewer.fireHide) methods.m_over({ relatedTarget: viewer.TRG });
+                if (slices.popup.fireHide) methods.m_over({ relatedTarget: slices.hover.TRG });
                 savePointerPos(e as EventMouseLike);
             }
-            viewer.freeze = true;
+            slices.input.freeze = true;
             win.addEventListener("mousemove", methods.mover, true);
         },
 
         mover: function (e: MouseEvent) {
-            if (viewer.x === e.clientX && viewer.y === e.clientY) return;
+            if (slices.popup.x === e.clientX && slices.popup.y === e.clientY) return;
             win.removeEventListener("mousemove", methods.mover, true);
-            if (viewer.keyup_freeze_on) {
-                viewer.lastScrollTRG = null;
+            if (slices.input.keyup_freeze_on) {
+                slices.hover.lastScrollTRG = null;
                 return;
             }
-            if (viewer.freeze === true) viewer.freeze = !isDisabled();
-            if (viewer.lastScrollTRG !== e.target) {
-                if (viewer.hideTime !== null) viewer.hideTime -= 1e3;
+            if (slices.input.freeze === true) slices.input.freeze = !isDisabled();
+            if (slices.hover.lastScrollTRG !== e.target) {
+                if (slices.popup.hideTime !== null) slices.popup.hideTime -= 1e3;
                 methods.m_over(e as unknown as EventMouseLike);
             }
-            viewer.lastScrollTRG = null;
+            slices.hover.lastScrollTRG = null;
         },
 
         shouldScroll: function (
@@ -527,24 +535,24 @@ export function createEventController(
             target?: Element | null
         ) {
             const gap = 100;
-            const posX = e?.clientX ?? viewer.x;
-            const posY = e?.clientY ?? viewer.y;
+            const posX = e?.clientX ?? slices.popup.x;
+            const posY = e?.clientY ?? slices.popup.y;
             target ||= e?.target instanceof Element ? e.target : null;
             const isScroll =
-                viewer.TRG &&
+                slices.hover.TRG &&
                 cfg.hz.pileWheel &&
                 !e?.altKey &&
-                (!viewer.fullZm ||
+                (!slices.popup.fullZm ||
                     e?.shiftKey ||
                     posX < gap ||
                     posY < gap ||
                     win.innerWidth - posX < gap ||
                     win.innerHeight - posY < gap ||
-                    (target && !viewer.DIV?.contains(target)));
+                    (target && !slices.dom.DIV?.contains(target)));
             if (
                 isVideo() &&
                 (e?.ctrlKey ||
-                    (!viewer.TRG?.IMGS_album && !cfg.hz.scrollVideoWithCtrl && isScroll) ||
+                    (!slices.hover.TRG?.IMGS_album && !cfg.hz.scrollVideoWithCtrl && isScroll) ||
                     (target?.closest?.(".vjs-progress-control, .vjs-volume-panel") &&
                         !e?.shiftKey &&
                         !e?.altKey))
@@ -552,14 +560,15 @@ export function createEventController(
                 return 2;
             }
 
-            if (viewer.TRG?.IMGS_album && isScroll) return 1;
+            if (slices.hover.TRG?.IMGS_album && isScroll) return 1;
 
             return 0;
         },
 
         isVideo: function () {
             return (
-                Boolean(viewer.CNT) && (viewer.CNT === viewer.VID || viewer.CNT === viewer.VIDEOJS)
+                Boolean(slices.dom.CNT) &&
+                (slices.dom.CNT === slices.dom.VID || slices.dom.CNT === slices.dom.VIDEOJS)
             );
         },
 
@@ -575,15 +584,15 @@ export function createEventController(
         },
 
         onWheel: function (e: WheelEvent & { wheelDelta?: number; wheelDeltaX?: number }) {
-            viewer.lastEvent = e;
-            if (e.clientX >= winW || e.clientY >= winH || viewer.state < 0) return;
+            slices.hover.lastEvent = e;
+            if (e.clientX >= winW || e.clientY >= winH || slices.popup.state < 0) return;
             const target =
-                viewer.ROOT?.shadowRoot?.elementsFromPoint?.(e.clientX, e.clientY)?.[0] ||
+                slices.dom.ROOT?.shadowRoot?.elementsFromPoint?.(e.clientX, e.clientY)?.[0] ||
                 doc.elementsFromPoint(e.clientX, e.clientY)?.[0];
             if (!target) return;
 
             if (
-                viewer.DIV?.contains(target) &&
+                slices.dom.DIV?.contains(target) &&
                 target.closest(".imagus-sidebar, .vjs-control-bar") &&
                 !target.closest(".vjs-progress-control, .vjs-volume-panel")
             ) {
@@ -591,9 +600,9 @@ export function createEventController(
             }
 
             let delay: number | boolean | null = cfg.hz.scrollDelay ?? 0;
-            if (viewer.state > 2 && delay >= 20)
-                if (e.timeStamp - (viewer.lastScrollTime || 0) < delay) delay = null;
-                else viewer.lastScrollTime = e.timeStamp;
+            if (slices.popup.state > 2 && delay >= 20)
+                if (e.timeStamp - (slices.hover.lastScrollTime || 0) < delay) delay = null;
+                else slices.hover.lastScrollTime = e.timeStamp;
 
             const scroll = methods.shouldScroll(e, target);
             if (scroll === 2) {
@@ -606,11 +615,15 @@ export function createEventController(
                     if (cfg.hz.mediaVolOrient === "vertical" && !cfg.hz.invertWheel)
                         wheelDown = !wheelDown;
                     runShortcutAction(wheelDown ? "media.volumeUp" : "media.volumeDown");
-                } else if (viewer.state === 4) {
+                } else if (slices.popup.state === 4) {
                     runShortcutAction(wheelDown ? "media.forward" : "media.back");
                 }
                 return;
-            } else if (viewer.galleryState === 2 && viewer.GLR?.contains(target) && e.ctrlKey) {
+            } else if (
+                slices.popup.galleryState === 2 &&
+                slices.dom.GLR?.contains(target) &&
+                e.ctrlKey
+            ) {
                 pdsp(e);
                 cfg.hz.galleryGridSize = Math.round(
                     (cfg.hz.galleryGridSize ?? 150) * (e.deltaY < 0 ? 1.25 : 1 / 1.25)
@@ -621,7 +634,11 @@ export function createEventController(
                 });
                 gallery(2);
                 return;
-            } else if (viewer.galleryState === 2 && viewer.GLR?.contains(target) && !e.altKey) {
+            } else if (
+                slices.popup.galleryState === 2 &&
+                slices.dom.GLR?.contains(target) &&
+                !e.altKey
+            ) {
                 // scroll over gallery
                 return;
             } else if (scroll === 1) {
@@ -657,11 +674,11 @@ export function createEventController(
                 }
                 pdsp(e);
                 return;
-            } else if (viewer.fullZm) {
+            } else if (slices.popup.fullZm) {
                 if (delay !== null) {
                     lastZoomScrollTime = e.timeStamp;
-                    const xy_img = viewer.DIV?.contains(target) ? [e.clientX, e.clientY] : [];
-                    wheelLastXY = Number(viewer.fullZm) > 1 ? xy_img : null;
+                    const xy_img = slices.dom.DIV?.contains(target) ? [e.clientX, e.clientY] : [];
+                    wheelLastXY = Number(slices.popup.fullZm) > 1 ? xy_img : null;
 
                     if (cfg.hz.smoothScroll) {
                         wheelDeltaAccum += e.deltaY || -(e.wheelDelta ?? 0) || 0;
@@ -675,15 +692,26 @@ export function createEventController(
                 pdsp(e);
                 return;
             }
-            viewer.lastScrollTRG = viewer.TRG;
+            slices.hover.lastScrollTRG = slices.hover.TRG;
             reset();
         },
 
         m_leave: function (e?: MouseEvent) {
             setCursorHint(false);
-            if (!e || viewer.fullZm || !viewer.fireHide || e.relatedTarget || viewer.iFrame) return;
-            if (viewer.x === e.clientX && viewer.y === e.clientY) return;
-            methods.m_over({ relatedTarget: viewer.TRG, clientX: e.clientX, clientY: e.clientY });
+            if (
+                !e ||
+                slices.popup.fullZm ||
+                !slices.popup.fireHide ||
+                e.relatedTarget ||
+                slices.popup.iFrame
+            )
+                return;
+            if (slices.popup.x === e.clientX && slices.popup.y === e.clientY) return;
+            methods.m_over({
+                relatedTarget: slices.hover.TRG,
+                clientX: e.clientX,
+                clientY: e.clientY
+            });
         },
 
         m_over: function (e: EventMouseLike) {
@@ -691,29 +719,29 @@ export function createEventController(
             const isFreezeTrigger = (ev: EventMouseLike) =>
                 Boolean(freezeKey && (ev as Record<string, unknown>)[freezeKey]);
             if (
-                (isDisabled() && (viewer.freeze || isFreezeTrigger(e))) ||
-                viewer.state < 0 ||
-                viewer.fullZm ||
-                (doc.fullscreenElement && doc.fullscreenElement !== viewer.ROOT)
+                (isDisabled() && (slices.input.freeze || isFreezeTrigger(e))) ||
+                slices.popup.state < 0 ||
+                slices.popup.fullZm ||
+                (doc.fullscreenElement && doc.fullscreenElement !== slices.dom.ROOT)
             ) {
                 return;
             }
 
             let src: unknown, trg: HTMLElement & { IMGS_m_over?: boolean }, cachedSrc: unknown;
-            const isFrozen = viewer.freeze && !isDisabled() && !isFreezeTrigger(e);
+            const isFrozen = slices.input.freeze && !isDisabled() && !isFreezeTrigger(e);
 
-            if (e.target === viewer.ROOT) return;
+            if (e.target === slices.dom.ROOT) return;
 
-            if (viewer.fireHide) {
+            if (slices.popup.fireHide) {
                 const rel = e.relatedTarget as (EventTarget & { IMGS_?: boolean }) | null;
                 const tgt = e.target as (HTMLElement & { IMGS_?: boolean }) | null;
-                const isFromPopup = e.relatedTarget === viewer.ROOT || (rel || e).IMGS_;
-                if (tgt && (tgt.IMGS_ || (isFromPopup && tgt === viewer.TRG))) return;
+                const isFromPopup = e.relatedTarget === slices.dom.ROOT || (rel || e).IMGS_;
+                if (tgt && (tgt.IMGS_ || (isFromPopup && tgt === slices.hover.TRG))) return;
                 if (
-                    viewer.state > 2 &&
+                    slices.popup.state > 2 &&
                     e.type === "mouseover" &&
-                    e.clientX === viewer.x &&
-                    e.clientY === viewer.y
+                    e.clientX === slices.popup.x &&
+                    e.clientY === slices.popup.y
                 )
                     return;
                 hideCaption({ resetBadge: true, resetTime: true });
@@ -723,8 +751,8 @@ export function createEventController(
                 if (e.relatedTarget) {
                     showHVR(false, e.relatedTarget);
                     setCursorHint(false);
-                    const markedElement = (viewer.TRG ?? e.relatedTarget) as HTMLElement;
-                    const ls = viewer.lastTRGStyle;
+                    const markedElement = (slices.hover.TRG ?? e.relatedTarget) as HTMLElement;
+                    const ls = slices.hover.lastTRGStyle;
                     if (ls.outline !== null && ls.outline !== undefined) {
                         markedElement.style.outline = ls.outline;
                         ls.outline = null;
@@ -734,22 +762,23 @@ export function createEventController(
                         ls.cursor = null;
                     }
                 }
-                if (viewer.nodeToReset) {
-                    resetNode(viewer.nodeToReset);
-                    viewer.nodeToReset = null;
+                if (slices.hover.nodeToReset) {
+                    resetNode(slices.hover.nodeToReset);
+                    slices.hover.nodeToReset = null;
                 }
-                if (viewer.TRG) {
-                    if (viewer.DIV && timers.has("no_anim_in_album")) {
+                if (slices.hover.TRG) {
+                    if (slices.dom.DIV && timers.has("no_anim_in_album")) {
                         timers.clear("no_anim_in_album");
-                        viewer.DIV.style.transition = viewer.anim.css ?? "";
+                        slices.dom.DIV.style.transition = slices.popup.anim.css ?? "";
                     }
-                    if (viewer.TRG?.IMGS_title) {
-                        viewer.TRG.title = viewer.TRG.IMGS_title;
-                        viewer.TRG.IMGS_title = undefined;
+                    if (slices.hover.TRG?.IMGS_title) {
+                        slices.hover.TRG.title = slices.hover.TRG.IMGS_title;
+                        slices.hover.TRG.IMGS_title = undefined;
                     }
-                    viewer.TRG = null;
+                    slices.hover.TRG = null;
                 }
-                if (viewer.hideTime === 0 && viewer.state < 3) viewer.hideTime = Date.now();
+                if (slices.popup.hideTime === 0 && slices.popup.state < 3)
+                    slices.popup.hideTime = Date.now();
                 if (!e.target) {
                     hide(e);
                     return;
@@ -758,7 +787,7 @@ export function createEventController(
 
             trg = e.target as HTMLElement & { IMGS_m_over?: boolean };
             if (trg.IMGS_c === true || trg.IMGS_m_over) {
-                if (viewer.fireHide) hide(e);
+                if (slices.popup.fireHide) hide(e);
                 showHVR(false);
                 return;
             }
@@ -768,7 +797,7 @@ export function createEventController(
                 trg.clientHeight > topWinH * 0.8 &&
                 !trg.shadowRoot
             ) {
-                if (viewer.fireHide) hide(e);
+                if (slices.popup.fireHide) hide(e);
                 return;
             }
             if (trg.IMGS_c && typeof trg.IMGS_c !== "boolean") {
@@ -776,43 +805,47 @@ export function createEventController(
             }
             if (!cachedSrc) {
                 if (trg.IMGS_c_resolved) src = trg.IMGS_c_resolved;
-                else viewer.TRG = trg;
+                else slices.hover.TRG = trg;
             }
             if (cachedSrc || src || (src = find(trg, e.clientX, e.clientY)) || src === null) {
                 if (src === 1) src = false;
                 timers.clear("preview");
                 if (!cfg.hz.waitHide) timers.clear("anim_end");
-                if (!viewer.iFrame)
+                if (!slices.popup.iFrame)
                     win.addEventListener("mousemove", methods.m_move as EventListener, true);
                 if (!cachedSrc && typeof src === "string" && !trg.IMGS_c_resolved) {
                     if (cfg.hz.preload === 2 && !cache.hasLoaded(src)) _preload(src);
                     trg.IMGS_c_resolved = src;
                 }
-                viewer.TRG = trg;
-                viewer.SRC = cachedSrc || src;
+                slices.hover.TRG = trg;
+                slices.media.SRC = cachedSrc || src;
                 savePointerPos(e);
                 if (
                     !isFrozen &&
                     (!cfg.hz.waitHide || (cfg.hz.delay ?? 0) < 15) &&
-                    ((viewer.fireHide && viewer.state > 2) ||
-                        viewer.state === 2 ||
-                        (viewer.hideTime && Date.now() - viewer.hideTime < 200))
+                    ((slices.popup.fireHide && slices.popup.state > 2) ||
+                        slices.popup.state === 2 ||
+                        (slices.popup.hideTime && Date.now() - slices.popup.hideTime < 200))
                 ) {
-                    if (viewer.hideTime) viewer.hideTime = 0;
-                    viewer.fireHide = 1;
-                    methods.load(viewer.SRC);
+                    if (slices.popup.hideTime) slices.popup.hideTime = 0;
+                    slices.popup.fireHide = 1;
+                    methods.load(slices.media.SRC);
                     return;
                 }
-                if (viewer.fireHide && viewer.state > 2 && (cfg.hz.waitHide || !isDisabled())) {
+                if (
+                    slices.popup.fireHide &&
+                    slices.popup.state > 2 &&
+                    (cfg.hz.waitHide || !isDisabled())
+                ) {
                     hide(e);
-                    if (!viewer.anim.maxDelay && !viewer.iFrame)
+                    if (!slices.popup.anim.maxDelay && !slices.popup.iFrame)
                         win.addEventListener("mousemove", methods.m_move as EventListener, true);
-                    if (viewer.hideTime) viewer.hideTime = 0;
+                    if (slices.popup.hideTime) slices.popup.hideTime = 0;
                 }
-                viewer.fireHide = true;
+                slices.popup.fireHide = true;
                 if (cfg.hz.markOnHovered && (isFrozen || (cfg.hz.delay ?? 0) >= 25)) {
                     if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
-                        viewer.lastTRGStyle.cursor = trg.style.cursor;
+                        slices.hover.lastTRGStyle.cursor = trg.style.cursor;
                         if (cfg.hz.cursorHintsOnHovered) {
                             setCursorHint(e, null, "zoom");
                         } else {
@@ -829,11 +862,12 @@ export function createEventController(
                 }
                 enableUntilPageReload();
                 const delay =
-                    (viewer.state === 2 || viewer.hideTime) && cfg.hz.waitHide
-                        ? Math.max(viewer.anim.maxDelay, cfg.hz.delay ?? 0)
+                    (slices.popup.state === 2 || slices.popup.hideTime) && cfg.hz.waitHide
+                        ? Math.max(slices.popup.anim.maxDelay, cfg.hz.delay ?? 0)
                         : (cfg.hz.delay ?? 0);
-                if (delay) timers.setTimeout("preview", () => methods.load(viewer.SRC), delay);
-                else methods.load(viewer.SRC);
+                if (delay)
+                    timers.setTimeout("preview", () => methods.load(slices.media.SRC), delay);
+                else methods.load(slices.media.SRC);
             } else if (trg.shadowRoot) {
                 if (!trg.IMGS_m_over) {
                     trg.shadowRoot.addEventListener(
@@ -845,35 +879,39 @@ export function createEventController(
                 }
             } else {
                 trg.IMGS_c = true;
-                viewer.TRG = null;
-                if (viewer.fireHide) hide(e);
+                slices.hover.TRG = null;
+                if (slices.popup.fireHide) hide(e);
                 showHVR(false);
             }
         },
 
         load: function (src: unknown) {
-            if ((cfg.hz.waitHide || !isDisabled()) && viewer.anim.maxDelay && !viewer.iFrame)
+            if (
+                (cfg.hz.waitHide || !isDisabled()) &&
+                slices.popup.anim.maxDelay &&
+                !slices.popup.iFrame
+            )
                 win.addEventListener("mousemove", methods.m_move as EventListener, true);
-            if (!viewer.TRG) return;
+            if (!slices.hover.TRG) return;
             if (src === undefined)
-                src = (cfg.hz.delayOnIdle && viewer.TRG.IMGS_c_resolved) || viewer.SRC;
-            if (viewer.SRC !== undefined) viewer.SRC = undefined;
-            viewer.TBOX = (
-                (viewer.TRG as HTMLElement & { IMGS_overflowParent?: HTMLElement })
-                    .IMGS_overflowParent || viewer.TRG
-            ).getBoundingClientRect() as EventViewer["TBOX"];
-            viewer.TBOX!.Left = viewer.TBOX!.left + win.pageXOffset;
-            viewer.TBOX!.Right = viewer.TBOX!.Left + viewer.TBOX!.width;
-            viewer.TBOX!.Top = viewer.TBOX!.top + win.pageYOffset;
-            viewer.TBOX!.Bottom = viewer.TBOX!.Top + viewer.TBOX!.height;
+                src = (cfg.hz.delayOnIdle && slices.hover.TRG.IMGS_c_resolved) || slices.media.SRC;
+            if (slices.media.SRC !== undefined) slices.media.SRC = undefined;
+            slices.popup.TBOX = (
+                (slices.hover.TRG as HTMLElement & { IMGS_overflowParent?: HTMLElement })
+                    .IMGS_overflowParent || slices.hover.TRG
+            ).getBoundingClientRect() as EventViewer["popup"]["TBOX"];
+            slices.popup.TBOX!.Left = slices.popup.TBOX!.left + win.pageXOffset;
+            slices.popup.TBOX!.Right = slices.popup.TBOX!.Left + slices.popup.TBOX!.width;
+            slices.popup.TBOX!.Top = slices.popup.TBOX!.top + win.pageYOffset;
+            slices.popup.TBOX!.Bottom = slices.popup.TBOX!.Top + slices.popup.TBOX!.height;
 
             if (
                 (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") &&
-                viewer.lastTRGStyle.cursor !== null
+                slices.hover.lastTRGStyle.cursor !== null
             ) {
-                if (viewer.DIV) viewer.DIV.style.cursor = "";
-                viewer.TRG.style.cursor = viewer.lastTRGStyle.cursor;
-                viewer.lastTRGStyle.cursor = null;
+                if (slices.dom.DIV) slices.dom.DIV.style.cursor = "";
+                slices.hover.TRG.style.cursor = slices.hover.lastTRGStyle.cursor;
+                slices.hover.lastTRGStyle.cursor = null;
                 setCursorHint();
             }
             const srcObj =
@@ -881,7 +919,8 @@ export function createEventController(
             if (src === null || srcObj?.params || src === false) {
                 if (
                     src === false ||
-                    (srcObj?.URL && (src = resolve(srcObj.URL, srcObj.params, viewer.TRG)) === 1)
+                    (srcObj?.URL &&
+                        (src = resolve(srcObj.URL, srcObj.params, slices.hover.TRG)) === 1)
                 ) {
                     create();
                     show("R_js");
@@ -892,17 +931,19 @@ export function createEventController(
                     return;
                 }
                 if (src === null) {
-                    if (viewer.state < 4 || !viewer.TRG.IMGS_c) {
-                        if (viewer.state > 3) viewer.IMG?.removeAttribute("src");
+                    if (slices.popup.state < 4 || !slices.hover.TRG.IMGS_c) {
+                        if (slices.popup.state > 3) slices.dom.IMG?.removeAttribute("src");
                         create();
                         show("res");
                     }
                     return;
                 }
             }
-            if (viewer.TRG.IMGS_album) {
+            if (slices.hover.TRG.IMGS_album) {
                 const idx =
-                    viewer.TRG.IMGS_album_idx ?? cache.getAlbum(viewer.TRG.IMGS_album)?.[0] ?? 1;
+                    slices.hover.TRG.IMGS_album_idx ??
+                    cache.getAlbum(slices.hover.TRG.IMGS_album)?.[0] ??
+                    1;
                 album(String(idx));
                 return;
             }
@@ -911,26 +952,26 @@ export function createEventController(
 
         m_move: function (e?: EventMouseLike, incrementalZoom?: boolean) {
             if (
-                (e && viewer.x === e.clientX && viewer.y === e.clientY) ||
-                viewer.state < 0 ||
-                (doc.fullscreenElement && doc.fullscreenElement !== viewer.ROOT)
+                (e && slices.popup.x === e.clientX && slices.popup.y === e.clientY) ||
+                slices.popup.state < 0 ||
+                (doc.fullscreenElement && doc.fullscreenElement !== slices.dom.ROOT)
             ) {
                 return;
             }
-            if (e?.type) viewer.lastEvent = e as unknown as Event;
+            if (e?.type) slices.hover.lastEvent = e as unknown as Event;
             rotate(0);
             let trg = e?.target as (Element & { IMGS_?: boolean }) | null | undefined;
-            while (trg?.shadowRoot && trg !== viewer.TRG && e?.clientX && e?.clientY) {
+            while (trg?.shadowRoot && trg !== slices.hover.TRG && e?.clientX && e?.clientY) {
                 const newTrg = trg.shadowRoot.elementsFromPoint(e.clientX, e.clientY)?.[0];
                 if (!newTrg || newTrg === trg) break;
                 trg = newTrg;
             }
 
-            if (viewer.fullZm) {
+            if (slices.popup.fullZm) {
                 const target =
-                    viewer.ROOT?.shadowRoot?.elementsFromPoint(
-                        e?.clientX ?? viewer.x,
-                        e?.clientY ?? viewer.y
+                    slices.dom.ROOT?.shadowRoot?.elementsFromPoint(
+                        e?.clientX ?? slices.popup.x,
+                        e?.clientY ?? slices.popup.y
                     )?.[0] || trg;
                 if (cfg.hz.cursorHints) {
                     setCursorHint(e, target);
@@ -938,7 +979,7 @@ export function createEventController(
                     if (methods.shouldScroll(e as unknown as Event, target)) {
                         setCursor();
                     } else if (trg) {
-                        if (viewer.fullZm !== 3) {
+                        if (slices.popup.fullZm !== 3) {
                             setCursor("zoom-in");
                         }
                     }
@@ -949,20 +990,20 @@ export function createEventController(
                     return;
                 }
 
-                let posX: number | null = viewer.x;
-                let posY = viewer.y;
+                let posX: number | null = slices.popup.x;
+                let posY = slices.popup.y;
                 let width;
                 let height;
                 if (!e) e = {};
-                const rot = viewer.state === 4 && popupRotation() % 180;
+                const rot = slices.popup.state === 4 && popupRotation() % 180;
                 if (mdownstart === true) mdownstart = false;
                 if (trg) {
                     savePointerPos(e);
                 }
-                const dbox = viewer.DBOX!;
-                if (Number(viewer.fullZm) > 1 && e[0] !== true) {
-                    const style = viewer.BOX!.style;
-                    if (viewer.fullZm === 3 && trg) {
+                const dbox = slices.popup.DBOX!;
+                if (Number(slices.popup.fullZm) > 1 && e[0] !== true) {
+                    const style = slices.dom.BOX!.style;
+                    if (slices.popup.fullZm === 3 && trg) {
                         posX = parseFloat(style.left) - posX + (e.clientX ?? 0);
                         posY = parseFloat(style.top) - posY + (e.clientY ?? 0);
                     } else if (e[1] !== undefined) {
@@ -970,16 +1011,18 @@ export function createEventController(
                         posY = parseFloat(style.top) + e[1];
                     } else posX = null;
                 } else {
-                    if (viewer.BOX === viewer.DIV) {
-                        if (viewer.TRG?.IMGS_SVG) {
-                            const svgSize = cache.getSvgSize(viewer.IMG?.src);
+                    if (slices.dom.BOX === slices.dom.DIV) {
+                        if (slices.hover.TRG?.IMGS_SVG) {
+                            const svgSize = cache.getSvgSize(slices.dom.IMG?.src);
                             height = svgSize ? svgSize[1] / svgSize[0] : 0;
                         }
-                        width = e[2] || parseInt(viewer.DIV!.style.width, 10);
+                        width = e[2] || parseInt(slices.dom.DIV!.style.width, 10);
                         height = parseInt(
                             String(
                                 width *
-                                    (height || viewer.CNT!.naturalHeight / viewer.CNT!.naturalWidth)
+                                    (height ||
+                                        slices.dom.CNT!.naturalHeight /
+                                            slices.dom.CNT!.naturalWidth)
                             ),
                             10
                         );
@@ -990,20 +1033,20 @@ export function createEventController(
                             rot
                         }));
                     } else {
-                        width = viewer.wh.ldrW;
-                        height = viewer.wh.ldrH;
+                        width = slices.popup.wh.ldrW;
+                        height = slices.popup.wh.ldrH;
                         if (rot) [width, height] = [height, width];
                     }
                     const shift = rot ? (width - height) / 2 : 0;
                     posX =
                         (width - dbox["wpb"] > winW
-                            ? -((viewer.x * (width - winW + 80)) / winW) + 40
+                            ? -((slices.popup.x * (width - winW + 80)) / winW) + 40
                             : (winW - width) / 2) +
                         shift -
                         (dbox["ml"] ?? 0);
                     posY =
                         (height - dbox["hpb"] > winH
-                            ? -((viewer.y * (height - winH + 80)) / winH) + 40
+                            ? -((slices.popup.y * (height - winH + 80)) / winH) + 40
                             : (winH - height) / 2) -
                         shift -
                         (dbox["mt"] ?? 0) +
@@ -1012,7 +1055,7 @@ export function createEventController(
                 if (e[2] !== undefined) {
                     width = Math.floor(e[2]);
                     height = Math.ceil(e[3] ?? 0);
-                    if (viewer.fullZm === 2 && !incrementalZoom && posX !== null) {
+                    if (slices.popup.fullZm === 2 && !incrementalZoom && posX !== null) {
                         const wpb = dbox.wpb;
                         const hpb = dbox.hpb;
                         const ml = dbox.ml ?? 0;
@@ -1031,13 +1074,13 @@ export function createEventController(
                             shift -
                             mt;
                     }
-                    viewer.BOX!.style.width = width + "px";
-                    viewer.BOX!.style.height = height + "px";
+                    slices.dom.BOX!.style.width = width + "px";
+                    slices.dom.BOX!.style.height = height + "px";
                     updateCaption(null, width, height);
                 }
                 if (posX !== null) {
-                    viewer.BOX!.style.left = Math.floor(posX) + "px";
-                    viewer.BOX!.style.top = Math.floor(posY) + "px";
+                    slices.dom.BOX!.style.left = Math.floor(posX) + "px";
+                    slices.dom.BOX!.style.top = Math.floor(posY) + "px";
                 }
                 return;
             }
@@ -1045,7 +1088,7 @@ export function createEventController(
             if (!e) return;
             savePointerPos(e);
             if (
-                viewer.freeze &&
+                slices.input.freeze &&
                 !isDisabled() &&
                 !(
                     cfg._freezeTriggerEventKey &&
@@ -1053,50 +1096,52 @@ export function createEventController(
                 )
             )
                 return;
-            if (viewer.state < 3) {
-                if (cfg.hz.delayOnIdle && viewer.fireHide !== 1 && viewer.state < 2) {
+            if (slices.popup.state < 3) {
+                if (cfg.hz.delayOnIdle && slices.popup.fireHide !== 1 && slices.popup.state < 2) {
                     timers.clear("resolver");
                     timers.setTimeout("preview", methods.load, cfg.hz.delay);
                 }
             } else if (
-                ((trg?.IMGS_ || trg === viewer.ROOT || viewer.DIV?.contains(trg ?? null)) &&
-                    viewer.TBOX &&
-                    ((viewer.TBOX.Left ?? 0) > (e.pageX ?? 0) ||
-                        (viewer.TBOX.Right ?? 0) < (e.pageX ?? 0) ||
-                        (viewer.TBOX.Top ?? 0) > (e.pageY ?? 0) ||
-                        (viewer.TBOX.Bottom ?? 0) < (e.pageY ?? 0))) ||
+                ((trg?.IMGS_ || trg === slices.dom.ROOT || slices.dom.DIV?.contains(trg ?? null)) &&
+                    slices.popup.TBOX &&
+                    ((slices.popup.TBOX.Left ?? 0) > (e.pageX ?? 0) ||
+                        (slices.popup.TBOX.Right ?? 0) < (e.pageX ?? 0) ||
+                        (slices.popup.TBOX.Top ?? 0) > (e.pageY ?? 0) ||
+                        (slices.popup.TBOX.Bottom ?? 0) < (e.pageY ?? 0))) ||
                 (!trg?.IMGS_ &&
-                    trg !== viewer.ROOT &&
-                    viewer.TRG !== trg &&
-                    !viewer.DIV?.contains(trg ?? null))
+                    trg !== slices.dom.ROOT &&
+                    slices.hover.TRG !== trg &&
+                    !slices.dom.DIV?.contains(trg ?? null))
             )
                 methods.m_over({
-                    relatedTarget: viewer.TRG,
+                    relatedTarget: slices.hover.TRG,
                     clientX: e.clientX,
                     clientY: e.clientY
                 });
             else if (
                 cfg.hz.move &&
-                viewer.state > 2 &&
+                slices.popup.state > 2 &&
                 !timers.has("m_move") &&
-                (viewer.state === 3 || (cfg.hz.placement ?? 0) < 2 || (cfg.hz.placement ?? 0) > 3)
+                (slices.popup.state === 3 ||
+                    (cfg.hz.placement ?? 0) < 2 ||
+                    (cfg.hz.placement ?? 0) > 3)
             )
                 timers.requestFrame("m_move", methods.m_move_show, win.requestAnimationFrame);
         },
 
         m_move_show: function () {
-            if (viewer.state > 2) show();
+            if (slices.popup.state > 2) show();
             timers.clear("m_move");
         },
 
         onWinResize: function () {
             viewportDimensions();
-            if (viewer.state < 3) return;
-            if (!viewer.fullZm) {
+            if (slices.popup.state < 3) return;
+            if (!slices.popup.fullZm) {
                 show();
-            } else if (viewer.fullZm === 1) {
-                if (viewer.resizeMode) {
-                    resize(viewer.resizeMode);
+            } else if (slices.popup.fullZm === 1) {
+                if (slices.popup.resizeMode) {
+                    resize(slices.popup.resizeMode);
                 } else {
                     methods.m_move();
                 }

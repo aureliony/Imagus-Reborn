@@ -16,11 +16,12 @@ test("_preload picks HD URL when hiRes is true, decodes &amp;, and skips non-str
         }
     }
 
-    const viewer = {
-        state: 1
+    const slices = {
+        popup: { state: 1 },
+        hover: {}
     };
     const { _preload } = createPreloadMethods(
-        viewer,
+        slices,
         {},
         {
             timers: createTimerRegistry(),
@@ -72,8 +73,9 @@ test("preload() observes DOM additions via MutationObserver and disconnects on p
         matches: () => false,
         querySelectorAll: () => []
     };
-    const viewer = {
-        state: 1
+    const slices = {
+        popup: { state: 1 },
+        hover: {}
     };
     const timers = createTimerRegistry({
         setTimeout: () => 1,
@@ -83,7 +85,7 @@ test("preload() observes DOM additions via MutationObserver and disconnects on p
     });
 
     const { preload } = createPreloadMethods(
-        viewer,
+        slices,
         { body },
         {
             timers,
@@ -110,5 +112,5 @@ test("preload() observes DOM additions via MutationObserver and disconnects on p
 
     preload(false);
     assert.equal(disconnected, true);
-    assert.equal(viewer.preloading, undefined);
+    assert.equal(slices.hover.preloading, undefined);
 });

@@ -19,14 +19,14 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
 
     const noop = () => {};
     for (const trg of [{}, { IMGS_c: true }, { href: "https://example.com/post/1" }]) {
-        const viewer = {
-            TRG: trg,
-            CNT: { src: "https://cdn.example.com/a.jpg", audio: false },
-            VID: {},
-            IMG: {}
+        const slices = {
+            dom: { CNT: { src: "https://cdn.example.com/a.jpg", audio: false }, VID: {}, IMG: {} },
+            hover: { TRG: trg },
+            media: {},
+            popup: {}
         };
         const helpers = createMediaActionHelpers(
-            viewer,
+            slices,
             { location: { hostname: "www.example.com" } },
             {},
             {
@@ -59,15 +59,14 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     const cache = createMediaCache();
     cache.setAlbum("a1", [1, null, undefined, ["https://example.com/2.jpg", "cap"]]);
     const noop = () => {};
-    const viewer = {
-        TRG: { IMGS_album: "a1" },
-        cache,
-        CNT: {},
-        VID: {},
-        IMG: {}
+    const slices = {
+        dom: { CNT: {}, VID: {}, IMG: {} },
+        hover: { TRG: { IMGS_album: "a1" } },
+        media: {},
+        popup: {}
     };
     const { getAlbumClean } = createMediaActionHelpers(
-        viewer,
+        slices,
         { location: { hostname: "example.com" } },
         {},
         {
@@ -117,16 +116,14 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing viewer.TRG or 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
     const noop = () => {};
     const timers = createTimerRegistry();
-    const viewer = {
-        TRG: null,
-        cache: createMediaCache(),
-        timers,
-        CNT: { src: "" },
-        VID: {},
-        IMG: {}
+    const slices = {
+        dom: { CNT: { src: "" }, VID: {}, IMG: {} },
+        hover: { TRG: null },
+        media: {},
+        popup: {}
     };
     const { getAlbumClean, copyUrls } = createMediaActionHelpers(
-        viewer,
+        slices,
         { location: { hostname: "example.com" } },
         {},
         {
@@ -160,15 +157,14 @@ test("media-actions.download() does not throw when viewer.TRG/CNT/VID/IMG are nu
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
     const noop = () => {};
-    const viewer = {
-        TRG: null,
-        CNT: null,
-        VID: null,
-        IMG: null,
-        cache: createMediaCache()
+    const slices = {
+        dom: { CNT: null, VID: null, IMG: null },
+        hover: { TRG: null },
+        media: {},
+        popup: {}
     };
     const { download } = createMediaActionHelpers(
-        viewer,
+        slices,
         { location: { hostname: "example.com" } },
         {},
         {
