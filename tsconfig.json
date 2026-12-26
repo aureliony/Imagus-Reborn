@@ -9,8 +9,7 @@
         "isolatedModules": true,
         "noEmit": true,
         "strict": true,
-        "allowJs": true,
-        "checkJs": false,
+        "allowJs": false,
         "skipLibCheck": true,
         "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
         "types": ["chrome"]

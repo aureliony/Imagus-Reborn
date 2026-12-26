@@ -1,0 +1,19 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "allowImportingTsExtensions": true,
+        "erasableSyntaxOnly": true,
+        "resolveJsonModule": true,
+        "isolatedModules": true,
+        "noEmit": true,
+        "strict": true,
+        "allowJs": false,
+        "skipLibCheck": true,
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["node", "chrome"]
+    },
+    "include": ["build.ts", "test/**/*.ts", "src/types/env.d.ts"],
+    "exclude": ["node_modules", "build"]
+}

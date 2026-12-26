@@ -8,12 +8,12 @@
 import type { TimerRegistry } from "../types/viewer.ts";
 
 interface TimerScheduler {
-    setTimeout: typeof globalThis.setTimeout;
-    clearTimeout: typeof globalThis.clearTimeout;
-    setInterval: typeof globalThis.setInterval;
-    clearInterval: typeof globalThis.clearInterval;
-    requestAnimationFrame?: typeof globalThis.requestAnimationFrame;
-    cancelAnimationFrame?: typeof globalThis.cancelAnimationFrame;
+    setTimeout(fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]): unknown;
+    clearTimeout(id: number): void;
+    setInterval(fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]): unknown;
+    clearInterval(id: number): void;
+    requestAnimationFrame?: (cb: FrameRequestCallback) => number;
+    cancelAnimationFrame?: (id: number) => void;
 }
 
 export function createTimerRegistry(scheduler: TimerScheduler = globalThis): TimerRegistry {
@@ -48,7 +48,7 @@ export function createTimerRegistry(scheduler: TimerScheduler = globalThis): Tim
             },
             delay,
             ...args
-        );
+        ) as number;
         entries.set(name, { kind: "timeout", id });
         return id;
     }
@@ -60,7 +60,7 @@ export function createTimerRegistry(scheduler: TimerScheduler = globalThis): Tim
         ...args: unknown[]
     ): number {
         clear(name);
-        const id = scheduler.setInterval(fn, delay, ...args);
+        const id = scheduler.setInterval(fn, delay, ...args) as number;
         entries.set(name, { kind: "interval", id });
         return id;
     }

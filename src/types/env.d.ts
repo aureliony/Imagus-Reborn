@@ -53,6 +53,13 @@ declare const videojs: {
     log: { history: { disable(): void } };
 };
 
+type AceRequire = (id: string) => Record<string, unknown>;
+type AceDefineFactory = (
+    require: AceRequire,
+    exports: Record<string, unknown>,
+    module: unknown
+) => void;
+
 declare const ace: {
     edit(element: HTMLElement | string): {
         setTheme(theme: string): void;
@@ -70,7 +77,8 @@ declare const ace: {
         destroy(): void;
         on(event: string, cb: (...args: unknown[]) => void): void;
     };
-    define?: unknown;
+    define(name: string, deps: string[], factory: AceDefineFactory): void;
+    require(deps: string[]): void;
 };
 
 declare namespace chrome.runtime {

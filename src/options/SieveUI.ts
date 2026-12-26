@@ -9,7 +9,7 @@ import "ace-builds/src-noconflict/ext-settings_menu";
 import "ace-builds/src-noconflict/mode-javascript";
 import "ace-builds/src-noconflict/theme-chrome";
 import "ace-builds/src-noconflict/keybinding-vscode";
-import "./ace-mode-regex.js";
+import "./ace-mode-regex.ts";
 import beautify from "js-beautify";
 import { app, cfg, buildNodes, readCfg, sendCommand } from "../common/app.ts";
 import {
