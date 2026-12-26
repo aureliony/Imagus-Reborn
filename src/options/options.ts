@@ -139,13 +139,13 @@ let insertHTML = function (element: HTMLElement | null, html: string) {
 };
 
 const processLNG = function (nodes: ArrayLike<LngNode>) {
-    let i = nodes.length;
-    while (i--) {
-        if (nodes[i].lng_loaded) continue;
-        const els = nodes[i].querySelectorAll<HTMLElement>("[data-lng]");
-        let l = els.length;
-        while (l--) {
-            const el = els[l];
+    let nodeIdx = nodes.length;
+    while (nodeIdx--) {
+        if (nodes[nodeIdx].lng_loaded) continue;
+        const els = nodes[nodeIdx].querySelectorAll<HTMLElement>("[data-lng]");
+        let elemIdx = els.length;
+        while (elemIdx--) {
+            const el = els[elemIdx];
             const lngKey = el.dataset["lng"];
             const str = lngKey ? _(lngKey) : "";
             const attrSpec = el.dataset["lngattr"];
@@ -159,14 +159,14 @@ const processLNG = function (nodes: ArrayLike<LngNode>) {
             const lngArgs = el.dataset["lngargs"];
             if (lngArgs === void 0) continue;
             const args = lngArgs.split(" ");
-            for (let a = args.length - 1; a >= 0; a--) {
-                const pair = args[a].split(":");
+            for (let argIdx = args.length - 1; argIdx >= 0; argIdx--) {
+                const pair = args[argIdx].split(":");
                 const dataAttr = "data-" + pair[0];
                 const attrnode = el.querySelector("[" + dataAttr + "]");
                 if (!attrnode) continue;
                 const attrNames = pair[1].split(",");
-                for (let k = attrNames.length - 1; k >= 0; k--) {
-                    const attrName = attrNames[k];
+                for (let nameIdx = attrNames.length - 1; nameIdx >= 0; nameIdx--) {
+                    const attrName = attrNames[nameIdx];
                     if (!/^(href|style|target)$/i.test(attrName)) continue;
                     const val = el.getAttribute(dataAttr + "-" + attrName);
                     if (val !== null) attrnode.setAttribute(attrName, val);
@@ -174,7 +174,7 @@ const processLNG = function (nodes: ArrayLike<LngNode>) {
             }
             el.removeAttribute("data-lngargs");
         }
-        nodes[i].lng_loaded = true;
+        nodes[nodeIdx].lng_loaded = true;
     }
 };
 
@@ -201,7 +201,7 @@ export const ImprtHandler = function (
     data_handler: OptionDataHandler,
     hide_opts?: { clear?: boolean | number; overwrite?: boolean | number }
 ) {
-    let x: NodeListOf<HTMLInputElement & { nextInput?: HTMLInputElement }> | undefined;
+    let inputs: NodeListOf<HTMLInputElement & { nextInput?: HTMLInputElement }> | undefined;
     const importer = $("importer") as ImporterElement | null;
     if (!importer) return;
     const textArea = importer.querySelector("textarea") as HTMLTextAreaElement;
@@ -211,13 +211,17 @@ export const ImprtHandler = function (
         if (importer.firstElementChild) {
             importer.firstElementChild.textContent = caption + " - " + _("IMPR_IMPORT");
         }
-        x = importer.querySelectorAll(".op_buttons div > div > input[id]");
+        inputs = importer.querySelectorAll(".op_buttons div > div > input[id]");
         const opts = hide_opts || {};
-        if (x[0].parentElement) x[0].parentElement.style.display = opts.clear ? "none" : "";
-        if (x[1].parentElement) x[1].parentElement.style.display = opts.overwrite ? "none" : "";
-        x[0].checked = x[1].checked = false;
-        x[1].disabled = false;
-        const lastEl = x[1].parentElement?.lastElementChild as HTMLElement | null;
+        if (inputs[0].parentElement) {
+            inputs[0].parentElement.style.display = opts.clear ? "none" : "";
+        }
+        if (inputs[1].parentElement) {
+            inputs[1].parentElement.style.display = opts.overwrite ? "none" : "";
+        }
+        inputs[0].checked = inputs[1].checked = false;
+        inputs[1].disabled = false;
+        const lastEl = inputs[1].parentElement?.lastElementChild as HTMLElement | null;
         if (lastEl) lastEl.style.color = "";
     }
     const imprt_file = $("imprt_file") as HTMLInputElement;
@@ -225,9 +229,9 @@ export const ImprtHandler = function (
         importer.visible?.(true);
         return;
     }
-    if (!x) x = importer.querySelectorAll(".op_buttons div > div > input[id]");
-    x[0].nextInput = x[1];
-    x[0].onchange = function () {
+    if (!inputs) inputs = importer.querySelectorAll(".op_buttons div > div > input[id]");
+    inputs[0].nextInput = inputs[1];
+    inputs[0].onchange = function () {
         const self = this as HTMLInputElement & { nextInput?: HTMLInputElement };
         if (!self.nextInput) return;
         self.nextInput.disabled = self.checked;
@@ -369,12 +373,13 @@ const fill_output = function (e: Event | HTMLInputElement) {
         : input.value;
 };
 
-const color_text_input = function (e: Event | HTMLInputElement) {
-    const input = (e instanceof Event ? e.currentTarget : e) as HTMLInputElement;
-    const v = /^#([\da-f]{3}){1,2}$/i.test(input.value) ? input.value : "#ffffff";
+const color_text_input = function (event: Event | HTMLInputElement) {
+    const input = (event instanceof Event ? event.currentTarget : event) as HTMLInputElement;
+    const hex = /^#([\da-f]{3}){1,2}$/i.test(input.value) ? input.value : "#ffffff";
     const colorEl = input.previousElementSibling as HTMLInputElement | null;
     if (colorEl) {
-        colorEl.value = v.length === 4 ? "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v;
+        colorEl.value =
+            hex.length === 4 ? "#" + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3] : hex;
     }
 };
 
@@ -401,9 +406,9 @@ const setDefault = function (query: string | Element) {
         };
         if (el.type === "checkbox") el.checked = el.defaultChecked;
         else if (el.type && /^SELECT/i.test(el.type))
-            for (let i = el.length ?? 0; i--;) {
-                if (el[i].hasAttribute("selected")) {
-                    el.selectedIndex = i;
+            for (let optIdx = el.length ?? 0; optIdx--;) {
+                if (el[optIdx].hasAttribute("selected")) {
+                    el.selectedIndex = optIdx;
                     break;
                 }
             }
@@ -418,11 +423,11 @@ const load = function () {
     const fields = document.querySelectorAll<
         TrackedFieldElement & HTMLInputElement & HTMLTextAreaElement
     >("input[name*=_], select[name*=_], textarea[name*=_]");
-    let i = fields.length;
+    let fieldIdx = fields.length;
     const prefs: Record<string, Record<string, unknown> & GrantRecord[]> = {};
     const cfgRecord = cfg as unknown as Record<string, string | undefined>;
-    while (i--) {
-        const fld = fields[i];
+    while (fieldIdx--) {
+        const fld = fields[fieldIdx];
         if (fld.disabled || fld.readOnly) continue;
         const pref = fld.name.split("_");
         if (!prefs[pref[0]])
@@ -456,10 +461,12 @@ const load = function () {
             else {
                 fld.value = fld.defValue = String(prefs[pref[0]][pref[1]]);
                 if (fld_type === "range") {
-                    let m = fld.previousElementSibling as HTMLElement | null;
-                    if (m && m.nodeName === "OUTPUT") fill_output(fld);
-                    m = m?.previousElementSibling as HTMLElement | null;
-                    if (m && m.getAttribute("type") === "color") m.style.opacity = fld.value;
+                    let prevEl = fld.previousElementSibling as HTMLElement | null;
+                    if (prevEl && prevEl.nodeName === "OUTPUT") fill_output(fld);
+                    prevEl = prevEl?.previousElementSibling as HTMLElement | null;
+                    if (prevEl && prevEl.getAttribute("type") === "color") {
+                        prevEl.style.opacity = fld.value;
+                    }
                     fld.addEventListener("input", fill_output, false);
                     fld.addEventListener("wheel", function (e: WheelEvent) {
                         const target = e.target as HTMLInputElement;
@@ -500,8 +507,8 @@ const save = async function () {
         if (!preparedSieve) return false;
         prefs.sieve = JSON.stringify(preparedSieve);
     }
-    for (let i = 0; i < fields.length; ++i) {
-        const fld = fields[i];
+    for (let fieldIdx = 0; fieldIdx < fields.length; ++fieldIdx) {
+        const fld = fields[fieldIdx];
         if (fld.readOnly) continue;
         const pref = fld.name.split("_");
         if (!prefs[pref[0]]) prefs[pref[0]] = {};
@@ -586,8 +593,8 @@ const save = async function () {
 };
 
 export const download = function (data: string, filename?: string, exportAsText?: boolean) {
-    const a = document.createElement("a");
-    if (exportAsText || a.download === void 0 || !URL.createObjectURL) {
+    const link = document.createElement("a");
+    if (exportAsText || link.download === void 0 || !URL.createObjectURL) {
         chrome.runtime.sendMessage({
             cmd: "open",
             url: "data:text/plain;charset=utf-8," + encodeURIComponent(data)
@@ -595,9 +602,9 @@ export const download = function (data: string, filename?: string, exportAsText?
         return;
     }
     const blobUrl = URL.createObjectURL(new Blob([data], { type: "text/plain" }));
-    a.href = blobUrl;
-    a.download = (filename || "").replace(/\s/g, "_");
-    a.dispatchEvent(new MouseEvent("click"));
+    link.href = blobUrl;
+    link.download = (filename || "").replace(/\s/g, "_");
+    link.dispatchEvent(new MouseEvent("click"));
     setTimeout(function () {
         URL.revokeObjectURL(blobUrl);
     }, 1000);
@@ -643,31 +650,31 @@ function getFieldValue(el: TrackedFieldElement): string {
     return String(el.value ?? "");
 }
 
-export function onValueChange(e: Event) {
-    if (e.stopPropagation) e.stopPropagation();
-    const t = e.target as TrackedFieldElement | null;
-    if (!t || t.id === "sieve_search" || t.id === "options_search") return;
-    if (t.closest?.("#shortcut_editor")) return;
-    const ruleNode = t.closest?.("#sieve_container > div") as HTMLElement | null;
+export function onValueChange(event: Event) {
+    if (event.stopPropagation) event.stopPropagation();
+    const target = event.target as TrackedFieldElement | null;
+    if (!target || target.id === "sieve_search" || target.id === "options_search") return;
+    if (target.closest?.("#shortcut_editor")) return;
+    const ruleNode = target.closest?.("#sieve_container > div") as HTMLElement | null;
     if (ruleNode) {
         SieveUI.syncRuleDirty(ruleNode);
         return;
     }
 
-    const id = t.id || t.name || t.dataset.id;
+    const id = target.id || target.name || target.dataset.id;
     if (!id) return;
 
-    if (t.type === "checkbox") {
-        const baseline = t.defChecked !== undefined ? t.defChecked : false;
-        if (baseline !== t.checked) input_changes[id] = true;
+    if (target.type === "checkbox") {
+        const baseline = target.defChecked !== undefined ? target.defChecked : false;
+        if (baseline !== target.checked) input_changes[id] = true;
         else delete input_changes[id];
     } else {
-        const value = getFieldValue(t);
-        const baseline = t.defValue !== undefined ? String(t.defValue) : "";
+        const value = getFieldValue(target);
+        const baseline = target.defValue !== undefined ? String(target.defValue) : "";
         if (value !== undefined && String(value) !== baseline) input_changes[id] = true;
         else delete input_changes[id];
     }
-    if (!Object.keys(input_changes).some((k) => k !== "form_reset")) {
+    if (!Object.keys(input_changes).some((key) => key !== "form_reset")) {
         delete input_changes["form_reset"];
     }
     syncSaveAlert();
@@ -738,8 +745,8 @@ function optionsPageSearch() {
         const rows = document.querySelectorAll(
             "#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, .sub_shortcuts li, .shortcut-row"
         );
-        for (let i = 0; i < rows.length; i++) {
-            const row = rows[i];
+        for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+            const row = rows[rowIdx];
             const text =
                 (row.textContent || "") +
                 " " +
@@ -989,19 +996,21 @@ window.addEventListener(
 
         document.forms[0].addEventListener(
             "contextmenu",
-            function (e: MouseEvent) {
-                e.stopPropagation();
-                let t = e.target as (HTMLElement & { name?: string }) | null;
-                if (t?.classList.contains("checkbox"))
-                    t = t.previousElementSibling as (HTMLElement & { name?: string }) | null;
-                if (!t?.name || t.name.indexOf("_") === -1) return;
-                if (e.ctrlKey) {
-                    e.preventDefault();
-                    setDefault(t);
-                    onValueChange({ target: t } as unknown as Event);
-                } else if (e.shiftKey && t.name.indexOf("_") > -1) {
-                    e.preventDefault();
-                    const parts = t.name.split("_");
+            function (event: MouseEvent) {
+                event.stopPropagation();
+                let target = event.target as (HTMLElement & { name?: string }) | null;
+                if (target?.classList.contains("checkbox"))
+                    target = target.previousElementSibling as
+                        | (HTMLElement & { name?: string })
+                        | null;
+                if (!target?.name || target.name.indexOf("_") === -1) return;
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    setDefault(target);
+                    onValueChange({ target } as unknown as Event);
+                } else if (event.shiftKey && target.name.indexOf("_") > -1) {
+                    event.preventDefault();
+                    const parts = target.name.split("_");
                     const cfgRec = cfg as unknown as Record<string, string>;
                     const parsed = JSON.parse(cfgRec[parts[0]]) as Record<string, unknown>;
                     const out: Record<string, unknown> = {};

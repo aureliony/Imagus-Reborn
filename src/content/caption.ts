@@ -167,11 +167,11 @@ export function createCaptionMethods(
             return true;
         },
 
-        updateCaption: function (e?: Event | null, _width?: number, height?: number) {
-            const c = viewer.CAP;
-            if (!c || c.state === 0 || !viewer.TRG) return;
+        updateCaption: function (event?: Event | null, _width?: number, height?: number) {
+            const cap = viewer.CAP;
+            if (!cap || cap.state === 0 || !viewer.TRG) return;
 
-            if (e?.type === "timeupdate" || e?.type === "loadedmetadata") {
+            if (event?.type === "timeupdate" || event?.type === "loadedmetadata") {
                 // display video remaining time
                 const player = viewer.PLAYER;
                 if (player?.duration() && viewer.CAP_TIME) {
@@ -181,7 +181,7 @@ export function createCaptionMethods(
                     );
                     if (
                         Number.isFinite(remain) &&
-                        (player._remain !== remain || e.type === "loadedmetadata")
+                        (player._remain !== remain || event.type === "loadedmetadata")
                     ) {
                         player._remain = remain;
                         const text = `[-${Math.floor(remain / 60)}:${("0" + (remain % 60)).slice(-2)}]`;
@@ -192,7 +192,7 @@ export function createCaptionMethods(
                 return;
             }
 
-            const firstChild = c.firstChild as HTMLElement | null;
+            const firstChild = cap.firstChild as HTMLElement | null;
             if (viewer.TRG?.IMGS_album && firstChild) {
                 const album = cache.getAlbum(viewer.TRG.IMGS_album);
                 if (firstChild.style.display === "none" && album && album[2]) {
@@ -205,9 +205,9 @@ export function createCaptionMethods(
                     }
                 }
             }
-            const whEl = c.children[1] as HTMLElement | undefined;
+            const whEl = cap.children[1] as HTMLElement | undefined;
             if (viewer.CNT && whEl) {
-                if (cfg.hz.capWH || c.state === 2) {
+                if (cfg.hz.capWH || cap.state === 2) {
                     whEl.style.display = "inline-block";
                     whEl.style.color =
                         viewer.palette[viewer.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
@@ -227,14 +227,14 @@ export function createCaptionMethods(
                 } else whEl.style.display = "none";
             }
 
-            const textEl = c.lastChild as HTMLElement | null;
+            const textEl = cap.lastChild as HTMLElement | null;
             if (textEl) {
-                if (cfg.hz.capText || c.state === 2) {
+                if (cfg.hz.capText || cap.state === 2) {
                     textEl.textContent = viewer.TRG.IMGS_caption || "";
                     textEl.style.display = "inline";
                 } else textEl.style.display = "none";
             }
-            c.style.display = viewer.popupRotation() ? "none" : "block";
+            cap.style.display = viewer.popupRotation() ? "none" : "block";
         }
     };
 }

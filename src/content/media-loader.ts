@@ -32,27 +32,27 @@ export function createMediaLoader(
     const loader = {
         parseExtensionItem(item: unknown) {
             if (!Array.isArray(item) || typeof item[1] !== "string") return;
-            const m =
+            const match =
                 /<imagus-extension type="videojs" url="(.+)">.*<\/imagus-extension>(.*)/i.exec(
                     item[1]
                 );
-            if (m) return [m[1], m[2], item[2]];
+            if (match) return [match[1], match[2], item[2]];
         },
 
         set: function (src: unknown) {
-            let src_left: string[];
-            let src_HD: string[];
+            let srcLeft: string[];
+            let srcHD: string[];
             if (!src) return;
             if (viewer.iFrame) {
-                const i = viewer.TRG;
+                const trgEl = viewer.TRG;
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     src: src,
-                    thumb: i?.IMGS_thumb ? [i.IMGS_thumb, i.IMGS_thumb_ok] : null,
-                    album: i?.IMGS_album
-                        ? { id: i.IMGS_album, list: cache.getAlbum(i.IMGS_album) }
+                    thumb: trgEl?.IMGS_thumb ? [trgEl.IMGS_thumb, trgEl.IMGS_thumb_ok] : null,
+                    album: trgEl?.IMGS_album
+                        ? { id: trgEl.IMGS_album, list: cache.getAlbum(trgEl.IMGS_album) }
                         : null,
-                    caption: i?.IMGS_caption,
+                    caption: trgEl?.IMGS_caption,
                     x: viewer.x,
                     y: viewer.y,
                     x0: viewer.x0,
@@ -68,25 +68,25 @@ export function createMediaLoader(
             if (!div || !trg) return;
             div.classList.remove("video1", "video2");
             let videoSources: VideoSource[] = [];
-            const httpPrepend = viewer.httpPrepend as (u: string) => string;
+            const httpPrepend = viewer.httpPrepend as (url: string) => string;
             let resolvedSrc = "";
             if (Array.isArray(src)) {
                 if (!src.length) {
-                    (viewer.show as (m: string) => void)("R_load");
+                    (viewer.show as (msg: string) => void)("R_load");
                     return;
                 }
-                src_left = [];
-                src_HD = [];
+                srcLeft = [];
+                srcHD = [];
                 const leftEntries: Array<{ raw: string; label: string | null }> = [];
                 const hdEntries: Array<{ raw: string; label: string | null }> = [];
-                for (let i = 0; i < src.length; ++i) {
-                    const entry = normalizeVideoSourceEntry(src[i]);
+                for (let index = 0; index < src.length; ++index) {
+                    const entry = normalizeVideoSourceEntry(src[index]);
                     if (!entry) continue;
                     if (entry.raw[0] === "#") {
-                        src_HD.push(httpPrepend(entry.raw.slice(1)));
+                        srcHD.push(httpPrepend(entry.raw.slice(1)));
                         hdEntries.push(entry);
                     } else {
-                        src_left.push(httpPrepend(entry.raw));
+                        srcLeft.push(httpPrepend(entry.raw));
                         leftEntries.push(entry);
                     }
                 }
@@ -94,15 +94,15 @@ export function createMediaLoader(
                     ? hdEntries.concat(leftEntries)
                     : leftEntries.concat(hdEntries);
                 videoSources = buildVideoSources(orderedEntries, httpPrepend);
-                if (!src_left.length) src_left = src_HD;
-                else if (src_HD.length) {
+                if (!srcLeft.length) srcLeft = srcHD;
+                else if (srcHD.length) {
                     trg.IMGS_HD = Boolean(cfg.hz.hiRes);
-                    const alt = cfg.hz.hiRes ? src_left : src_HD;
+                    const alt = cfg.hz.hiRes ? srcLeft : srcHD;
                     trg.IMGS_HD_stack = alt.length > 1 ? alt : alt[0];
-                    src_left = cfg.hz.hiRes ? src_HD : src_left;
+                    srcLeft = cfg.hz.hiRes ? srcHD : srcLeft;
                 }
-                trg.IMGS_c_resolved = src_left;
-                resolvedSrc = src_left[0] ?? "";
+                trg.IMGS_c_resolved = srcLeft;
+                resolvedSrc = srcLeft[0] ?? "";
                 if (!resolvedSrc) {
                     (viewer.show as (m: string) => void)("R_load");
                     return;
@@ -235,41 +235,41 @@ export function createMediaLoader(
         },
 
         content_onerror: function (
-            this: { src?: string | (() => string); removeAttribute?: (n: string) => void },
-            e?: Event | string
+            this: { src?: string | (() => string); removeAttribute?: (attr: string) => void },
+            event?: Event | string
         ) {
             timers.clear("onReady");
             if (!viewer.TRG || (this !== viewer.CNT && this !== viewer.PLAYER)) return;
             viewer.POSTVIEW?.classList.remove("show");
-            let src_left: unknown;
-            const t = viewer.TRG;
-            const src_res_arr = t.IMGS_c_resolved;
+            let nextSrc: unknown;
+            const trg = viewer.TRG;
+            const srcResArr = trg.IMGS_c_resolved;
             const src = typeof this.src === "function" ? this.src() : this.src;
             if (!src) return;
             if (typeof this.removeAttribute === "function") this.removeAttribute("src");
-            do src_left = Array.isArray(src_res_arr) ? src_res_arr.shift() : null;
-            while (src_left === src);
-            if (!Array.isArray(src_res_arr) || !src_res_arr.length)
-                if (src_left) t.IMGS_c_resolved = src_left;
-                else delete t.IMGS_c_resolved;
-            if (src_left && !(typeof src_left === "object" && "URL" in src_left)) {
-                loader.set(src_left);
-            } else if (t.IMGS_HD_stack) {
-                src_left = t.IMGS_HD_stack;
-                delete t.IMGS_HD_stack;
-                delete t.IMGS_HD;
-                loader.set(src_left);
-            } else if (t.IMGS_fallback_zoom) {
-                loader.set(t.IMGS_fallback_zoom);
-                delete t.IMGS_fallback_zoom;
+            do nextSrc = Array.isArray(srcResArr) ? srcResArr.shift() : null;
+            while (nextSrc === src);
+            if (!Array.isArray(srcResArr) || !srcResArr.length)
+                if (nextSrc) trg.IMGS_c_resolved = nextSrc;
+                else delete trg.IMGS_c_resolved;
+            if (nextSrc && !(typeof nextSrc === "object" && "URL" in nextSrc)) {
+                loader.set(nextSrc);
+            } else if (trg.IMGS_HD_stack) {
+                nextSrc = trg.IMGS_HD_stack;
+                delete trg.IMGS_HD_stack;
+                delete trg.IMGS_HD;
+                loader.set(nextSrc);
+            } else if (trg.IMGS_fallback_zoom) {
+                loader.set(trg.IMGS_fallback_zoom);
+                delete trg.IMGS_fallback_zoom;
             } else {
                 (viewer.hideCaption as () => void)();
-                delete t.IMGS_c_resolved;
+                delete trg.IMGS_c_resolved;
                 if (this !== viewer.PLAYER) {
-                    (viewer.show as (m: string) => void)("R_load");
+                    (viewer.show as (msg: string) => void)("R_load");
                 }
             }
-            console.info(`${cfg.app?.name}: Load error > ${src}`, e);
+            console.info(`${cfg.app?.name}: Load error > ${src}`, event);
         },
 
         content_onload: function (this: HTMLImageElement & { loaded?: boolean }, e?: Event) {
@@ -286,8 +286,8 @@ export function createMediaLoader(
 
         history: function (manual?: boolean) {
             let url: unknown;
-            let i: number;
-            let n: (HTMLElement & { href?: string | { baseVal?: string } }) | null;
+            let depth: number;
+            let node: (HTMLElement & { href?: string | { baseVal?: string } }) | null;
             if (!viewer.CNT || !viewer.TRG || chrome?.extension?.inIncognitoContext) return;
             if (manual) {
                 cfg.hz.history = !cfg.hz.history;
@@ -305,20 +305,20 @@ export function createMediaLoader(
                     album.in_history = !album.in_history;
                 }
             }
-            n = viewer.TRG;
-            i = 0;
+            node = viewer.TRG;
+            depth = 0;
             do {
-                if (n.localName !== "a") continue;
-                url = n.href;
+                if (node.localName !== "a") continue;
+                url = node.href;
                 if (url && typeof url === "object" && "baseVal" in url && url.baseVal)
                     url = url.baseVal;
                 break;
             } while (
-                ++i < 5 &&
-                (n = n.parentNode as
+                ++depth < 5 &&
+                (node = node.parentNode as
                     | (HTMLElement & { href?: string | { baseVal?: string } })
                     | null) &&
-                n.nodeType === 1
+                node.nodeType === 1
             );
             if (url) Port.send({ cmd: "history", url, manual: isManual });
         },
@@ -331,11 +331,16 @@ export function createMediaLoader(
             if (!img) return true;
             if (viewer.CNT && viewer.CNT !== viewer.IMG) return true;
             const orig = oImg || (img as HTMLImageElement);
-            const w = img.clientWidth;
-            const h = img.clientHeight;
-            const ow = orig.naturalWidth;
-            const oh = orig.naturalHeight;
-            if ((ow <= 64 && oh <= 64 && !isOverflow) || ow <= 1 || oh <= 1) return false;
+            const width = img.clientWidth;
+            const height = img.clientHeight;
+            const origWidth = orig.naturalWidth;
+            const origHeight = orig.naturalHeight;
+            if (
+                (origWidth <= 64 && origHeight <= 64 && !isOverflow) ||
+                origWidth <= 1 ||
+                origHeight <= 1
+            )
+                return false;
             if (isOverflow) {
                 const wr = img.getBoundingClientRect();
                 const owr = orig.getBoundingClientRect();
@@ -350,19 +355,23 @@ export function createMediaLoader(
             }
             if (img === orig) {
                 if (
-                    ow < 600 &&
-                    oh < 600 &&
-                    Math.abs(ow / 2 - (img.width || w)) < 8 &&
-                    Math.abs(oh / 2 - (img.height || h)) < 8
+                    origWidth < 600 &&
+                    origHeight < 600 &&
+                    Math.abs(origWidth / 2 - (img.width || width)) < 8 &&
+                    Math.abs(origHeight / 2 - (img.height || height)) < 8
                 )
                     return false;
             } else if (/^[^?#]+\.(?:gif|apng)(?:$|[?#])/.test(orig.src)) return true;
             const [topWinW, topWinH] = getTopWinSize();
-            if ((w >= ow || h >= oh) && Math.abs(ow / oh - w / h) <= 0.2) return false;
+            if (
+                (width >= origWidth || height >= origHeight) &&
+                Math.abs(origWidth / origHeight - width / height) <= 0.2
+            )
+                return false;
             const threshold = cfg.hz.zoomresized ?? 0;
             return (
-                (w < topWinW * 0.9 && 100 - (w * 100) / ow >= threshold) ||
-                (h < topWinH * 0.9 && 100 - (h * 100) / oh >= threshold)
+                (width < topWinW * 0.9 && 100 - (width * 100) / origWidth >= threshold) ||
+                (height < topWinH * 0.9 && 100 - (height * 100) / origHeight >= threshold)
             );
         },
 
@@ -409,9 +418,9 @@ export function createMediaLoader(
                     trg.IMGS_thumb = false;
                 }
                 if (cnt === img && !img.loaded && trg.IMGS_thumb !== false) {
-                    let inner_thumb: HTMLImageElement | null = null;
-                    let w: boolean | number;
-                    let h: number;
+                    let innerThumb: HTMLImageElement | null = null;
+                    let thumbOkWidth: boolean | number;
+                    let thumbHeight: number;
                     if (trg.IMGS_album) {
                         const album = cache.getAlbum(trg.IMGS_album) || [];
                         const albumEntry = album[album[0] as number] as
@@ -432,27 +441,30 @@ export function createMediaLoader(
                             (typeof trg.IMGS_MEDIA === "object" ? trg.IMGS_MEDIA?.src : undefined);
                         trg.IMGS_thumb = trgSrc || null;
                         if (!trg.IMGS_thumb && trg.childElementCount) {
-                            inner_thumb = trg.querySelector<HTMLImageElement>("img[src]");
-                            if (inner_thumb) trg.IMGS_thumb = inner_thumb.src;
+                            innerThumb = trg.querySelector<HTMLImageElement>("img[src]");
+                            if (innerThumb) trg.IMGS_thumb = innerThumb.src;
                         }
                     }
                     if (trg.IMGS_thumb === img.src) {
                         delete trg.IMGS_thumb;
                         delete trg.IMGS_thumb_ok;
                     } else if (typeof trg.IMGS_thumb === "string" && trg.IMGS_thumb) {
-                        w = true;
+                        thumbOkWidth = true;
                         if (!trg.IMGS_thumb_ok) {
-                            const thumb = (inner_thumb || trg) as HTMLImageElement;
-                            w = thumb.naturalWidth || thumb.clientWidth;
-                            h = thumb.naturalHeight || thumb.clientHeight;
+                            const thumb = (innerThumb || trg) as HTMLImageElement;
+                            thumbOkWidth = thumb.naturalWidth || thumb.clientWidth;
+                            thumbHeight = thumb.naturalHeight || thumb.clientHeight;
                             trg.IMGS_thumb_ok =
-                                Math.abs(img.naturalWidth / img.naturalHeight - w / h) <= 0.2;
-                            w =
-                                (w < 1024 || h < 1024) &&
-                                w < img.naturalWidth &&
-                                h < img.naturalHeight;
+                                Math.abs(
+                                    img.naturalWidth / img.naturalHeight -
+                                        thumbOkWidth / thumbHeight
+                                ) <= 0.2;
+                            thumbOkWidth =
+                                (thumbOkWidth < 1024 || thumbHeight < 1024) &&
+                                thumbOkWidth < img.naturalWidth &&
+                                thumbHeight < img.naturalHeight;
                         }
-                        if (w && trg.IMGS_thumb_ok && viewer.PREVIEW) {
+                        if (thumbOkWidth && trg.IMGS_thumb_ok && viewer.PREVIEW) {
                             viewer.PREVIEW.style.backgroundImage = `url("${encodeURI(trg.IMGS_thumb)}")`;
                             viewer.PREVIEW.classList.add("show");
                         }

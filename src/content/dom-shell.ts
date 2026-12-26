@@ -20,8 +20,44 @@ interface DomShellDeps {
     download(): void;
 }
 
+export interface DomShellViewer {
+    ROOT: HTMLElement;
+    DIV: HTMLElement & { curdeg: number; opacity?: string; cursor_hide?: () => void };
+    VID: HTMLVideoElement;
+    IMG: HTMLImageElement & { IMGS_?: boolean; IMGS_c?: boolean | string | string[] };
+    CNT: HTMLElement;
+    LDR: HTMLImageElement;
+    CUR: HTMLElement;
+    HVR: HTMLElement;
+    GLR: HTMLElement;
+    MSG: HTMLElement;
+    TBAR: HTMLElement;
+    HLP: HTMLAnchorElement;
+    PREVIEW: HTMLElement;
+    POSTVIEW: HTMLElement;
+    VIDEOJS: HTMLElement;
+    DBOX: Record<string, number>;
+    anim: { maxDelay: number; css?: string; [key: string]: number | string | undefined };
+    wh: { curW: number; curH: number; ldrW: number; ldrH: number };
+    state: number;
+    iFrame?: boolean;
+    resizeMode?: string;
+    gallery(): void;
+    runShortcutAction(action: string): void;
+    toggleFullscreen(): void;
+    content_onerror: EventListener;
+    content_onload: EventListener;
+    isVideo(): boolean;
+    setCursorHint(show: boolean): void;
+    resize(mode?: string | boolean): void;
+    createCAP(): void;
+    galleryClick: EventListener;
+    reset(): void;
+    [key: string]: unknown;
+}
+
 export function createDomShell(
-    viewer: Record<string, any>,
+    viewer: DomShellViewer,
     win: Window,
     doc: Document,
     { _, timers, rotate, copyImg, copyUrls, openTab, download }: DomShellDeps
@@ -62,17 +98,18 @@ export function createDomShell(
     }
 
     function computeStyles() {
+        const div = viewer.DIV!;
         viewer.DBOX = {};
-        viewer.DIV.style.border = "";
-        viewer.DIV.style.boxShadow = "";
+        div.style.border = "";
+        div.style.boxShadow = "";
 
-        const x: any = win.getComputedStyle(viewer.DIV);
+        const style = win.getComputedStyle(div) as CSSStyleDeclaration & Record<string, string>;
 
         // temporarely until EXT rule is updated
-        viewer.DIV.style.border = x.border;
-        viewer.DIV.style.boxShadow = x.boxShadow;
+        div.style.border = style.border;
+        div.style.boxShadow = style.boxShadow;
 
-        const y: Record<string, string> = {
+        const boxPropMap: Record<string, string> = {
             mt: "marginTop",
             mr: "marginRight",
             mb: "marginBottom",
@@ -86,55 +123,58 @@ export function createDomShell(
             pb: "paddingBottom",
             pl: "paddingLeft"
         };
-        let p: any;
-        for (const z in y) {
-            if (z[0] === "m") viewer.DBOX[z] = parseInt(x[y[z]], 10);
-            if (z[1] === "t" || z[1] === "b") {
-                p = z[1] + (z[0] === "p" ? "p" : "bm");
-                viewer.DBOX[p] = (viewer.DBOX[p] || 0) + parseInt(x[y[z]], 10);
+        let metricKey: string;
+        for (const shortKey in boxPropMap) {
+            const metricValue = parseInt(style[boxPropMap[shortKey]], 10);
+            if (shortKey[0] === "m") viewer.DBOX[shortKey] = metricValue;
+            if (shortKey[1] === "t" || shortKey[1] === "b") {
+                metricKey = shortKey[1] + (shortKey[0] === "p" ? "p" : "bm");
+                viewer.DBOX[metricKey] = (viewer.DBOX[metricKey] || 0) + metricValue;
             }
-            p = (z[1] === "l" || z[1] === "r" ? "w" : "h") + (z[0] === "m" ? "m" : "pb");
-            viewer.DBOX[p] = (viewer.DBOX[p] || 0) + parseInt(x[y[z]], 10);
+            metricKey =
+                (shortKey[1] === "l" || shortKey[1] === "r" ? "w" : "h") +
+                (shortKey[0] === "m" ? "m" : "pb");
+            viewer.DBOX[metricKey] = (viewer.DBOX[metricKey] || 0) + metricValue;
         }
         viewer.anim = {
             maxDelay: 0
         };
         const prop = "transition";
-        if (x[prop + "Property"]) {
-            p = /,\s*/;
-            p = [
-                x[prop + "Property"].split(p),
-                x[prop + "Duration"].replace(/initial/g, "0s").split(p)
+        if (style[prop + "Property"]) {
+            const sep = /,\s*/;
+            const parts: [string[], string[]] = [
+                style[prop + "Property"].split(sep),
+                style[prop + "Duration"].replace(/initial/g, "0s").split(sep)
             ];
-            viewer.anim.css = x[prop] || viewer.DIV.style[prop];
+            viewer.anim.css = style[prop] || div.style[prop];
             ["opacity", "left", "top", "width", "height"].forEach(function (el) {
-                var idx = p[0].indexOf(el),
-                    val = parseFloat(p[1][idx]) * 1e3;
+                const idx = parts[0].indexOf(el),
+                    val = parseFloat(parts[1][idx]) * 1e3;
                 if (val > 0 && idx > -1) {
                     viewer.anim[el] = val;
                     if (val > viewer.anim.maxDelay) viewer.anim.maxDelay = val;
-                    if (el === "opacity" && x.opacity)
-                        viewer.DIV.opacity = "" + Math.max(0.01, x.opacity);
+                    if (el === "opacity" && style.opacity)
+                        div.opacity = "" + Math.max(0.01, Number(style.opacity));
                 }
             });
         }
 
-        let s = win.getComputedStyle(viewer.CUR);
-        viewer.wh.curW = parseInt(s.width, 10) || viewer.wh.curW;
-        viewer.wh.curH = parseInt(s.height, 10) || viewer.wh.curH;
-        s = win.getComputedStyle(viewer.LDR);
-        viewer.wh.ldrW = parseInt(s.width, 10) || viewer.wh.ldrW;
-        viewer.wh.ldrH = parseInt(s.height, 10) || viewer.wh.ldrH;
+        let elemStyle = win.getComputedStyle(viewer.CUR!);
+        viewer.wh.curW = parseInt(elemStyle.width, 10) || viewer.wh.curW;
+        viewer.wh.curH = parseInt(elemStyle.height, 10) || viewer.wh.curH;
+        elemStyle = win.getComputedStyle(viewer.LDR!);
+        viewer.wh.ldrW = parseInt(elemStyle.width, 10) || viewer.wh.ldrW;
+        viewer.wh.ldrH = parseInt(elemStyle.height, 10) || viewer.wh.ldrH;
     }
 
-    function tbarClick(e: Event) {
-        const target = e.target instanceof Element ? e.target : null;
+    function tbarClick(event: Event) {
+        const target = event.target instanceof Element ? event.target : null;
         const action = target?.closest<HTMLElement>("[data-action]")?.dataset?.action;
-        if (e.type === "mousedown") {
-            if ("button" in e && e.button === 1 && action === "open") {
-                openTab(e);
+        if (event.type === "mousedown") {
+            if ("button" in event && event.button === 1 && action === "open") {
+                openTab(event);
             }
-            return pdsp(e);
+            return pdsp(event);
         }
 
         switch (action) {
@@ -160,13 +200,13 @@ export function createDomShell(
                 viewer.toggleFullscreen();
                 break;
             case "open":
-                openTab(e);
+                openTab(event);
                 break;
             case "copy":
-                copyUrls(e);
+                copyUrls(event);
                 break;
             case "copy_caption":
-                copyUrls(e, true);
+                copyUrls(event, true);
                 break;
             case "copy_image":
                 copyImg();
@@ -174,7 +214,7 @@ export function createDomShell(
             default:
                 break;
         }
-        pdsp(e);
+        pdsp(event);
     }
 
     function create() {
@@ -187,11 +227,11 @@ export function createDomShell(
         doc.documentElement.appendChild(viewer.ROOT);
 
         viewer.HLP = doc.createElement("a");
-        viewer.DIV = doc.createElement("div");
+        viewer.DIV = doc.createElement("div") as DomShellViewer["DIV"];
         viewer.VID = doc.createElement("video");
-        viewer.IMG = doc.createElement("img");
+        viewer.IMG = doc.createElement("img") as DomShellViewer["IMG"];
         viewer.CNT = viewer.IMG;
-        viewer.LDR = viewer.IMG.cloneNode(false);
+        viewer.LDR = viewer.IMG.cloneNode(false) as HTMLImageElement;
         viewer.CUR = doc.createElement("div");
         viewer.HVR = doc.createElement("div");
         viewer.GLR = doc.createElement("div");
@@ -241,22 +281,22 @@ export function createDomShell(
                 viewer.setCursorHint(false);
                 timers.clear("cursor_hide");
             };
-            viewer.DIV.addEventListener("mousemove", function (e: MouseEvent) {
+            viewer.DIV.addEventListener("mousemove", function (event: MouseEvent) {
                 if (
-                    !(e.target instanceof Node) ||
-                    !viewer.CNT.contains(e.target) ||
-                    (viewer.isVideo() && viewer.VIDEOJS.clientHeight - 35 < (e.offsetY || 0))
+                    !(event.target instanceof Node) ||
+                    !viewer.CNT.contains(event.target) ||
+                    (viewer.isVideo() && viewer.VIDEOJS.clientHeight - 35 < (event.offsetY || 0))
                 ) {
                     timers.clear("cursor_hide");
                     return;
                 }
                 viewer.CNT.style.cursor = "";
-                timers.setTimeout("cursor_hide", viewer.DIV.cursor_hide, idleDelay);
+                timers.setTimeout("cursor_hide", viewer.DIV.cursor_hide!, idleDelay);
             });
             viewer.DIV.addEventListener(
                 "mouseout",
-                function (e: MouseEvent) {
-                    if (e.target !== viewer.CNT) return;
+                function (event: MouseEvent) {
+                    if (event.target !== viewer.CNT) return;
                     timers.clear("cursor_hide");
                     viewer.CNT.style.cursor = "";
                 },
@@ -264,14 +304,14 @@ export function createDomShell(
             );
         } else if (idleDelay >= 0) viewer.IMG.style.cursor = "none";
 
-        viewer.DIV.addEventListener("dragstart", (e: Event) => pdsp(e, false), true);
+        viewer.DIV.addEventListener("dragstart", (event: Event) => pdsp(event, false), true);
         viewer.ROOT.addEventListener("fullscreenchange", () => {
             viewer.DIV.classList.toggle("fs", doc.fullscreenElement === viewer.ROOT);
             computeStyles();
             viewer.resize(viewer.resizeMode || false);
         });
 
-        const docEl = viewer.ROOT.shadowRoot;
+        const docEl = viewer.ROOT.shadowRoot!;
         docEl.appendChild(viewer.LDR);
         docEl.appendChild(viewer.DIV);
         docEl.appendChild(viewer.CUR);
@@ -283,12 +323,13 @@ export function createDomShell(
                 viewer.createCAP();
                 viewer.ROOT.style.display = "";
             })
-            .catch((e) => console.error(e));
+            .catch((err) => console.error(err));
 
         if (doc.querySelector("embed, object")) {
-            viewer.DIV.insertBefore(doc.createElement("iframe"), viewer.DIV.firstElementChild);
-            viewer.DIV.firstChild.style.cssText =
+            const iframe = doc.createElement("iframe");
+            iframe.style.cssText =
                 "z-index: -1; width: 100%; height: 100%; position: absolute; left: 0; top: 0; border: 0";
+            viewer.DIV.insertBefore(iframe, viewer.DIV.firstElementChild);
         }
 
         // mark over the hovered object
@@ -382,8 +423,8 @@ export function createDomShell(
         const btns = (cfg.hz.toolbarButtons ?? "")
             .toUpperCase()
             .split("")
-            .map((b: string) => buttonsMap[b] || null)
-            .filter((b): b is import("../types/config.ts").BuildNodeSpec => Boolean(b));
+            .map((btnKey: string) => buttonsMap[btnKey] || null)
+            .filter((btn): btn is import("../types/config.ts").BuildNodeSpec => Boolean(btn));
         buildNodes(viewer.DIV, [
             {
                 tag: "div",
@@ -391,7 +432,7 @@ export function createDomShell(
                 nodes: btns
             }
         ]);
-        viewer.TBAR = viewer.DIV.querySelector("#imagus-toolbar");
+        viewer.TBAR = viewer.DIV.querySelector("#imagus-toolbar")!;
         viewer.TBAR.addEventListener("click", tbarClick);
         viewer.TBAR.addEventListener("mousedown", tbarClick);
 

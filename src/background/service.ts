@@ -5,9 +5,65 @@ import { Keybindings } from "../common/keybindings.ts";
 import { LegacyKeys } from "../common/keybindings-legacy.ts";
 import { transformToAsync } from "./async_transform.ts";
 
-var manifest = chrome.runtime.getManifest();
-var cachedSieveRes: any[] = [],
-    cachedPrefs: Record<string, any> = {},
+const manifest = chrome.runtime.getManifest();
+interface ServiceGrant {
+    op: string;
+    url: string | RegExp;
+}
+
+interface ServiceSieveRule {
+    link?: string | RegExp;
+    img?: string | RegExp;
+    to?: string | string[];
+    res?: string | number | boolean | RegExp | RegExp[];
+    off?: boolean;
+    dc?: number;
+    note?: string;
+    [key: string]: unknown;
+}
+
+interface ServicePrefs {
+    hz?: {
+        grantUrlsEnabled?: boolean;
+        saveDir?: string;
+        toolbarButtons?: string;
+        [key: string]: unknown;
+    };
+    tls?: {
+        autoUpdateSieve?: boolean;
+        [key: string]: unknown;
+    };
+    sieve?: ServiceSieveRule[];
+    grants?: ServiceGrant[];
+    grantUrls?: ServiceGrant[];
+    keybindings?: unknown;
+    [key: string]: unknown;
+}
+
+interface PendingDownload {
+    msg: Record<string, unknown> & {
+        tabId?: number;
+        filename?: string;
+        alterDownload?: boolean;
+        pageDomain?: string;
+        linkDomain?: string;
+        fileDomain?: string;
+        [key: string]: unknown;
+    };
+    sendResponse?: (response?: unknown) => void;
+    suggested: boolean;
+    url: string;
+    blobUrl: string | null;
+}
+
+function errMsg(error: unknown): string {
+    return error instanceof Error
+        ? error.message
+        : String((error as { message?: unknown })?.message ?? error);
+}
+
+let cachedSieveRes: unknown[] = [],
+    cachedPrefs: ServicePrefs = {},
     asyncRequest = "";
 
 const platform = navigator.userAgent.includes("Firefox") ? "firefox" : "chrome";
@@ -40,7 +96,7 @@ chrome.tabs.onRemoved?.addListener((tabId) => {
     }
 });
 
-function sendTabMessage(tabId: number, message: any, options?: chrome.tabs.MessageSendOptions) {
+function sendTabMessage(tabId: number, message: unknown, options?: chrome.tabs.MessageSendOptions) {
     if (platform === "firefox" || userScriptPorts.size) {
         if (typeof options?.frameId === "number") {
             const port = userScriptPorts.get(`${tabId}:${options.frameId}`);
@@ -103,27 +159,30 @@ for (let key in scriptMessages) {
     scriptMessages[key] = _(key) || key;
 }
 
-var cfg = {
-    sessionGet: (keys?: any, callback?: (items: Record<string, any>) => void) => {
+const cfg = {
+    sessionGet: (
+        keys?: string | string[] | Record<string, unknown> | null,
+        callback?: (items: Record<string, unknown>) => void
+    ) => {
         return callback
             ? chrome.storage.session.get(keys, callback)
             : chrome.storage.session.get(keys);
     },
-    sessionSet: (items: Record<string, any>) => {
+    sessionSet: (items: Record<string, unknown>) => {
         return chrome.storage.session.set(items);
     },
     sessionRemove: (keys: string | string[]) => {
         return chrome.storage.session.remove(keys);
     },
     async get(
-        keys?: any,
-        callback?: (items: Record<string, any>) => void
-    ): Promise<Record<string, any>> {
-        const items: Record<string, any> = await chrome.storage.local.get(keys);
-        for (var key in items) {
+        keys?: string | string[] | Record<string, unknown> | null,
+        callback?: (items: Record<string, unknown>) => void
+    ): Promise<Record<string, unknown>> {
+        const items: Record<string, unknown> = await chrome.storage.local.get(keys);
+        for (const key in items) {
             try {
                 if (!items[key]) throw new Error();
-                items[key] = JSON.parse(items[key]);
+                items[key] = JSON.parse(items[key] as string);
             } catch {
                 delete items[key];
             }
@@ -131,8 +190,8 @@ var cfg = {
         callback?.(items);
         return items;
     },
-    async set(items: Record<string, any>, callback?: () => void): Promise<void> {
-        for (var key in items) {
+    async set(items: Record<string, unknown>, callback?: () => void): Promise<void> {
+        for (const key in items) {
             items[key] = JSON.stringify(items[key]);
         }
         await chrome.storage.local.set(items);
@@ -157,22 +216,25 @@ function withBaseURI(base: string, relative: string, secure?: boolean): string {
     }
 }
 
-async function updateSieve(local?: boolean, updateState?: boolean): Promise<any> {
-    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = await cfg.get([
+async function updateSieve(
+    local?: boolean,
+    updateState?: boolean
+): Promise<{ updated_sieve?: Record<string, ServiceSieveRule>; error?: string }> {
+    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = (await cfg.get([
         "sieveRepository",
         "sieve"
-    ]);
+    ])) as { sieve?: Record<string, ServiceSieveRule>; sieveRepository?: string };
     local = local || !sieveRepoUrl;
 
     try {
-        const response = await fetch(local ? "/data/sieve.json" : sieveRepoUrl);
+        const response = await fetch(local ? "/data/sieve.json" : sieveRepoUrl!);
         if (!response.ok) {
             throw new Error("HTTP " + response.status);
         }
 
-        let newSieve = await response.json();
+        let newSieve = (await response.json()) as Record<string, ServiceSieveRule>;
         if (curSieve) {
-            const merged: Record<string, any> = {};
+            const merged: Record<string, ServiceSieveRule> = {};
             // keep rules that starts with "_"
             for (let key in curSieve) {
                 if (key.startsWith("_")) {
@@ -201,13 +263,13 @@ async function updateSieve(local?: boolean, updateState?: boolean): Promise<any>
             manifest.name + ": Sieve updated from " + (local ? "local" : "remote") + " repository."
         );
         return { updated_sieve: newSieve };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.warn(
             manifest.name +
                 ": Sieve failed to update from " +
                 (local ? "local" : "remote") +
                 " repository! | ",
-            error.message
+            errMsg(error)
         );
 
         if (!local) {
@@ -217,31 +279,32 @@ async function updateSieve(local?: boolean, updateState?: boolean): Promise<any>
             }
         }
 
-        return { error: "Error. " + error.message };
+        return { error: "Error. " + errMsg(error) };
     }
 }
 
-function cacheSieve(newSieve: any) {
-    if (typeof newSieve === "string") newSieve = JSON.parse(newSieve);
-    else newSieve = JSON.parse(JSON.stringify(newSieve));
-    const cachedSieve: any[] = [];
+function cacheSieve(newSieve: unknown) {
+    const sieveMap = (
+        typeof newSieve === "string" ? JSON.parse(newSieve) : JSON.parse(JSON.stringify(newSieve))
+    ) as Record<string, ServiceSieveRule>;
+    const cachedSieve: ServiceSieveRule[] = [];
     cachedSieveRes = [];
 
-    for (var ruleName in newSieve) {
-        var rule = newSieve[ruleName];
+    for (const ruleName in sieveMap) {
+        const rule = sieveMap[ruleName];
         if ((!rule.link && !rule.img) || (rule.img && !rule.to && !rule.res)) continue;
         if (rule.off) {
             console.info(ruleName + " is off");
             continue;
         }
         try {
-            if (rule.res)
-                if (/^:\n/.test(rule.res)) {
+            if (typeof rule.res === "string" && rule.res)
+                if (rule.res.startsWith(":\n")) {
                     cachedSieveRes[cachedSieve.length] = rule.res.slice(2);
                     rule.res = 1;
                 } else {
                     if (rule.res.indexOf("\n") > -1) {
-                        var lines = rule.res.split(/\n+/);
+                        const lines = rule.res.split(/\n+/);
                         rule.res = RegExp(lines[0], "i");
                         if (lines[1]) rule.res = [rule.res, RegExp(lines[1], "i")];
                     } else rule.res = RegExp(rule.res, "i");
@@ -253,7 +316,11 @@ function cacheSieve(newSieve: any) {
             else console.info(ex);
             continue;
         }
-        if (rule.to && rule.to.indexOf("\n") > 0 && rule.to.indexOf(":\n") !== 0)
+        if (
+            typeof rule.to === "string" &&
+            rule.to.indexOf("\n") > 0 &&
+            rule.to.indexOf(":\n") !== 0
+        )
             rule.to = rule.to.split("\n");
         delete rule.note;
         cachedSieve.push(rule);
@@ -294,7 +361,14 @@ async function openEditSiteRule(tabUrl?: string) {
     if (domain) {
         url += `?filter=${encodeURIComponent(domain)}&expand=1`;
     }
-    const { screen }: Record<string, any> = await chrome.storage.local.get("screen");
+    const { screen } = (await chrome.storage.local.get("screen")) as {
+        screen?: {
+            availLeft: number;
+            availTop: number;
+            availWidth: number;
+            availHeight: number;
+        };
+    };
     const pos = screen
         ? {
               left: screen.availLeft + Math.round(screen.availWidth / 2),
@@ -306,13 +380,13 @@ async function openEditSiteRule(tabUrl?: string) {
     chrome.windows.create({ type: "popup", url, ...pos });
 }
 
-async function updatePrefs(prefs?: Record<string, any> | null, callback?: () => void) {
+async function updatePrefs(prefs?: Record<string, unknown> | null, callback?: () => void) {
     prefs = prefs || {};
 
-    const defaults: Record<string, any> = await (await fetch("/data/defaults.json")).json();
-    const storedPrefs: Record<string, any> = await cfg.get(Object.keys(defaults));
-    const newPrefs: Record<string, any> = {};
-    const changes: Record<string, any> = {};
+    const defaults: Record<string, unknown> = await (await fetch("/data/defaults.json")).json();
+    const storedPrefs: Record<string, unknown> = await cfg.get(Object.keys(defaults));
+    const newPrefs: Record<string, unknown> = {};
+    const changes: Record<string, unknown> = {};
 
     // LEGACY-KEYS: Shortcuts used to be stored as single keys in `keys`.  Convert them to
     // keybinding overrides when settings exported before the change are imported, and once
@@ -321,12 +395,12 @@ async function updatePrefs(prefs?: Record<string, any> | null, callback?: () => 
     if (prefs.keys && typeof prefs.keys === "object") {
         changes.keys = prefs.keys;
         if (prefs.keybindings === undefined) {
-            prefs.keybindings = LegacyKeys.toOverrides(prefs.keys);
+            prefs.keybindings = LegacyKeys.toOverrides(prefs.keys as Record<string, string>);
         }
     } else if (prefs.keybindings === undefined && storedPrefs.keybindings === undefined) {
         const { keys: storedKeys } = await cfg.get("keys");
         if (storedKeys) {
-            prefs.keybindings = LegacyKeys.toOverrides(storedKeys);
+            prefs.keybindings = LegacyKeys.toOverrides(storedKeys as Record<string, string>);
         }
     }
 
@@ -343,18 +417,24 @@ async function updatePrefs(prefs?: Record<string, any> | null, callback?: () => 
             if (Array.isArray(defaults[key])) {
                 newPrefs[key] = prefs[key] || storedPrefs[key] || defaults[key];
             } else {
-                newPrefs[key] = Object.assign({}, defaults[key], storedPrefs[key], prefs[key]);
-                for (let subKey in defaults[key]) {
+                const defObj = defaults[key] as Record<string, unknown>;
+                const mergedObj = Object.assign(
+                    {},
+                    defObj,
+                    storedPrefs[key] as Record<string, unknown> | undefined,
+                    prefs[key] as Record<string, unknown> | undefined
+                );
+                const cachedObj = cachedPrefs?.[key] as Record<string, unknown> | undefined;
+                for (let subKey in defObj) {
                     if (
-                        newPrefs[key][subKey] === undefined ||
-                        typeof newPrefs[key][subKey] !== typeof defaults[key][subKey]
+                        mergedObj[subKey] === undefined ||
+                        typeof mergedObj[subKey] !== typeof defObj[subKey]
                     ) {
-                        newPrefs[key][subKey] =
-                            cachedPrefs?.[key]?.[subKey] !== undefined
-                                ? cachedPrefs[key][subKey]
-                                : defaults[key][subKey];
+                        mergedObj[subKey] =
+                            cachedObj?.[subKey] !== undefined ? cachedObj[subKey] : defObj[subKey];
                     }
                 }
+                newPrefs[key] = mergedObj;
             }
         } else {
             let value = prefs[key] ?? storedPrefs[key] ?? defaults[key];
@@ -371,25 +451,25 @@ async function updatePrefs(prefs?: Record<string, any> | null, callback?: () => 
         }
     }
 
-    if (newPrefs.grants?.length > 0) {
-        let grants = newPrefs.grants || [];
-        let processedGrants = [];
-        for (let i = 0; i < grants.length; ++i) {
-            if (grants[i].op && grants[i].op !== ";") {
-                let url = grants[i].url;
-                if (grants[i].op.length === 2) {
+    const rawGrants = Array.isArray(newPrefs.grants) ? (newPrefs.grants as ServiceGrant[]) : [];
+    if (rawGrants.length > 0) {
+        const processedGrants: ServiceGrant[] = [];
+        for (let index = 0; index < rawGrants.length; ++index) {
+            if (rawGrants[index].op && rawGrants[index].op !== ";") {
+                let url = rawGrants[index].url;
+                if (rawGrants[index].op.length === 2) {
                     try {
-                        url = RegExp(url, "i");
-                    } catch (err: any) {
+                        url = RegExp(String(url), "i");
+                    } catch (err: unknown) {
                         console.warn(
                             manifest.name + ": invalid grant RegExp skipped:",
                             url,
-                            err?.message || err
+                            errMsg(err)
                         );
                         continue;
                     }
                 }
-                processedGrants.push({ op: grants[i].op, url });
+                processedGrants.push({ op: rawGrants[index].op, url });
             }
         }
         if (processedGrants.length) {
@@ -404,13 +484,13 @@ async function updatePrefs(prefs?: Record<string, any> | null, callback?: () => 
     if (!prefs.sieve && cachedPrefs?.sieve) {
         newPrefs.sieve = cachedPrefs.sieve;
     }
-    cachedPrefs = newPrefs;
+    cachedPrefs = newPrefs as ServicePrefs;
     if (prefs.sieve) {
         changes.sieve = typeof prefs.sieve === "string" ? JSON.parse(prefs.sieve) : prefs.sieve;
         cacheSieve(changes.sieve);
     }
     await cfg.set(changes);
-    await toggleIgnoreElementMenu(newPrefs?.hz?.grantUrlsEnabled);
+    await toggleIgnoreElementMenu(cachedPrefs?.hz?.grantUrlsEnabled);
     if (!prefs.sieve) {
         const data = await cfg.get("sieve");
         if (!data?.sieve) {
@@ -425,15 +505,30 @@ async function updatePrefs(prefs?: Record<string, any> | null, callback?: () => 
 }
 
 function onMessage(
-    message: any,
+    message: unknown,
     sender: chrome.runtime.MessageSender | null,
-    sendResponse: (response?: any) => void
+    sendResponse: (response?: unknown) => void
 ) {
-    let msg: any, context: any;
+    type MsgRecord = Record<string, unknown> & {
+        cmd?: string;
+        url?: string;
+        file?: string;
+        code?: string;
+        params?: Record<string, unknown>;
+        [key: string]: unknown;
+    };
+    let msg: MsgRecord,
+        context:
+            | { msg: MsgRecord; origin?: string; postMessage: (r?: unknown) => void }
+            | undefined;
     if (sender === null) {
-        msg = message;
+        msg = message as MsgRecord;
     } else {
-        context = { msg: message, origin: sender.url, postMessage: sendResponse };
+        context = {
+            msg: message as MsgRecord,
+            origin: sender.url,
+            postMessage: sendResponse
+        };
         msg = context.msg;
     }
     if (!msg.cmd) return;
@@ -452,7 +547,7 @@ function onMessage(
             return true;
 
         case "ignore_url":
-            grantUrlAdd(msg.grantString);
+            grantUrlAdd(msg.grantString as string | undefined);
             break;
 
         case "deinit_tabs":
@@ -463,32 +558,30 @@ function onMessage(
             if (!Array.isArray(msg.keys)) {
                 msg.keys = [msg.keys];
             }
-            cfg.get(msg.keys, function (data) {
-                context.postMessage({ cfg: data });
+            cfg.get(msg.keys as string[], function (data) {
+                context?.postMessage({ cfg: data });
             });
             return true;
         case "cfg_del":
             if (!Array.isArray(msg.keys)) {
                 msg.keys = [msg.keys];
             }
-            cfg.remove(msg.keys);
+            cfg.remove(msg.keys as string[]);
             break;
         case "getLocaleList":
             fetch("/data/locales.json")
                 .then((resp) => resp.text())
                 .then(function (resp) {
-                    context.postMessage(resp);
+                    context?.postMessage(resp);
                 });
             return true;
         case "savePrefs":
-            updatePrefs(msg.prefs)
-                .then(context.postMessage)
-                .catch((error) =>
-                    context.postMessage({ error: error.message || error.toString() })
-                );
+            updatePrefs(msg.prefs as Record<string, unknown> | undefined)
+                .then((res) => context?.postMessage(res))
+                .catch((error) => context?.postMessage({ error: errMsg(error) }));
             return true;
         case "update_sieve":
-            updateSieve(msg.local).then(context.postMessage);
+            updateSieve(msg.local as boolean | undefined).then((res) => context?.postMessage(res));
             return true;
         case "loadScripts":
             registerContentScripts();
@@ -499,12 +592,12 @@ function onMessage(
         case "history":
             if (chrome.extension?.inIncognitoContext || sender?.tab?.incognito) break;
             if (msg.manual) {
-                chrome.history.getVisits({ url: msg.url }, function (hv) {
-                    if (hv.length) chrome.history.deleteUrl({ url: msg.url });
-                    else chrome.history.addUrl({ url: msg.url });
+                chrome.history.getVisits({ url: msg.url ?? "" }, function (hv) {
+                    if (hv.length) chrome.history.deleteUrl({ url: msg.url ?? "" });
+                    else chrome.history.addUrl({ url: msg.url ?? "" });
                 });
             } else {
-                chrome.history.addUrl({ url: msg.url });
+                chrome.history.addUrl({ url: msg.url ?? "" });
             }
             break;
         case "options":
@@ -515,7 +608,7 @@ function onMessage(
             break;
 
         case "get_file":
-            fetch(`${chrome.runtime.getURL(message.file)}`)
+            fetch(`${chrome.runtime.getURL(msg.file ?? "")}`)
                 .then((r) => r.text())
                 .then((text) => sendResponse(text))
                 .catch(() => sendResponse(null));
@@ -524,10 +617,10 @@ function onMessage(
         case "transform_to_async":
             try {
                 if (!asyncRequest) throw new Error("Async request code not loaded");
-                let code = transformToAsync(msg.code);
+                let code = transformToAsync(msg.code ?? "");
                 sendResponse({ code: asyncRequest + code });
-            } catch (error: any) {
-                sendResponse({ error: error.message });
+            } catch (error: unknown) {
+                sendResponse({ error: errMsg(error) });
             }
             break;
 
@@ -539,22 +632,40 @@ function onMessage(
 
         case "to_frame":
             if (sender?.tab?.id !== undefined)
-                sendTabMessage(sender.tab.id, msg, { frameId: msg.frameId });
+                sendTabMessage(sender.tab.id, msg, { frameId: msg.frameId as number | undefined });
             break;
 
         case "open":
             openUrl(msg, sender);
             break;
         case "resolve": {
-            const data: any = {
+            const params = msg.params as Record<string | number, unknown> & {
+                rule: {
+                    id: number;
+                    req_res?: unknown;
+                    skip_resolve?: boolean;
+                    loop_param?: string;
+                };
+                url?: string[];
+                length: number;
+                _?: string;
+                base?: string;
+            };
+            const data: {
+                cmd: "resolved";
+                id: unknown;
+                m: unknown;
+                noloop?: boolean;
+                params: typeof params;
+            } = {
                 cmd: "resolved",
                 id: msg.id,
                 m: null,
-                params: msg.params
+                params
             };
             const rule = cachedPrefs.sieve?.[data.params.rule.id];
             if (!rule) {
-                context.postMessage(data);
+                context?.postMessage(data);
                 return;
             }
 
@@ -563,25 +674,26 @@ function onMessage(
             }
             if (data.params.rule.skip_resolve) {
                 data.params.url = [""];
-                context.postMessage(data);
+                context?.postMessage(data);
                 return;
             }
 
-            const urlParts = /([^\s]+)(?: +:(.+)?)?/.exec(msg.url);
+            const urlParts = /([^\s]+)(?: +:(.+)?)?/.exec(msg.url ?? "");
             if (!urlParts) {
-                context.postMessage(data);
+                context?.postMessage(data);
                 return;
             }
-            msg.url = urlParts[1];
+            const resolvedUrl = urlParts[1];
+            msg.url = resolvedUrl;
             let postData = urlParts[2] || null;
 
             if (rule.res === 1) {
                 data.m = true;
                 data.params._ = "";
-                data.params.url = [urlParts[1], postData];
+                data.params.url = [resolvedUrl, postData ?? ""];
             }
 
-            fetch(msg.url, {
+            fetch(resolvedUrl, {
                 method: postData ? "POST" : "GET",
                 body: postData,
                 headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
@@ -589,7 +701,7 @@ function onMessage(
                 .then((fetchResp) => {
                     const contentType = fetchResp.headers.get("Content-Type");
                     if (/^(image|video|audio)\//i.test(contentType || "")) {
-                        data.m = msg.url;
+                        data.m = resolvedUrl;
                         data.noloop = true;
                         console.warn(
                             chrome.runtime.getManifest().name +
@@ -597,7 +709,7 @@ function onMessage(
                                 data.params.rule.id +
                                 " matched against an image file"
                         );
-                        context.postMessage(data);
+                        context?.postMessage(data);
                         return null;
                     }
                     return fetchResp.text();
@@ -608,44 +720,47 @@ function onMessage(
                     const baseHrefMatch = /<base\s+href\s*=\s*("[^"]+"|'[^']+')/.exec(base);
                     base = baseHrefMatch
                         ? withBaseURI(
-                              msg.url,
+                              resolvedUrl,
                               baseHrefMatch[1].slice(1, -1).replace(/&amp;/g, "&"),
                               true
                           )
-                        : msg.url;
+                        : resolvedUrl;
 
                     if (rule.res === 1) {
                         data.params._ = body;
                         data.params.base = base.replace(/(\/)[^/]*(?:[?#].*)*$/, "$1");
-                        context.postMessage(data);
+                        context?.postMessage(data);
                         return;
                     }
 
-                    let patterns = cachedSieveRes[data.params.rule.id];
-                    patterns = Array.isArray(patterns) ? patterns : [patterns];
-                    patterns = patterns.map((pattern: any) => {
-                        const source = pattern.source || pattern;
+                    const rawPatterns = cachedSieveRes[data.params.rule.id];
+                    const patternList = (
+                        Array.isArray(rawPatterns) ? rawPatterns : [rawPatterns]
+                    ) as Array<RegExp | string>;
+                    const patterns = patternList.map((pattern: RegExp | string) => {
+                        const source = typeof pattern === "string" ? pattern : pattern.source;
                         if (!source.includes("$")) return pattern;
-                        let group = data.params.length;
-                        group = Array.from({ length: group }, (_, i) => i).join("|");
-                        group = RegExp("([^\\\\]?)\\$(" + group + ")", "gi");
-                        group = group.test(source)
-                            ? source.replace(group, (match: string, pre: string, idx: any) => {
-                                  return idx < data.params.length && pre !== "\\"
+                        const groupCount = data.params.length;
+                        const groupIndices = Array.from({ length: groupCount }, (_, i) => i).join(
+                            "|"
+                        );
+                        const groupRx = RegExp("([^\\\\]?)\\$(" + groupIndices + ")", "gi");
+                        const replaced = groupRx.test(source)
+                            ? source.replace(groupRx, (match: string, pre: string, idx: string) => {
+                                  const idxNum = Number(idx);
+                                  const val = data.params[idxNum];
+                                  return idxNum < data.params.length && pre !== "\\"
                                       ? pre +
-                                            (data.params[idx]
-                                                ? data.params[idx].replace(
-                                                      /[/\\^$.+*?|(){}[\]-]/g,
-                                                      "\\$&"
-                                                  )
+                                            (typeof val === "string"
+                                                ? val.replace(/[/\\^$.+*?|(){}[\]-]/g, "\\$&")
                                                 : "")
                                       : match;
                               })
                             : source;
-                        return typeof pattern === "string" ? group : RegExp(group, "i");
+                        return typeof pattern === "string" ? replaced : RegExp(replaced, "i");
                     });
 
-                    let match = patterns[0].exec(body);
+                    let match = (patterns[0] as RegExp).exec(body);
                     if (match) {
                         const loopParam = data.params.rule.loop_param;
                         let matchedUrl = match[1] ?? match[0];
@@ -661,13 +776,18 @@ function onMessage(
                             }
                         }
                         data.m = withBaseURI(base, matchedUrl.replace(/&amp;/g, "&"));
-                        if (
-                            (match[2] && (match = match.slice(1))) ||
-                            (patterns[1] && (match = patterns[1].exec(body)))
-                        ) {
+                        let capMatch: string[] | null = null;
+                        if (match[2]) {
+                            capMatch = match.slice(1);
+                        } else if (patterns[1]) {
+                            capMatch = (patterns[1] as RegExp).exec(body);
+                        }
+                        if (capMatch) {
                             data.m = [
                                 data.m,
-                                match.filter((val: any, idx: number) => idx && val).join(" - ")
+                                capMatch
+                                    .filter((val: unknown, idx: number) => idx && val)
+                                    .join(" - ")
                             ];
                         }
                     } else {
@@ -677,14 +797,14 @@ function onMessage(
                                 data.params.rule.id
                         );
                     }
-                    context.postMessage(data);
+                    context?.postMessage(data);
                 })
                 .catch((err) => {
                     console.warn(
-                        chrome.runtime.getManifest().name + ": resolve failed for " + msg.url,
+                        chrome.runtime.getManifest().name + ": resolve failed for " + resolvedUrl,
                         err
                     );
-                    context.postMessage(data);
+                    context?.postMessage(data);
                 });
             return true;
         }
@@ -715,22 +835,22 @@ function sanitizeFilename(filename: string): string {
     );
 }
 
-function getDownloadDirectory(msg: any): string {
+function getDownloadDirectory(msg: Record<string, unknown>): string {
     let dir = (cachedPrefs?.hz?.saveDir ?? "").trim();
     if (!dir) return "";
 
-    if (msg.pageDomain) {
+    if (typeof msg.pageDomain === "string" && msg.pageDomain) {
         dir = dir.replace(/\{page_domain\}/gi, msg.pageDomain);
     }
-    if (msg.linkDomain) {
+    if (typeof msg.linkDomain === "string" && msg.linkDomain) {
         dir = dir.replace(/\{link_domain\}/gi, msg.linkDomain);
     }
-    if (msg.fileDomain) {
+    if (typeof msg.fileDomain === "string" && msg.fileDomain) {
         dir = dir.replace(/\{file_domain\}/gi, msg.fileDomain);
     }
 
     const now = new Date();
-    dir = dir.replace(/\{Y\}/gi, now.getFullYear());
+    dir = dir.replace(/\{Y\}/gi, String(now.getFullYear()));
     dir = dir.replace(/\{M\}/gi, String(now.getMonth() + 1).padStart(2, "0"));
     dir = dir.replace(/\{D\}/gi, String(now.getDate()).padStart(2, "0"));
 
@@ -745,23 +865,30 @@ function getDownloadDirectory(msg: any): string {
 const mediaFileExtension =
     /\.(?:jpe?g|jfif|png|apng|gif|webp|avif|heic|heif|bmp|svg|tiff?|ico|mp4|m4v|webm|mov|mkv|ogv|avi|mp3|m4a|aac|ogg|oga|opus|flac|wav)$/i;
 
-const downloadItems: Record<number, any> = {};
-const pendingDownloads: any[] = [];
-async function download(msg: any, tab: any, sendResponse?: (response?: any) => void) {
-    if (!msg.url) return;
+const downloadItems: Record<number, PendingDownload> = {};
+const pendingDownloads: PendingDownload[] = [];
+async function download(
+    msg: Record<string, unknown>,
+    tab: chrome.tabs.Tab | undefined,
+    sendResponse?: (response?: unknown) => void
+) {
+    const url = typeof msg.url === "string" ? msg.url : "";
+    if (!url) return;
 
-    const ext = msg.priorityExt ?? msg.ext;
-    const filenameHasExtension = mediaFileExtension.test(msg.filename?.trim() ?? "");
+    const ext = (msg.priorityExt ?? msg.ext) as string | undefined;
+    const rawFilename = typeof msg.filename === "string" ? msg.filename : "";
+    const urlName = typeof msg.urlName === "string" ? msg.urlName : "";
+    const filenameHasExtension = mediaFileExtension.test(rawFilename.trim());
 
-    let filename =
-        msg.filename && ext && !filenameHasExtension
-            ? `${msg.filename}.${ext}`
-            : msg.filename || msg.urlName;
+    let filename: string | undefined =
+        rawFilename && ext && !filenameHasExtension
+            ? `${rawFilename}.${ext}`
+            : rawFilename || urlName;
 
     const dir = getDownloadDirectory(msg);
     if (dir && platform === "firefox") {
         if (!filename) {
-            filename = (await getFilenameFromHeaders(msg.url)) || getFilenameFromUrl(msg.url);
+            filename = (await getFilenameFromHeaders(url)) || getFilenameFromUrl(url);
         }
 
         filename = filename && sanitizeFilename(filename);
@@ -774,22 +901,28 @@ async function download(msg: any, tab: any, sendResponse?: (response?: any) => v
 
     const blobUrl =
         msg.blob && typeof URL.createObjectURL === "function"
-            ? URL.createObjectURL(msg.blob)
+            ? URL.createObjectURL(msg.blob as Blob)
             : null;
-    const params: any = {
-        url: blobUrl || msg.url,
+    const params: chrome.downloads.DownloadOptions & { incognito?: boolean } = {
+        url: blobUrl || url,
         filename: filename || undefined,
         conflictAction: "uniquify"
     };
 
-    if (platform === "firefox") {
+    if (platform === "firefox" && tab) {
         params.incognito = tab.incognito;
     }
 
-    msg.tabId = tab.id;
+    msg.tabId = tab?.id;
     msg.filename = filename;
     msg.ext = undefined;
-    const pending = { msg, sendResponse, suggested: false, url: params.url, blobUrl };
+    const pending: PendingDownload = {
+        msg: msg as PendingDownload["msg"],
+        sendResponse,
+        suggested: false,
+        url: params.url,
+        blobUrl
+    };
     pendingDownloads.push(pending);
 
     if (cachedPrefs?.hz?.saveDir) {
@@ -798,11 +931,11 @@ async function download(msg: any, tab: any, sendResponse?: (response?: any) => v
     let id;
     try {
         id = await chrome.downloads.download(params);
-    } catch (error: any) {
+    } catch (error: unknown) {
         const idx = pendingDownloads.indexOf(pending);
         if (idx !== -1) pendingDownloads.splice(idx, 1);
         if (blobUrl) URL.revokeObjectURL(blobUrl);
-        console.warn(manifest.name + ": download failed:", error?.message || error);
+        console.warn(manifest.name + ": download failed:", errMsg(error));
         sendResponse?.({ cmd: "download_failed" });
         disableRenaming();
         return;
@@ -870,7 +1003,7 @@ function suggestName(
 
         // request alternative download method
         msg.alterDownload = true;
-        sendTabMessage(msg.tabId, msg);
+        if (msg.tabId !== undefined) sendTabMessage(msg.tabId, msg);
         if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
         delete downloadItems[item.id];
         disableRenaming();
@@ -880,7 +1013,7 @@ function suggestName(
     const dir = getDownloadDirectory(msg);
     const fn = msg.filename || item.filename;
     suggest({
-        filename: fn ? (dir ? `${dir}/${fn}` : fn) : undefined,
+        filename: fn ? (dir ? `${dir}/${fn}` : fn) : "",
         conflictAction: "uniquify"
     });
     entry.suggested = true;
@@ -903,7 +1036,7 @@ chrome.downloads.onChanged.addListener(function (delta) {
 
         // request alternative download method
         msg.alterDownload = true;
-        sendResponse(msg);
+        sendResponse?.(msg);
         if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
         delete downloadItems[delta.id];
         disableRenaming();
@@ -912,7 +1045,7 @@ chrome.downloads.onChanged.addListener(function (delta) {
         if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
         delete downloadItems[delta.id];
         disableRenaming();
-        sendResponse({
+        sendResponse?.({
             cmd: delta.state?.current === "complete" ? "download_done" : "download_failed"
         });
     }
@@ -959,8 +1092,8 @@ async function doRegisterContentScripts() {
                 js: [{ file: "content/content.js" }]
             }
         ]);
-    } catch (error: any) {
-        if (/is already registered|Duplicate script ID/.test(error?.message)) {
+    } catch (error: unknown) {
+        if (/is already registered|Duplicate script ID/.test(errMsg(error))) {
             return;
         }
         console.error("Failed to register user scripts:", error);
@@ -983,7 +1116,9 @@ async function autoUpdateSieve(alarm?: chrome.alarms.Alarm) {
         await chrome.alarms.create(ALARM_ID, { periodInMinutes: 60 });
     }
 
-    let { sieveUpdateNext } = (await cfg.get("sieveUpdateNext")) || {};
+    let { sieveUpdateNext } = ((await cfg.get("sieveUpdateNext")) || {}) as {
+        sieveUpdateNext?: number;
+    };
     const now = Date.now();
 
     if (sieveUpdateNext && sieveUpdateNext <= now) {
@@ -999,7 +1134,10 @@ async function autoUpdateSieve(alarm?: chrome.alarms.Alarm) {
     }
 }
 
-function initTab(sender: chrome.runtime.MessageSender, sendResponse?: (response?: any) => void) {
+function initTab(
+    sender: chrome.runtime.MessageSender,
+    sendResponse?: (response?: unknown) => void
+) {
     const resp = {
         cmd: "hello",
         isIframe: !!sender.frameId,
@@ -1032,7 +1170,7 @@ function initTab(sender: chrome.runtime.MessageSender, sendResponse?: (response?
 
 async function sendStatus(
     sender: chrome.runtime.MessageSender,
-    sendResponse: (response?: any) => void
+    sendResponse: (response?: unknown) => void
 ) {
     const resp = {
         cmd: grantsIsBlocked(sender.tab?.url) ? "disable" : "enable",
@@ -1077,9 +1215,12 @@ async function toggleTab(tab: chrome.tabs.Tab) {
     });
 }
 
-function openUrl(msg: any, sender: chrome.runtime.MessageSender | null) {
+function openUrl(
+    msg: { url?: string | string[]; tab?: Record<string, unknown>; [key: string]: unknown },
+    sender: chrome.runtime.MessageSender | null
+) {
     const urls = Array.isArray(msg.url) ? msg.url : [msg.url];
-    const active = msg.active !== undefined ? msg.active : !msg.nf;
+    const active = msg.active !== undefined ? Boolean(msg.active) : !msg.nf;
     for (const url of urls) {
         if (!url || typeof url !== "string") continue;
         if (msg.inWindow) {
@@ -1087,10 +1228,10 @@ function openUrl(msg: any, sender: chrome.runtime.MessageSender | null) {
                 .create({
                     type: "popup",
                     url: url,
-                    top: msg.top,
-                    left: msg.left,
-                    width: msg.width,
-                    height: msg.height
+                    top: msg.top as number | undefined,
+                    left: msg.left as number | undefined,
+                    width: msg.width as number | undefined,
+                    height: msg.height as number | undefined
                 })
                 .catch(() => {
                     chrome.windows.create({
@@ -1118,14 +1259,14 @@ function grantsIsBlocked(url?: string): boolean {
 }
 
 // disable Imagus on an elements with the given URL
-async function grantUrlAdd(str: any) {
+async function grantUrlAdd(str: string | null | undefined) {
     if (!str) return;
-    let { grantUrls } = await cfg.get("grantUrls");
-    grantUrls ||= [];
+    const stored = (await cfg.get("grantUrls")) as { grantUrls?: ServiceGrant[] };
+    const grantUrls = stored.grantUrls ?? [];
 
-    str = /(!{1,2}):(.+)/.exec(str);
-    if (!str) return;
-    grantUrls.push({ op: str[1], url: str[2] });
+    const match = /(!{1,2}):(.+)/.exec(str);
+    if (!match) return;
+    grantUrls.push({ op: match[1], url: match[2] });
     await updatePrefs({ grantUrls: grantUrls });
     deinitTabs();
 }
@@ -1140,28 +1281,29 @@ async function grantsAdd(url?: string) {
         return;
     }
     if (!origin || origin === "null") return;
-    let { grants } = await cfg.get("grants");
-    grants ||= [];
+    const stored = (await cfg.get("grants")) as { grants?: ServiceGrant[] };
+    const grants = stored.grants ?? [];
 
     grants.push({ op: "!", url: origin + "/" });
     await updatePrefs({ grants: grants });
 }
 
 // enable Imagus on the given URL
-async function grantsRemove(url: any) {
+async function grantsRemove(url: string | URL | null | undefined) {
     if (!url) return;
+    let parsed: URL;
     try {
-        url = new URL(url);
+        parsed = new URL(url);
     } catch {
         return;
     }
-    if (!url.host || url.origin === "null") return;
-    let { grants } = await cfg.get("grants");
-    grants ||= [];
+    if (!parsed.host || parsed.origin === "null") return;
+    const stored = (await cfg.get("grants")) as { grants?: ServiceGrant[] };
+    let grants = stored.grants ?? [];
 
     grants = grants.filter(
-        (grant: any) =>
-            (grant.url !== url.host + "/" && grant.url !== url.origin + "/") ||
+        (grant) =>
+            (grant.url !== parsed.host + "/" && grant.url !== parsed.origin + "/") ||
             grant.op.length > 1 ||
             grant.op[0] !== "!"
     );
@@ -1211,8 +1353,12 @@ chrome.runtime.onInstalled.addListener(function (e) {
     if (e.reason === "update") {
         registerContentScripts();
         if (e.previousVersion === "2026.11.29") {
-            cfg.get(["keys", "hz"], async ({ keys, hz }: Record<string, any>) => {
-                const patch: Record<string, any> = {};
+            cfg.get(["keys", "hz"], async (res) => {
+                const { keys, hz } = res as {
+                    keys?: Record<string, unknown>;
+                    hz?: Record<string, unknown>;
+                };
+                const patch: Record<string, unknown> = {};
                 if (keys) {
                     keys.hz_fullSpace = "";
                     patch.keys = keys;

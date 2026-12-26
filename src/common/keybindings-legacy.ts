@@ -64,8 +64,8 @@ export const LegacyKeys = (() => {
         const key = (name: string): string | null =>
             (typeof merged[name] === "string" && merged[name].trim()) || null;
         const prefixed = (prefix: string, name: string): string | null => {
-            const k = key(name);
-            return k ? prefix + k : null;
+            const keyName = key(name);
+            return keyName ? prefix + keyName : null;
         };
 
         // The old open-tab handler picked the tab type from the event: Shift chose a background

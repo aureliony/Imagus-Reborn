@@ -60,13 +60,13 @@ export function createCursorMethods(
         },
 
         setCursorHint: function (
-            e?: MouseEvent | Event | false | null,
+            event?: MouseEvent | Event | false | null,
             target?: Element | null,
             state?: string
         ) {
             const cursorHintsEnabled =
                 state === "zoom" ? cfg?.hz?.cursorHintsOnHovered : cfg?.hz?.cursorHints;
-            if (!cursorHintsEnabled || e === false || target?.nodeName === "IFRAME") {
+            if (!cursorHintsEnabled || event === false || target?.nodeName === "IFRAME") {
                 viewer.CUR?.classList.remove("show");
                 if (viewer.CUR) viewer.CUR.textContent = "";
                 return;
@@ -75,17 +75,24 @@ export function createCursorMethods(
             if (!viewer.CUR) return;
 
             const [winW, winH] = getWinSize();
-            const mouseEv = e && "clientX" in e ? e : null;
-            const x = mouseEv?.clientX !== undefined ? mouseEv.clientX : viewer.x;
-            const y = mouseEv?.clientY !== undefined ? mouseEv.clientY : viewer.y;
-            if (x === undefined || y === undefined || x < 0 || x >= winW || y < 0 || y >= winH) {
+            const mouseEv = event && "clientX" in event ? event : null;
+            const posX = mouseEv?.clientX !== undefined ? mouseEv.clientX : viewer.x;
+            const posY = mouseEv?.clientY !== undefined ? mouseEv.clientY : viewer.y;
+            if (
+                posX === undefined ||
+                posY === undefined ||
+                posX < 0 ||
+                posX >= winW ||
+                posY < 0 ||
+                posY >= winH
+            ) {
                 viewer.CUR.classList.remove("show");
                 return;
             }
 
-            const activeEv = e?.type ? e : viewer.lastEvent;
+            const activeEv = event?.type ? event : viewer.lastEvent;
             target ||=
-                getElementFromPoint(x, y) ||
+                getElementFromPoint(posX, posY) ||
                 (activeEv?.target instanceof Element ? activeEv.target : null);
             const isTrgHover =
                 state === "zoom" || (!viewer.fullZm && viewer.lastTRGStyle.cursor !== null);
@@ -149,8 +156,8 @@ export function createCursorMethods(
                 viewer.CUR.classList.contains("key");
             if (hoverHint) {
                 const loaderPos = computeLoaderLayout({
-                    x,
-                    y,
+                    x: posX,
+                    y: posY,
                     winW,
                     winH,
                     ldrW: viewer.wh.ldrW,
@@ -163,8 +170,8 @@ export function createCursorMethods(
                 viewer.CUR.style.top = loaderPos.top + (viewer.wh.ldrH - viewer.wh.curH) / 2 + "px";
             } else {
                 viewer.CUR.style.left =
-                    (x + viewer.wh.curW + 10 <= winW ? x + 10 : x - viewer.wh.curW - 0) + "px";
-                viewer.CUR.style.top = Math.max(0, Math.min(y, winH - viewer.wh.curH)) + "px";
+                    (posX + viewer.wh.curW + 10 <= winW ? posX + 10 : posX - viewer.wh.curW) + "px";
+                viewer.CUR.style.top = Math.max(0, Math.min(posY, winH - viewer.wh.curH)) + "px";
             }
         }
     };

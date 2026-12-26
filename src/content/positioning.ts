@@ -57,13 +57,13 @@ export function computePopupLayout({
     isHelperTarget = false,
     capPos = 0
 }: PopupLayoutInput) {
-    let w = width;
-    let h = height;
+    let outWidth = width;
+    let outHeight = height;
     let rSide = winW - x;
     let bSide = winH - y;
 
     if (rot) {
-        [w, h] = [h, w];
+        [outWidth, outHeight] = [outHeight, outWidth];
     }
     if (placement === 3 && tbox) {
         x = tbox.left;
@@ -72,17 +72,17 @@ export function computePopupLayout({
         bSide = winH - tbox.bottom;
     }
 
-    const ratio = w / h;
+    const ratio = outWidth / outHeight;
     const lrMax = Math.max(rSide, x);
     const tbMax = Math.max(bSide, y);
     const useFullSpace = fullspace || placement === 2;
     const wBor = dbox.wm + (rot ? dbox.hpb : dbox.wpb);
     const hBor = dbox.hm + (rot ? dbox.wpb : dbox.hpb) + capHeight;
 
-    let wImageAreaMin = Math.min(w, (useFullSpace ? winW : lrMax) - wBor);
-    let wImageWinMin = Math.min(w, winW - wBor);
-    let hImageWinMin = Math.min(h, winH - hBor);
-    let hImageAreaMin = Math.min(h, (useFullSpace ? winH : tbMax) - hBor);
+    let wImageAreaMin = Math.min(outWidth, (useFullSpace ? winW : lrMax) - wBor);
+    let wImageWinMin = Math.min(outWidth, winW - wBor);
+    let hImageWinMin = Math.min(outHeight, winH - hBor);
+    let hImageAreaMin = Math.min(outHeight, (useFullSpace ? winH : tbMax) - hBor);
 
     if (scaleUp) {
         wImageAreaMin = wImageWinMin = winW - wBor;
@@ -96,15 +96,15 @@ export function computePopupLayout({
     else wImageWinMin = tmp;
 
     if (wImageWinMin > wImageAreaMin) {
-        w = Math.floor(wImageWinMin);
-        h = Math.ceil(hImageAreaMin);
+        outWidth = Math.floor(wImageWinMin);
+        outHeight = Math.ceil(hImageAreaMin);
     } else {
-        w = Math.floor(wImageAreaMin);
-        h = Math.ceil(hImageWinMin);
+        outWidth = Math.floor(wImageAreaMin);
+        outHeight = Math.ceil(hImageWinMin);
     }
 
-    const boxW = w + wBor;
-    const boxH = h + hBor;
+    const boxW = outWidth + wBor;
+    const boxH = outHeight + hBor;
     let dist: number | false = !isHelperTarget && minPopupDistance;
     let placeVertically: boolean | null = null;
     let left;
@@ -181,7 +181,7 @@ export function computePopupLayout({
     top = top < 0 ? 0 : top > winH - boxH ? winH - boxH : top;
     if (capHeight && !capPos) top += capHeight;
     if (rot) {
-        [w, h] = [h, w];
+        [outWidth, outHeight] = [outHeight, outWidth];
         const shift = (boxW - boxH) / 2;
         left += shift;
         top -= shift;
@@ -190,8 +190,8 @@ export function computePopupLayout({
     return {
         left: Math.floor(left),
         top: Math.floor(top),
-        width: Math.floor(w),
-        height: Math.ceil(h)
+        width: Math.floor(outWidth),
+        height: Math.ceil(outHeight)
     };
 }
 

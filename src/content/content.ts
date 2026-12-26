@@ -38,7 +38,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
 (function (win: Window & typeof globalThis, doc: Document) {
     if (!doc || doc instanceof win.HTMLDocument === false) return;
-    var imgDoc = doc.images && doc.images.length === 1 && doc.images[0];
+    const imgDoc = doc.images && doc.images.length === 1 && doc.images[0];
     if (imgDoc && imgDoc.parentNode === doc.body && imgDoc.src === win.location.href) return;
 
     // handle direct video links
@@ -57,8 +57,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
     }
 
     async function transformToAsync(code: string): Promise<string> {
-        const m = /\bXMLHttpRequest\b[\s\S]+\.open\(.+,.+,/.exec(code);
-        if (!cfg.hz.asyncRules || !m) return code;
+        const match = /\bXMLHttpRequest\b[\s\S]+\.open\(.+,.+,/.exec(code);
+        if (!cfg.hz.asyncRules || !match) return code;
 
         const result = (await sendRuntimeMessage({ cmd: "transform_to_async", code })) as
             | { error?: string; code?: string }
@@ -253,13 +253,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
         },
 
         convertSieveRegexes: function () {
-            const s = cfg.sieve;
-            if (!Array.isArray(s) || !s.length || typeof (s[0].link || s[0].img) !== "string")
+            const sieveList = cfg.sieve;
+            if (
+                !Array.isArray(sieveList) ||
+                !sieveList.length ||
+                typeof (sieveList[0].link || sieveList[0].img) !== "string"
+            )
                 return;
-            let i = s.length;
-            while (i--) {
-                if (typeof s[i].link === "string") s[i].link = RegExp(s[i].link as string, "i");
-                if (typeof s[i].img === "string") s[i].img = RegExp(s[i].img as string, "i");
+            let index = sieveList.length;
+            while (index--) {
+                if (typeof sieveList[index].link === "string")
+                    sieveList[index].link = RegExp(sieveList[index].link as string, "i");
+                if (typeof sieveList[index].img === "string")
+                    sieveList[index].img = RegExp(sieveList[index].img as string, "i");
             }
         },
 
@@ -329,25 +335,25 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     viewer.TRG.title = "";
                 }
             }
-            const x = viewer.x;
-            const y = viewer.y;
+            const posX = viewer.x;
+            const posY = viewer.y;
             let left: number | undefined;
             let top = 0;
-            let w = 0;
-            let h = 0;
+            let width = 0;
+            let height = 0;
 
             if ((msg === undefined && viewer.state === 4) || msg === true) {
                 msg = false;
                 if (viewer.TRG?.IMGS_SVG && viewer.IMG) {
                     const sz = viewer.cache.getSvgSize(viewer.IMG.src);
                     if (sz) {
-                        w = sz[0];
-                        h = sz[1];
+                        width = sz[0];
+                        height = sz[1];
                     }
                 } else if (viewer.CNT) {
-                    w = viewer.CNT.naturalWidth;
-                    h = viewer.CNT.naturalHeight;
-                    if (!w) {
+                    width = viewer.CNT.naturalWidth;
+                    height = viewer.CNT.naturalHeight;
+                    if (!width) {
                         msg = true;
                     }
                 }
@@ -365,14 +371,14 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (msg === false && viewer.DBOX && viewer.DIV) {
                 const [winW, winH] = events.getWinSize();
                 const layout = computePopupLayout({
-                    x,
-                    y,
+                    x: posX,
+                    y: posY,
                     pointerX: viewer.x,
                     pointerY: viewer.y,
                     winW,
                     winH,
-                    width: w,
-                    height: h,
+                    width,
+                    height,
                     dbox: viewer.DBOX,
                     tbox: viewer.TBOX,
                     rot: viewer.popupRotation() % 180 !== 0,
@@ -392,8 +398,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             } else {
                 const [winW, winH] = events.getWinSize();
                 const loaderPos = computeLoaderLayout({
-                    x,
-                    y,
+                    x: posX,
+                    y: posY,
                     winW,
                     winH,
                     ldrW: viewer.wh.ldrW,
@@ -411,34 +417,76 @@ globalThis.getMainWorldVar = getMainWorldVar;
             viewer.showHVR();
             viewer.setCursorHint();
         },
-        onMessage: async function (d: any) {
-            if (!d) return;
-            if (d.cmd === "resolved") {
-                const trg = viewer.resolving[d.id] || viewer.TRG;
-                const sieveArr = cfg.sieve as Record<string | number, any>;
-                const rule = sieveArr[d.params.rule.id];
-                delete viewer.resolving[d.id];
-                if (!d.return_url) viewer.create();
-                if (!d.cache && (d.m === true || d.params.rule.skip_resolve)) {
+        onMessage: async function (msg: unknown) {
+            if (!msg || typeof msg !== "object") return;
+            type ResolvedPayload = Record<string, unknown> & {
+                ""?: unknown;
+                idx?: number;
+                loop?: string;
+            };
+            const payload = msg as {
+                cmd?: string;
+                id: number;
+                m: unknown;
+                cache?: boolean;
+                return_url?: boolean;
+                loop?: boolean;
+                noloop?: boolean;
+                idx?: number | string;
+                frameId?: number;
+                reset?: boolean;
+                state?: number;
+                fullZm?: boolean | number;
+                params: {
+                    rule: {
+                        id: string | number;
+                        skip_resolve?: boolean;
+                        req_res?: string;
+                        loop_param?: string;
+                    };
+                    url?: string[] | string;
+                    [key: string]: unknown;
+                };
+            };
+            if (payload.cmd === "resolved") {
+                const trg = viewer.resolving[payload.id] || viewer.TRG;
+                const sieveArr = cfg.sieve as Record<
+                    string | number,
+                    { res?: unknown; loop?: number }
+                >;
+                const rule = sieveArr[payload.params.rule.id];
+                delete viewer.resolving[payload.id];
+                if (!payload.return_url) viewer.create();
+                if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
                     if (!trg || trg !== viewer.TRG) return;
                     try {
-                        if (rule.res === 1 && typeof d.params.rule.req_res === "string") {
+                        if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
                             const AsyncFunction = async function () {}.constructor;
                             const debug = cfg.hz.debugRules ? "debugger;\n" : "";
                             try {
                                 // TODO: this async translation and all related code can be removed when
                                 // XMLHttpRequest is replaced with fetch in all rules
-                                const asyncCode = await transformToAsync(d.params.rule.req_res);
+                                const asyncCode = await transformToAsync(
+                                    payload.params.rule.req_res
+                                );
                                 rule.res = AsyncFunction("$", `${debug}${asyncCode}`);
                             } catch (ex: unknown) {
                                 const msg = ex instanceof Error ? ex.message : String(ex);
                                 if (cfg.hz.debugRules) viewer.showMsg("❓ " + msg);
-                                rule.res = AsyncFunction("$", `${debug}${d.params.rule.req_res}`);
+                                rule.res = AsyncFunction(
+                                    "$",
+                                    `${debug}${payload.params.rule.req_res}`
+                                );
                             }
                             if (trg !== viewer.TRG) return;
                         }
                         viewer.node = trg;
-                        d.m = await rule.res.call(ruleHost.host, d.params);
+                        payload.m = await (
+                            rule.res as (
+                                this: unknown,
+                                params: unknown
+                            ) => Promise<unknown> | unknown
+                        ).call(ruleHost.host, payload.params);
 
                         if (trg !== viewer.TRG) return;
 
@@ -449,108 +497,129 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         const msg = ex instanceof Error ? ex.message : String(ex);
                         if (trg !== viewer.TRG) return;
                         if (cfg.hz.debugRules) viewer.showMsg("❌ " + msg);
-                        console.error(cfg.app?.name + ": [rule " + d.params.rule.id + "] " + msg);
-                        if (!d.return_url && trg === viewer.TRG) viewer.show("R_js");
+                        console.error(
+                            cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + msg
+                        );
+                        if (!payload.return_url && trg === viewer.TRG) viewer.show("R_js");
                         return 1;
                     }
 
+                    const mObj =
+                        payload.m && typeof payload.m === "object"
+                            ? (payload.m as ResolvedPayload)
+                            : null;
                     if (
                         trg?.IMGS_ext_data &&
-                        ((typeof d.m === "string" &&
-                            d.m.trim().toLowerCase() === "imagus://extension") ||
-                            (typeof d.m?.loop === "string" &&
-                                d.m.loop.trim().toLowerCase() === "imagus://extension"))
+                        ((typeof payload.m === "string" &&
+                            payload.m.trim().toLowerCase() === "imagus://extension") ||
+                            (typeof mObj?.loop === "string" &&
+                                mObj.loop.trim().toLowerCase() === "imagus://extension"))
                     ) {
                         // prevent Extension rule from executing on Videojs item
                         const ext = viewer.parseExtensionItem(trg.IMGS_ext_data);
                         if (ext) {
-                            d.m = ext;
-                            d.noloop = true;
+                            payload.m = ext;
+                            payload.noloop = true;
                         }
                     }
-                    if (d.params.url) d.params.url = d.params.url.join("");
+                    if (Array.isArray(payload.params.url))
+                        payload.params.url = payload.params.url.join("");
                 }
-                if (d.m && !Array.isArray(d.m) && typeof d.m === "object")
-                    if (d.m[""]) {
-                        if (typeof d.m.idx === "number") d.idx = d.m.idx + 1;
-                        d.m = d.m[""];
-                    } else if (typeof d.m.loop === "string") {
-                        d.loop = true;
-                        d.m = d.m.loop;
+                if (payload.m && !Array.isArray(payload.m) && typeof payload.m === "object") {
+                    const mObj = payload.m as ResolvedPayload;
+                    if (mObj[""]) {
+                        if (typeof mObj.idx === "number") payload.idx = mObj.idx + 1;
+                        payload.m = mObj[""];
+                    } else if (typeof mObj.loop === "string") {
+                        payload.loop = true;
+                        payload.m = mObj.loop;
                     }
+                }
                 if (!trg) return;
-                if (Array.isArray(d.m))
-                    if (d.m.length) {
-                        if (Array.isArray(d.m[0])) {
-                            d.m.forEach(function (el: unknown[]) {
+                if (Array.isArray(payload.m)) {
+                    const mArr = payload.m as unknown[];
+                    if (mArr.length) {
+                        if (Array.isArray(mArr[0])) {
+                            (mArr as unknown[][]).forEach(function (el) {
                                 if (Array.isArray(el[0]) && el[0].length === 1) el[0] = el[0][0];
                             });
-                            if (d.m.length > 1) {
-                                trg.IMGS_album = d.params.url;
-                                if (viewer.cache.hasAlbum(d.params.url)) {
-                                    d.m = viewer.cache.getAlbum(d.params.url);
-                                    d.m = d.m[d.m[0]];
+                            if (mArr.length > 1) {
+                                const albumUrl = payload.params.url as string;
+                                trg.IMGS_album = albumUrl;
+                                if (viewer.cache.hasAlbum(albumUrl)) {
+                                    const album = viewer.cache.getAlbum(albumUrl)!;
+                                    payload.m = album[album[0]];
                                 } else {
-                                    d.idx = Math.max(1, Math.min(d.idx, d.m.length)) || 1;
-                                    d.m.unshift(d.idx);
-                                    viewer.cache.setAlbum(d.params.url, d.m);
-                                    d.m = d.m[d.idx];
-                                    d.idx += "";
+                                    const clamped =
+                                        Math.max(1, Math.min(Number(payload.idx), mArr.length)) ||
+                                        1;
+                                    payload.idx = clamped;
+                                    mArr.unshift(clamped);
+                                    viewer.cache.setAlbum(
+                                        albumUrl,
+                                        mArr as Parameters<typeof viewer.cache.setAlbum>[1]
+                                    );
+                                    payload.m = mArr[clamped];
+                                    payload.idx = `${clamped}`;
                                 }
-                            } else d.m = d.m[0];
+                            } else payload.m = mArr[0];
                         }
-                        if (cfg.hz.capText && d.m[0]) {
-                            if (d.m[1]) viewer.prepareCaption(trg, d.m[1]);
+                        const entry = payload.m as unknown[];
+                        if (cfg.hz.capText && entry[0]) {
+                            if (entry[1]) viewer.prepareCaption(trg, entry[1]);
                             else if (/* cfg.hz.capLinkText && */ trg.IMGS_caption)
-                                d.m[1] = trg.IMGS_caption;
-                        } else if (d.m[0] && d.m[1]) {
-                            viewer.prepareCaption(trg, d.m[1]);
+                                entry[1] = trg.IMGS_caption;
+                        } else if (entry[0] && entry[1]) {
+                            viewer.prepareCaption(trg, entry[1]);
                         }
-                        if (d.m[3]) {
-                            trg.IMGS_filename = d.m[3];
+                        if (entry[3]) {
+                            trg.IMGS_filename = entry[3] as string;
                         }
-                        d.m = d.m[0];
-                    } else d.m = null;
-                else if (typeof d.m !== "object" && typeof d.m !== "string") d.m = false;
-                if (d.m) {
+                        payload.m = entry[0];
+                    } else payload.m = null;
+                } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
+                    payload.m = false;
+                if (payload.m) {
                     if (
-                        !d.noloop &&
+                        !payload.noloop &&
                         !trg.IMGS_album &&
-                        typeof d.m === "string" &&
-                        (d.loop ||
-                            (rule.loop && rule.loop & (d.params.rule.loop_param === "img" ? 2 : 1)))
+                        typeof payload.m === "string" &&
+                        (payload.loop ||
+                            (rule.loop &&
+                                rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
                     ) {
-                        d.m = viewer.find({ href: d.m, IMGS_TRG: trg });
-                        if (d.m === null || d.m === 1) return d.m;
-                        else if (d.m === false) {
-                            if (!d.return_url) viewer.show("R_res");
-                            return d.m;
+                        payload.m = viewer.find({ href: payload.m, IMGS_TRG: trg });
+                        if (payload.m === null || payload.m === 1) return payload.m;
+                        else if (payload.m === false) {
+                            if (!payload.return_url) viewer.show("R_res");
+                            return payload.m;
                         }
                     }
-                    if (d.return_url) return d.m;
+                    if (payload.return_url) return payload.m;
                     if (trg === viewer.TRG)
-                        if (trg.IMGS_album) viewer.album(d.idx || "1");
-                        else viewer.set(d.m);
+                        if (trg.IMGS_album) viewer.album(payload.idx || "1");
+                        else viewer.set(payload.m);
                     else {
-                        if ((cfg.hz.preload ?? 0) > 1 || viewer.preloading) viewer._preload(d.m);
-                        trg.IMGS_c_resolved = d.m;
+                        if ((cfg.hz.preload ?? 0) > 1 || viewer.preloading)
+                            viewer._preload(payload.m);
+                        trg.IMGS_c_resolved = payload.m;
                     }
-                } else if (d.return_url) {
+                } else if (payload.return_url) {
                     if (viewer.TRG) delete viewer.TRG.IMGS_c_resolved;
-                    return d.m;
+                    return payload.m;
                 } else if (trg === viewer.TRG) {
                     if (trg.IMGS_fallback_zoom) {
                         viewer.set(trg.IMGS_fallback_zoom);
                         delete trg.IMGS_fallback_zoom;
                         return;
                     }
-                    if (d.m === false) {
+                    if (payload.m === false) {
                         viewer.m_over({ relatedTarget: trg });
                         trg.IMGS_c = true;
                         delete trg.IMGS_c_resolved;
                     } else viewer.show("R_res");
                 }
-            } else if (d.cmd === "ignore_element") {
+            } else if (payload.cmd === "ignore_element") {
                 let url = viewer.find(
                     viewer.TRG || viewer.contextEvent?.target,
                     viewer.contextEvent?.clientX,
@@ -577,7 +646,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 const targetToReset =
                     (viewer.contextEvent?.target as HTMLElement | null) || viewer.TRG;
                 if (targetToReset) viewer.resetNode(targetToReset);
-            } else if (d.cmd === "reinit") {
+            } else if (payload.cmd === "reinit") {
                 viewer.reset();
                 viewer.resetAllNodes();
                 viewer.resetExtension();
@@ -585,42 +654,42 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 viewer.cache.clear();
                 viewer.init(null, true);
                 window.addEventListener("mousemove", viewer.onInitMouseMove, true);
-            } else if (d.cmd === "hello") {
+            } else if (payload.cmd === "hello") {
                 viewer.init(null, true);
-                viewer.init(d);
-            } else if (d.cmd === "disable") {
+                viewer.init(payload);
+            } else if (payload.cmd === "disable") {
                 if (viewer.state !== -1) {
                     viewer.reset();
                     viewer.setState(-1, true);
                 }
-            } else if (d.cmd === "enable") {
+            } else if (payload.cmd === "enable") {
                 if (viewer.state === -1) {
                     viewer.setState(0, true);
                 }
-            } else if (d.cmd === "download") {
-                download(d);
-            } else if (d.cmd === "download_done") {
+            } else if (payload.cmd === "download") {
+                download(payload);
+            } else if (payload.cmd === "download_done") {
                 viewer.showMsg(_("DOWNLOAD_DONE"));
-            } else if (d.cmd === "download_failed") {
+            } else if (payload.cmd === "download_failed") {
                 viewer.showMsg(_("DOWNLOAD_FAILED"));
-            } else if (d.cmd === "new_frame") {
+            } else if (payload.cmd === "new_frame") {
                 sendRuntimeMessage({
                     cmd: "to_frame",
-                    frameId: d.frameId,
+                    frameId: payload.frameId,
                     state: viewer.state,
                     fullZm: viewer.fullZm
                 });
-            } else if (d.cmd === "from_frame") {
-                viewer.onIframeMessage?.(d);
-            } else if (d.cmd === "to_frame") {
+            } else if (payload.cmd === "from_frame") {
+                viewer.onIframeMessage?.(payload);
+            } else if (payload.cmd === "to_frame") {
                 if (!viewer.iFrame) return;
-                if (d.reset) {
+                if (payload.reset) {
                     viewer.reset(undefined, undefined, false);
                     return;
                 }
-                if (d.state !== undefined) viewer.setState(d.state, true);
-                if (d.fullZm) viewer.fzEnable();
-                else if (d.fullZm === false) viewer.fzDisable();
+                if (payload.state !== undefined) viewer.setState(payload.state, true);
+                if (payload.fullZm) viewer.fzEnable();
+                else if (payload.fullZm === false) viewer.fzDisable();
             }
         },
 
@@ -628,7 +697,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             ruleHost.resetExtension();
         },
 
-        init: function (e?: any, deinit?: boolean) {
+        init: function (e?: Record<string, unknown> | null, deinit?: boolean) {
             if (deinit) {
                 viewer.reset();
                 timers.clearAll();
@@ -654,7 +723,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 viewer.lastScrollTRG = null;
             } else {
                 if (viewer.iFrame === undefined) {
-                    viewer.iFrame = !!e.isIframe;
+                    viewer.iFrame = !!e?.isIframe;
                     win.addEventListener("keydown", viewer.key_action, { capture: !viewer.iFrame });
                     win.addEventListener("keyup", viewer.key_action, { capture: !viewer.iFrame });
                 }
@@ -664,7 +733,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         viewer.initOnMouseMoveEnd();
                         return;
                     }
-                    setCfg(e.prefs);
+                    setCfg(e.prefs as AppConfig);
                     if (cfg && !isDisabled() && cfg.hz.actTrigger === "0")
                         setCfg(null as unknown as AppConfig);
                     if (e.disabled) {
@@ -678,7 +747,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     cfg._freezeTriggerEventKey = (cfg.hz.actTrigger ?? "").toLowerCase() + "Key";
                     viewer.convertSieveRegexes();
                     viewer.loadKeymap();
-                    var pageLoaded = function () {
+                    const pageLoaded = function () {
                         doc.removeEventListener("DOMContentLoaded", pageLoaded);
                         if (doc.body) doc.body.IMGS_c = true;
                         if (cfg.hz.preload === 3) viewer.preload();
@@ -723,15 +792,15 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (deinit) return;
 
             viewer.mutObserver = new win.MutationObserver(function (muts: MutationRecord[]) {
-                var i = muts.length;
-                while (i--) {
-                    var m = muts[i];
-                    const trg = m.target as HTMLElement & { alt?: string };
-                    const attr = m.attributeName;
+                let index = muts.length;
+                while (index--) {
+                    const mutation = muts[index];
+                    const trg = mutation.target as HTMLElement & { alt?: string };
+                    const attr = mutation.attributeName;
                     notTRG: if (trg !== viewer.TRG) {
                         if (viewer.TRG)
                             if (trg.contains(viewer.TRG) || viewer.TRG.contains(trg)) break notTRG;
-                        viewer.attrObserver?.(trg, attr === "style", m.oldValue);
+                        viewer.attrObserver?.(trg, attr === "style", mutation.oldValue);
                         continue;
                     }
                     if (attr === "title" || attr === "alt") {
@@ -739,7 +808,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     } else if (attr === "style") {
                         const bgImg = trg.style.backgroundImage;
                         if (!bgImg) continue;
-                        if (!shouldResetForStyleChange(m.oldValue, bgImg)) continue;
+                        if (!shouldResetForStyleChange(mutation.oldValue, bgImg)) continue;
                     }
                     viewer.nodeToReset = trg;
                 }
@@ -787,25 +856,35 @@ globalThis.getMainWorldVar = getMainWorldVar;
         doc,
         { _, cache: mediaCache, timers }
     ));
-    const domShell = createDomShell(viewer, win, doc, {
-        _,
-        timers,
-        rotate,
-        copyImg,
-        copyUrls,
-        openTab,
-        download
-    });
+    const domShell = createDomShell(
+        viewer as unknown as Parameters<typeof createDomShell>[0],
+        win,
+        doc,
+        {
+            _,
+            timers,
+            rotate,
+            copyImg,
+            copyUrls,
+            openTab,
+            download
+        }
+    );
     const { injectCss, injectJs, transitionOnce } = domShell;
-    const events = createEventController(viewer, win, doc, {
-        cache: mediaCache,
-        timers,
-        isDisabled,
-        enableUntilPageReload,
-        rotate,
-        getElementsFromPoint,
-        checkIMG
-    });
+    const events = createEventController(
+        viewer as unknown as Parameters<typeof createEventController>[0],
+        win,
+        doc,
+        {
+            cache: mediaCache,
+            timers,
+            isDisabled,
+            enableUntilPageReload,
+            rotate,
+            getElementsFromPoint,
+            checkIMG
+        }
+    );
     const { releaseFreeze, onMouseDown, onContextMenu, viewportDimensions, resetWheelState } =
         events;
 
@@ -883,7 +962,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
             cache: mediaCache,
             timers
         }),
-        createVideoMethods(viewer, { injectCss, injectJs }),
+        createVideoMethods(viewer as unknown as Parameters<typeof createVideoMethods>[0], {
+            injectCss,
+            injectJs
+        }),
         createFullzoomMethods(
             viewer as unknown as Parameters<typeof createFullzoomMethods>[0],
             win,
@@ -897,15 +979,20 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 getWinSize: events.getWinSize
             }
         ),
-        createResolverMethods(viewer, win, doc, {
-            cache: mediaCache,
-            timers,
-            ruleHost: ruleHost.host,
-            isDisabled,
-            isUrlIgnored,
-            getElementsFromPoint,
-            getTopWinSize: events.getTopWinSize
-        }),
+        createResolverMethods(
+            viewer as unknown as Parameters<typeof createResolverMethods>[0],
+            win,
+            doc,
+            {
+                cache: mediaCache,
+                timers,
+                ruleHost: ruleHost.host,
+                isDisabled,
+                isUrlIgnored,
+                getElementsFromPoint,
+                getTopWinSize: events.getTopWinSize
+            }
+        ),
         createShortcutMethods(
             viewer as unknown as Parameters<typeof createShortcutMethods>[0],
             win,

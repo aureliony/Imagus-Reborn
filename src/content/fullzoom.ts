@@ -15,14 +15,14 @@ export function computeFullZoomBox({
     dbox: DBoxMetrics;
     rot: boolean | number;
 }) {
-    let w = contentW + dbox["wpb"];
-    let h = contentH + dbox["hpb"];
+    let width = contentW + dbox["wpb"];
+    let height = contentH + dbox["hpb"];
     let shift = 0;
     if (rot) {
-        [w, h] = [h, w];
-        shift = (w - h) / 2;
+        [width, height] = [height, width];
+        shift = (width - height) / 2;
     }
-    return { w, h, shift };
+    return { w: width, h: height, shift };
 }
 
 export function createSetResizeMode(
@@ -247,15 +247,15 @@ export function createFullzoomMethods(
                     viewer.PLAYER
                 ) {
                     const rect = targetEl.getBoundingClientRect();
-                    const y = e.clientY - rect.top - targetEl.clientTop;
+                    const relY = e.clientY - rect.top - targetEl.clientTop;
                     if (
-                        y <
+                        relY <
                         Math.min(viewer.CNT.clientHeight - 40, (2 * viewer.CNT.clientHeight) / 3)
                     ) {
                         viewer.DIV?.click();
                     } else if (
-                        y < viewer.CNT.clientHeight - 40 &&
-                        y > (2 * viewer.CNT.clientHeight) / 3
+                        relY < viewer.CNT.clientHeight - 40 &&
+                        relY > (2 * viewer.CNT.clientHeight) / 3
                     ) {
                         if (viewer.PLAYER.paused()) {
                             viewer.PLAYER.play();
@@ -283,78 +283,78 @@ export function createFullzoomMethods(
                 pdsp(e);
         },
 
-        resize: function (x?: string | number | false, xy_img?: Array<number | boolean | null>) {
+        resize: function (mode?: string | number | false, xyImg?: Array<number | boolean | null>) {
             const [winW, winH] = getWinSize();
             if (viewer.state !== 4 || !viewer.fullZm || !viewer.CNT || !viewer.DBOX) return;
             const cnt = viewer.CNT;
             const div = viewer.DIV;
             const dbox = viewer.DBOX;
-            const s: [number, number] = ((viewer.TRG?.IMGS_SVG &&
+            const size: [number, number] = ((viewer.TRG?.IMGS_SVG &&
                 cache.getSvgSize(viewer.IMG?.src)?.slice()) as [number, number]) || [
                 cnt.naturalWidth,
                 cnt.naturalHeight
             ];
             const rot = viewer.popupRotation() % 180;
             viewportDimensions();
-            if (rot) s.reverse();
+            if (rot) size.reverse();
             const winWI = winW - dbox["wpb"] - dbox["wm"];
             const winHI = winH - dbox["hpb"] - dbox["hm"] - viewer.getCapHeight();
-            if (x === RESIZE_MODE.ZOOMLOCK) {
-                s[0] *= cfg.hz.lockedZoom || 1;
-                s[1] *= cfg.hz.lockedZoom || 1;
-            } else if (x === RESIZE_MODE.FIT || x === false) {
-                if (winWI / winHI < s[0] / s[1]) {
-                    x = winWI > s[0] ? false : RESIZE_MODE.FITW;
+            if (mode === RESIZE_MODE.ZOOMLOCK) {
+                size[0] *= cfg.hz.lockedZoom || 1;
+                size[1] *= cfg.hz.lockedZoom || 1;
+            } else if (mode === RESIZE_MODE.FIT || mode === false) {
+                if (winWI / winHI < size[0] / size[1]) {
+                    mode = winWI > size[0] ? false : RESIZE_MODE.FITW;
                 } else {
-                    x = winHI > s[1] ? false : RESIZE_MODE.FITH;
+                    mode = winHI > size[1] ? false : RESIZE_MODE.FITH;
                 }
-            } else if (x === RESIZE_MODE.FITBOTH) {
-                if (winWI / winHI < s[0] / s[1]) {
-                    x = RESIZE_MODE.FITW;
+            } else if (mode === RESIZE_MODE.FITBOTH) {
+                if (winWI / winHI < size[0] / size[1]) {
+                    mode = RESIZE_MODE.FITW;
                 } else {
-                    x = RESIZE_MODE.FITH;
+                    mode = RESIZE_MODE.FITH;
                 }
             }
             let incrementalZoom: boolean | undefined;
-            switch (typeof x === "number" ? "num" : x) {
+            switch (typeof mode === "number" ? "num" : mode) {
                 case RESIZE_MODE.FITW:
-                    s[1] *= winWI / s[0];
-                    s[0] = winWI;
+                    size[1] *= winWI / size[0];
+                    size[0] = winWI;
                     break;
                 case RESIZE_MODE.FITH:
-                    s[0] *= winHI / s[1];
-                    s[1] = winHI;
+                    size[0] *= winHI / size[1];
+                    size[1] = winHI;
                     break;
                 case "+":
                 case "-":
                 case "num": {
                     incrementalZoom = true;
-                    const k: [number, number] = [parseInt(div?.style.width || "", 10), 0];
-                    k[1] = (k[0] * s[rot ? 0 : 1]) / s[rot ? 1 : 0];
-                    if (xy_img) {
-                        if (xy_img[1] === undefined) {
-                            xy_img[0] = k[rot ? 1 : 0] / 2;
-                            xy_img[1] = k[rot ? 0 : 1] / 2;
-                        } else if (Number(viewer.fullZm) > 1 && xy_img.length) {
-                            xy_img[0] =
-                                Number(xy_img[0]) - (parseFloat(viewer.BOX?.style.left || "") || 0);
-                            xy_img[1] =
-                                Number(xy_img[1]) - (parseFloat(viewer.BOX?.style.top || "") || 0);
+                    const curSize: [number, number] = [parseInt(div?.style.width || "", 10), 0];
+                    curSize[1] = (curSize[0] * size[rot ? 0 : 1]) / size[rot ? 1 : 0];
+                    if (xyImg) {
+                        if (xyImg[1] === undefined) {
+                            xyImg[0] = curSize[rot ? 1 : 0] / 2;
+                            xyImg[1] = curSize[rot ? 0 : 1] / 2;
+                        } else if (Number(viewer.fullZm) > 1 && xyImg.length) {
+                            xyImg[0] =
+                                Number(xyImg[0]) - (parseFloat(viewer.BOX?.style.left || "") || 0);
+                            xyImg[1] =
+                                Number(xyImg[1]) - (parseFloat(viewer.BOX?.style.top || "") || 0);
                         }
-                        xy_img[0] = Number(xy_img[0]) / k[rot ? 1 : 0];
-                        xy_img[1] = Number(xy_img[1]) / k[rot ? 0 : 1];
+                        xyImg[0] = Number(xyImg[0]) / curSize[rot ? 1 : 0];
+                        xyImg[1] = Number(xyImg[1]) / curSize[rot ? 0 : 1];
                     }
                     const factor =
-                        typeof x === "number"
-                            ? Math.max(0.25, Math.min(4, Math.exp(-x * 0.002877)))
-                            : x === "+"
+                        typeof mode === "number"
+                            ? Math.max(0.25, Math.min(4, Math.exp(-mode * 0.002877)))
+                            : mode === "+"
                               ? 1.25
                               : 1 / 1.25;
-                    s[0] = factor * Math.max(16, k[rot ? 1 : 0]);
-                    s[1] = factor * Math.max(16, k[rot ? 0 : 1]);
-                    if (xy_img) {
-                        xy_img[0] = Number(xy_img[0]) * (k[rot ? 1 : 0] - s[0]);
-                        xy_img[1] = Number(xy_img[1]) * (k[rot ? 0 : 1] - s[1]);
+                    size[0] = factor * Math.max(16, curSize[rot ? 1 : 0]);
+                    size[1] = factor * Math.max(16, curSize[rot ? 0 : 1]);
+                    if (xyImg) {
+                        xyImg[0] = Number(xyImg[0]) * (curSize[rot ? 1 : 0] - size[0]);
+                        xyImg[1] = Number(xyImg[1]) * (curSize[rot ? 0 : 1] - size[1]);
                     }
                     transitionOnce();
                     break;
@@ -365,7 +365,7 @@ export function createFullzoomMethods(
                 const natW =
                     (viewer.TRG?.IMGS_SVG && cache.getSvgSize(viewer.IMG?.src)?.[0]) ||
                     cnt.naturalWidth;
-                const zoom = natW > 0 ? s[rot ? 1 : 0] / natW : 1;
+                const zoom = natW > 0 ? size[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {
                     cfg.hz.lockedZoom = zoom;
                     Port.send({
@@ -374,8 +374,8 @@ export function createFullzoomMethods(
                     });
                 }
             }
-            const nextXy: Array<number | boolean | null> = xy_img ?? [true, null];
-            nextXy.push(Math.floor(s[rot ? 1 : 0]), Math.ceil(s[rot ? 0 : 1]));
+            const nextXy: Array<number | boolean | null> = xyImg ?? [true, null];
+            nextXy.push(Math.floor(size[rot ? 1 : 0]), Math.ceil(size[rot ? 0 : 1]));
             viewer.m_move(nextXy, incrementalZoom);
         }
     };

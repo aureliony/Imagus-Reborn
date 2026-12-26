@@ -47,7 +47,7 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
     assert.equal(viewer.HVR.style.opacity, "0");
 
     // Firing scroll after hiding must detach/stop updating the hover mark
-    for (const fn of [...scrollListeners]) fn();
+    for (const fn of Array.from(scrollListeners)) fn();
     assert.equal(viewer.HVR.style.left, "10px");
     assert.equal(viewer.HVR.style.top, "20px");
     assert.equal(scrollListeners.size, 0);

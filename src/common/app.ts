@@ -23,7 +23,7 @@ export function getMainWorldVar(path: string | Array<string | number>): unknown 
     const isValidArray =
         Array.isArray(path) &&
         path.length > 0 &&
-        path.every((k) => typeof k === "string" || typeof k === "number");
+        path.every((segment) => typeof segment === "string" || typeof segment === "number");
     if (!isValidString && !isValidArray) return undefined;
 
     const root = document.documentElement;
@@ -62,8 +62,8 @@ export function buildNodes(
     const doc = element.ownerDocument;
     const fragment = doc.createDocumentFragment();
 
-    for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i];
+    for (let index = 0; index < nodes.length; index++) {
+        const node = nodes[index];
         if (!node) continue;
 
         if (typeof node !== "string") {
@@ -296,42 +296,42 @@ export const shortcut: {
         39: "Right",
         40: "Down"
     },
-    isModifier: function (e: KeyboardLikeEvent) {
-        return e.which > 15 && e.which < 19;
+    isModifier: function (event: KeyboardLikeEvent) {
+        return event.which > 15 && event.which < 19;
     },
     // Returns the event's chord in the canonical form used by common/keybindings.js
     // (e.g., "ctrl+shift+O"), or "" for a press of a modifier or Meta key by itself.
-    chord: function (e: KeyboardLikeEvent) {
-        if (this.isModifier(e) || [91, 92, 93, 224].includes(e.which)) return "";
-        const [keyName] = this.key(e);
+    chord: function (event: KeyboardLikeEvent) {
+        if (this.isModifier(event) || [91, 92, 93, 224].includes(event.which)) return "";
+        const [keyName] = this.key(event);
         if (!keyName) return "";
         return (
-            (e.ctrlKey ? "ctrl+" : "") +
-            (e.shiftKey ? "shift+" : "") +
-            (e.altKey ? "alt+" : "") +
-            (e.metaKey ? "meta+" : "") +
+            (event.ctrlKey ? "ctrl+" : "") +
+            (event.shiftKey ? "shift+" : "") +
+            (event.altKey ? "alt+" : "") +
+            (event.metaKey ? "meta+" : "") +
             keyName
         );
     },
-    key: function (e: KeyboardLikeEvent, simple?: boolean) {
+    key: function (event: KeyboardLikeEvent, simple?: boolean) {
         const mod =
-            (e.ctrlKey && e.keyCode !== 17 ? "ctrl+" : "") +
-            (e.shiftKey && e.keyCode !== 16 ? "shift+" : "") +
-            (e.altKey && e.keyCode !== 18 ? "alt+" : "");
+            (event.ctrlKey && event.keyCode !== 17 ? "ctrl+" : "") +
+            (event.shiftKey && event.keyCode !== 16 ? "shift+" : "") +
+            (event.altKey && event.keyCode !== 18 ? "alt+" : "");
 
-        if (e.button !== undefined && [1, 3, 4].includes(e.button)) {
-            const b = "M" + e.button;
-            return [b, mod + b];
+        if (event.button !== undefined && [1, 3, 4].includes(event.button)) {
+            const buttonKey = "M" + event.button;
+            return [buttonKey, mod + buttonKey];
         }
 
-        if (simple && e.which < 47 && !this.keys1[e.which]) {
+        if (simple && event.which < 47 && !this.keys1[event.which]) {
             return [];
         }
 
-        const k =
-            this.keys1[e.which] ||
-            (!simple && this.keys2[e.which]) ||
-            String.fromCharCode(e.which).toUpperCase();
-        return [k, mod + k];
+        const keyName =
+            this.keys1[event.which] ||
+            (!simple && this.keys2[event.which]) ||
+            String.fromCharCode(event.which).toUpperCase();
+        return [keyName, mod + keyName];
     }
 };

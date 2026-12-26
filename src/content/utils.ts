@@ -26,40 +26,46 @@ export function shouldResetForStyleChange(
     return currentCssText.indexOf("opacity") !== -1;
 }
 
-export function serializeEvent(e: Record<string, unknown>) {
+export function serializeEvent(event: Record<string, unknown>) {
     return {
-        type: e.type,
-        isTrusted: e.isTrusted,
-        timeStamp: e.timeStamp,
-        key: e.key,
-        keyCode: e.keyCode,
-        code: e.code,
-        charCode: e.charCode,
-        which: e.which,
-        ctrlKey: e.ctrlKey,
-        shiftKey: e.shiftKey,
-        altKey: e.altKey,
-        metaKey: e.metaKey,
-        repeat: e.repeat,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        pageX: e.pageX,
-        pageY: e.pageY,
-        screenX: e.screenX,
-        screenY: e.screenY,
-        offsetX: e.offsetX,
-        offsetY: e.offsetY,
-        button: e.button,
-        buttons: e.buttons,
-        x: e.x,
-        y: e.y
+        type: event.type,
+        isTrusted: event.isTrusted,
+        timeStamp: event.timeStamp,
+        key: event.key,
+        keyCode: event.keyCode,
+        code: event.code,
+        charCode: event.charCode,
+        which: event.which,
+        ctrlKey: event.ctrlKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+        repeat: event.repeat,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        pageX: event.pageX,
+        pageY: event.pageY,
+        screenX: event.screenX,
+        screenY: event.screenY,
+        offsetX: event.offsetX,
+        offsetY: event.offsetY,
+        button: event.button,
+        buttons: event.buttons,
+        x: event.x,
+        y: event.y
     };
 }
 
-export function pdsp(e: Event | null | undefined, d?: boolean, p?: boolean): void {
-    if (!e || !e.preventDefault) return;
-    if (d === undefined || d === true) e.preventDefault();
-    if (p !== false && e.stopImmediatePropagation) e.stopImmediatePropagation();
+export function pdsp(
+    event: Event | null | undefined,
+    preventDefault?: boolean,
+    stopPropagation?: boolean
+): void {
+    if (!event || !event.preventDefault) return;
+    if (preventDefault === undefined || preventDefault === true) event.preventDefault();
+    if (stopPropagation !== false && event.stopImmediatePropagation) {
+        event.stopImmediatePropagation();
+    }
 }
 
 export function isTextInput(target: EventTarget | null | undefined): boolean {
@@ -78,8 +84,10 @@ export function checkBG(imgs: string | null | undefined): string[] | null {
             /\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g
         );
         if (Array.isArray(matches)) {
-            let i = matches.length;
-            while (i--) matches[i] = matches[i].slice(/'|"/.test(matches[i][4]) ? 5 : 4);
+            let index = matches.length;
+            while (index--) {
+                matches[index] = matches[index].slice(/'|"/.test(matches[index][4]) ? 5 : 4);
+            }
             return matches;
         }
     }
@@ -126,19 +134,21 @@ export function getElementsFromPoint(
     while (elements?.[0]?.shadowRoot && limit-- > 0) {
         const sr = elements[0].shadowRoot;
         let newElems = sr.elementsFromPoint(x, y);
-        newElems = newElems.filter((e) => sr.contains(e));
+        newElems = newElems.filter((elem) => sr.contains(elem));
         if (!newElems.length) break;
         elements.unshift(...newElems);
     }
 
     if (importantFirst) {
         const importantTags = ["VIDEO", "IMG", "A"];
-        elements.sort((a, b) => {
-            const A = a?.nodeName?.toUpperCase() || "";
-            const B = b?.nodeName?.toUpperCase() || "";
-            const aImportant = importantTags.includes(A) || A.includes("PLAYER") ? 1 : 0;
-            const bImportant = importantTags.includes(B) || B.includes("PLAYER") ? 1 : 0;
-            return bImportant - aImportant;
+        elements.sort((leftEl, rightEl) => {
+            const leftName = leftEl?.nodeName?.toUpperCase() || "";
+            const rightName = rightEl?.nodeName?.toUpperCase() || "";
+            const leftImportant =
+                importantTags.includes(leftName) || leftName.includes("PLAYER") ? 1 : 0;
+            const rightImportant =
+                importantTags.includes(rightName) || rightName.includes("PLAYER") ? 1 : 0;
+            return rightImportant - leftImportant;
         });
     }
 

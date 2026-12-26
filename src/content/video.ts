@@ -1,7 +1,7 @@
 "use strict";
 
 import { cfg } from "../common/app.ts";
-import type { VideoJsPlayer, VideoSource } from "../types/viewer.ts";
+import type { VideoJsPlayer, VideoSource, VideoSourceInput } from "../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
     return (
@@ -227,9 +227,109 @@ export function registerManualQualityButton(
     return "ManualQualityButton";
 }
 
-export function createVideoMethods(viewer: any, { injectCss, injectJs }: any) {
+interface VideoViewer {
+    onVideojsReady: (() => void) | null;
+    CNT: HTMLElement | null;
+    VIDEOJS: HTMLElement & {
+        IMGS_src?: string;
+        player?: VideoJsLikePlayer;
+        videoSize?: [number, number];
+        naturalWidth: number;
+        naturalHeight: number;
+    };
+    PLAYER: VideoJsLikePlayer;
+    manualQualityBtn?: {
+        setSources: (sources: VideoSourceInput[], url: string | null) => void;
+        hide: () => void;
+    };
+    videojsLoading: boolean;
+    VID: HTMLVideoElement;
+    DIV: HTMLElement & { curdeg: number };
+    TRG:
+        | (HTMLElement & {
+              IMGS_MEDIA?: HTMLVideoElement;
+              muted?: boolean;
+              volume?: number;
+              duration?: number;
+              currentTime?: number;
+              pause?: () => void;
+          })
+        | null;
+    setPlayerSize: (width?: number, height?: number) => void;
+    setPlayerNaturalSize: (width?: number, height?: number) => void;
+    onWinResize: () => void;
+    show: (flag?: boolean) => void;
+    content_onready: (e?: Event) => void;
+    content_onerror: (e?: Event) => void;
+    updateCaption: (e?: Event) => void;
+}
+
+interface VideoJsLikePlayer {
+    _qualitySwitch?: {
+        time: number;
+        paused: boolean;
+        rate: number;
+        muted: boolean;
+    } | null;
+    _manualSources?: VideoSourceInput[];
+    _isAudio?: boolean;
+    cache_: { inactivityTimeout?: number };
+    src: (arg: { src: string; type?: string }) => void;
+    qualityLevels: () => {
+        length: number;
+        selectedIndex: number;
+        [index: number]: { width: number; height: number } | undefined;
+        on: (event: string, cb: () => void) => void;
+    };
+    maxQualitySelector: (opts: Record<string, unknown>) => {
+        selectedIndex: number;
+        selectedIndexPrevious?: number;
+        options: { disableAuto?: boolean };
+        changeLevel: (idx: number) => void;
+    };
+    controlBar: {
+        children: () => unknown[];
+        addChild: (
+            name: string,
+            opts: Record<string, unknown>,
+            index: number
+        ) => VideoViewer["manualQualityBtn"];
+    };
+    isFullscreen: () => boolean;
+    on: (event: string, cb: (e: Event) => void) => void;
+    muted: (value?: boolean) => boolean;
+    playbackRate: (value?: number) => number;
+    currentTime: (value?: number) => number;
+    paused: () => boolean;
+    pause: () => void;
+    play: () => Promise<void> | undefined;
+    loop: (value?: boolean) => boolean;
+    duration: () => number;
+    audioTracks: () => { tracks_?: Array<{ id?: string; enabled?: boolean }> } | undefined;
+    audioPosterMode: (value: boolean) => void;
+    poster: (url: string) => void;
+    controls: (value: boolean) => void;
+    options: (opts: Record<string, unknown>) => void;
+    userActive: (value: boolean) => void;
+    videoWidth: () => number;
+    videoHeight: () => number;
+    width: (value?: number) => number;
+    height: (value?: number) => number;
+    volume: (value?: number) => number;
+}
+
+export function createVideoMethods(
+    viewer: VideoViewer,
+    {
+        injectCss,
+        injectJs
+    }: {
+        injectCss: (file?: string, text?: string, inHead?: boolean) => Promise<void>;
+        injectJs: (file: string) => Promise<void>;
+    }
+) {
     return {
-        openVideojs: async function (src: string, sources: any[] = []) {
+        openVideojs: async function (src: string, sources: VideoSourceInput[] = []) {
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
             viewer.onVideojsReady = () => {
                 viewer.onVideojsReady = null;
@@ -302,8 +402,9 @@ export function createVideoMethods(viewer: any, { injectCss, injectJs }: any) {
             // videojs.log.level('all');
             videojs.log.history.disable();
             videojs(viewer.VID, playerOptions, () => {
-                viewer.VIDEOJS = viewer.VID.parentElement;
-                viewer.PLAYER = videojs.getPlayer(viewer.VID) || viewer.VIDEOJS.player;
+                viewer.VIDEOJS = viewer.VID.parentElement as VideoViewer["VIDEOJS"];
+                viewer.PLAYER = (videojs.getPlayer(viewer.VID) ||
+                    viewer.VIDEOJS.player) as unknown as VideoJsLikePlayer;
                 viewer.setPlayerSize(400, 300);
                 const qLevels = viewer.PLAYER.qualityLevels();
                 const mqSelector = viewer.PLAYER.maxQualitySelector({
@@ -375,8 +476,8 @@ export function createVideoMethods(viewer: any, { injectCss, injectJs }: any) {
                                   : null;
                         if (vid) {
                             // pause the hovered video if it is not muted
-                            if (!(vid.attributes?.muted || vid.muted || vid.volume === 0)) {
-                                vid.pause();
+                            if (!(vid.hasAttribute?.("muted") || vid.muted || vid.volume === 0)) {
+                                vid.pause?.();
                             }
                             const totalTime = vid.duration || 0;
                             let curTime = vid.currentTime || 0;

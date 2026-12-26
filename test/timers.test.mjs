@@ -34,9 +34,9 @@ function createFakeScheduler() {
             rafs.delete(id);
         },
         flushAll() {
-            for (const entry of [...timeouts.values()]) entry.fn(...entry.args);
-            for (const entry of [...intervals.values()]) entry.fn(...entry.args);
-            for (const fn of [...rafs.values()]) fn();
+            for (const entry of Array.from(timeouts.values())) entry.fn(...entry.args);
+            for (const entry of Array.from(intervals.values())) entry.fn(...entry.args);
+            for (const fn of Array.from(rafs.values())) fn();
         }
     };
 }

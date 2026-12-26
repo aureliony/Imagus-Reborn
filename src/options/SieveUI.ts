@@ -256,17 +256,17 @@ export const SieveUI: SieveUIType = {
                 }
             }
             if (e.shiftKey || e.altKey) return;
-            const t = e.target as HTMLElement | null;
-            if (!t) return;
-            if (t.nodeName === "SPAN" && (e.key === "Escape" || e.key === "Enter")) {
+            const target = e.target as HTMLElement | null;
+            if (!target) return;
+            if (target.nodeName === "SPAN" && (e.key === "Escape" || e.key === "Enter")) {
                 e.preventDefault();
-                const ruleNode = t.parentNode as SieveRuleElement;
-                let rname = (t.textContent || "").trim();
+                const ruleNode = target.parentNode as SieveRuleElement;
+                let rname = (target.textContent || "").trim();
                 if (
                     e.key === "Escape" &&
                     rname === "" &&
                     !ruleNode.rule &&
-                    t.nextElementSibling?.textContent &&
+                    target.nextElementSibling?.textContent &&
                     [
                         ...ruleNode.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
                             'input[type="text"], textarea'
@@ -294,16 +294,16 @@ export const SieveUI: SieveUIType = {
                                         ?.textContent?.trim() === rname
                             );
                             if (dupeInDom) {
-                                color_trans(t, "red");
+                                color_trans(target, "red");
                                 return;
                             }
                             if (ruleNode.rule && !ruleNode.dataset.origRule) {
                                 ruleNode.dataset.origRule = ruleNode.rule;
                             }
                         }
-                        t.textContent = ruleNode.rule = rname;
-                        t.contentEditable = "false";
-                        t.className = "";
+                        target.textContent = ruleNode.rule = rname;
+                        target.contentEditable = "false";
+                        target.className = "";
                         SieveUI.syncRuleDirty(ruleNode);
                         if (e.key === "Enter") {
                             const firstField = ruleNode.querySelector<HTMLElement>(
@@ -312,9 +312,9 @@ export const SieveUI: SieveUIType = {
                             if (firstField) firstField.focus();
                         }
                     } else if (e.key === "Escape") {
-                        t.textContent = "";
-                        t.contentEditable = "false";
-                        t.className = "";
+                        target.textContent = "";
+                        target.contentEditable = "false";
+                        target.className = "";
                         SieveUI.syncRuleDirty(ruleNode);
                     }
                 }
@@ -333,7 +333,11 @@ export const SieveUI: SieveUIType = {
             } else if (e.key === "Delete" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 SieveUI.remove();
-            } else if (t.isContentEditable || t.nodeName === "INPUT" || t.nodeName === "TEXTAREA") {
+            } else if (
+                target.isContentEditable ||
+                target.nodeName === "INPUT" ||
+                target.nodeName === "TEXTAREA"
+            ) {
                 // Leave Escape/Delete to editable controls.
             } else if (e.key === "Escape" && !(e.ctrlKey || e.metaKey)) {
                 sieve_container
@@ -419,9 +423,9 @@ export const SieveUI: SieveUIType = {
             if (Object.keys(local_sieve).length) {
                 const sfrag = document.createDocumentFragment();
                 const visible_rules: Record<string, SieveRuleElement> = {};
-                let i = sieve_container.childElementCount;
-                while (i--) {
-                    const existingRule = sieve_container.children[i] as SieveRuleElement;
+                let childIdx = sieve_container.childElementCount;
+                while (childIdx--) {
+                    const existingRule = sieve_container.children[childIdx] as SieveRuleElement;
                     if (existingRule.rule) visible_rules[existingRule.rule] = existingRule;
                 }
                 for (const name in local_sieve) {
@@ -471,22 +475,22 @@ export const SieveUI: SieveUIType = {
             const aceEl = el as AcePreElement;
             return aceEl.env?.editor?.getValue().trim() !== "" || (aceEl.value ?? "").trim() !== "";
         };
-        for (let i = 0; i < rules.length; ++i) {
-            const rule = rules[i].querySelector<HTMLElement>(":scope > [data-action='rule']");
+        for (let ruleIdx = 0; ruleIdx < rules.length; ++ruleIdx) {
+            const rule = rules[ruleIdx].querySelector<HTMLElement>(":scope > [data-action='rule']");
             if (!rule) continue;
             const opt_name = (rule.textContent || "").trim().replace(rgxWhitespace, " ");
             rule.textContent = opt_name;
-            const params = rules[i].querySelectorAll<AcePreElement>("[data-name]");
+            const params = rules[ruleIdx].querySelectorAll<AcePreElement>("[data-name]");
             let hasMatch = false;
             if (!params.length) {
-                const lookupName = rules[i].dataset.origRule || rules[i].rule || "";
+                const lookupName = rules[ruleIdx].dataset.origRule || rules[ruleIdx].rule || "";
                 const existing = SieveUI.sieve[lookupName];
                 hasMatch = Boolean(existing && (existing.link || existing.img));
             } else {
-                for (let k = 0; k < params.length; ++k) {
-                    const dname = params[k].dataset.name;
+                for (let paramIdx = 0; paramIdx < params.length; ++paramIdx) {
+                    const dname = params[paramIdx].dataset.name;
                     if (dname === "link" || dname === "img") {
-                        const val = params[k].env?.editor?.getValue();
+                        const val = params[paramIdx].env?.editor?.getValue();
                         if (typeof val === "string" && val.trim() !== "") {
                             hasMatch = true;
                             break;
@@ -495,10 +499,11 @@ export const SieveUI: SieveUIType = {
                 }
             }
             if (!ignore_dupes && !opt_name && !hasMatch) {
-                rules[i].classList.remove("hidden");
-                rules[i].classList.add("opened");
-                if (!rules[i].querySelector(":scope > .action_buttons")) SieveUI.genData(rules[i]);
-                rules[i].scrollIntoView({ block: "center" });
+                rules[ruleIdx].classList.remove("hidden");
+                rules[ruleIdx].classList.add("opened");
+                if (!rules[ruleIdx].querySelector(":scope > .action_buttons"))
+                    SieveUI.genData(rules[ruleIdx]);
+                rules[ruleIdx].scrollIntoView({ block: "center" });
                 alert(_("SIV_ERR_EMPTYRULE"));
                 rule.contentEditable = "true";
                 rule.focus();
@@ -507,7 +512,7 @@ export const SieveUI: SieveUIType = {
             if (
                 !opt_name &&
                 (!rule.nextElementSibling?.textContent ||
-                    [...rules[i].querySelectorAll('input[type="text"], textarea, pre')].some(
+                    [...rules[ruleIdx].querySelectorAll('input[type="text"], textarea, pre')].some(
                         some_func
                     ))
             ) {
@@ -523,53 +528,55 @@ export const SieveUI: SieveUIType = {
         if (!ignore_dupes && dupes.length) {
             alert(_("SIV_ERR_DUPENAME"));
             SieveUI.search_f.value = dupes
-                .filter(function (el, idx, s) {
-                    return s.indexOf(el, idx + 1) < 0;
+                .filter(function (el, idx, list) {
+                    return list.indexOf(el, idx + 1) < 0;
                 })
                 .join("|");
             SieveUI.search();
             return null;
         }
-        for (let i = 0; i < rules.length; ++i) {
-            const opt_name = rules[i].querySelector(":scope > [data-action='rule']")?.textContent;
+        for (let ruleIdx = 0; ruleIdx < rules.length; ++ruleIdx) {
+            const opt_name = rules[ruleIdx].querySelector(
+                ":scope > [data-action='rule']"
+            )?.textContent;
             if (!opt_name) continue;
             output[opt_name] = {};
             let rule = output[opt_name];
-            if (rules[i].classList.contains("disabled")) rule.off = 1;
+            if (rules[ruleIdx].classList.contains("disabled")) rule.off = 1;
 
-            const params = rules[i].querySelectorAll<AcePreElement>("[data-name]");
+            const params = rules[ruleIdx].querySelectorAll<AcePreElement>("[data-name]");
             if (!params.length) {
-                const lookupName = rules[i].dataset.origRule || rules[i].rule || "";
+                const lookupName = rules[ruleIdx].dataset.origRule || rules[ruleIdx].rule || "";
                 const existing = SieveUI.sieve[lookupName];
                 const missing: string[] = [];
                 if (!existing || !(existing.link || existing.img)) missing.push("Link or Img");
                 if (existing && (!missing.length || ignore_dupes)) {
                     rule = { ...existing };
-                    if (rules[i].classList.contains("disabled")) rule.off = 1;
+                    if (rules[ruleIdx].classList.contains("disabled")) rule.off = 1;
                     else delete rule.off;
                     output[opt_name] = rule;
-                    if (rules[i].rule === opt_name) rules[i].rule = opt_name;
+                    if (rules[ruleIdx].rule === opt_name) rules[ruleIdx].rule = opt_name;
                 } else if (!ignore_dupes) {
-                    rules[i].classList.remove("hidden");
-                    rules[i].classList.add("opened");
-                    if (!rules[i].querySelector(":scope > .action_buttons"))
-                        SieveUI.genData(rules[i]);
-                    rules[i].scrollIntoView({ block: "center" });
+                    rules[ruleIdx].classList.remove("hidden");
+                    rules[ruleIdx].classList.add("opened");
+                    if (!rules[ruleIdx].querySelector(":scope > .action_buttons"))
+                        SieveUI.genData(rules[ruleIdx]);
+                    rules[ruleIdx].scrollIntoView({ block: "center" });
                     alert(_("SIV_ERR_MISSINGFIELDS"));
                     return null;
                 }
                 continue;
             }
 
-            for (let j = 0; j < params.length; ++j) {
-                const name = params[j].dataset.name;
+            for (let paramIdx = 0; paramIdx < params.length; ++paramIdx) {
+                const name = params[paramIdx].dataset.name;
                 switch (name) {
                     case "useimg":
-                        if (params[j].checked) rule[name] = 1;
+                        if (params[paramIdx].checked) rule[name] = 1;
                         break;
                     case "note": {
-                        const trimmed = (params[j].value ?? "").trim();
-                        params[j].value = trimmed;
+                        const trimmed = (params[paramIdx].value ?? "").trim();
+                        params[paramIdx].value = trimmed;
                         rule[name] = trimmed.replace(/\r\n?/g, "\n");
                         break;
                     }
@@ -578,8 +585,8 @@ export const SieveUI: SieveUIType = {
                     case "res":
                     case "img":
                     case "to": {
-                        params[j].style.outline = "";
-                        const value = params[j].env?.editor?.getValue();
+                        params[paramIdx].style.outline = "";
+                        const value = params[paramIdx].env?.editor?.getValue();
                         if (typeof value === "string" && value !== "") {
                             const normalized = value.replace(/\r\n?/g, "\n");
                             if (!ignore_dupes && !normalized.startsWith(":") && name !== "to") {
@@ -587,12 +594,12 @@ export const SieveUI: SieveUIType = {
                                     new RegExp(normalized);
                                 } catch (err: unknown) {
                                     const msg = err instanceof Error ? err.message : String(err);
-                                    rules[i].classList.remove("hidden");
-                                    rules[i].classList.add("opened");
-                                    params[j].style.outline = "2px solid #e53935";
-                                    params[j].scrollIntoView({ block: "center" });
+                                    rules[ruleIdx].classList.remove("hidden");
+                                    rules[ruleIdx].classList.add("opened");
+                                    params[paramIdx].style.outline = "2px solid #e53935";
+                                    params[paramIdx].scrollIntoView({ block: "center" });
                                     alert(`Invalid "${name}" in rule "${opt_name}":\n${msg}`);
-                                    params[j].env?.editor?.focus();
+                                    params[paramIdx].env?.editor?.focus();
                                     return null;
                                 }
                             }
@@ -605,7 +612,7 @@ export const SieveUI: SieveUIType = {
                     case "link_loop":
                     case "img_loop": {
                         const [target, flag] = name.split("_") as ["link" | "img", "dc" | "loop"];
-                        setRuleFlagBit(rule, target, flag, Boolean(params[j].checked));
+                        setRuleFlagBit(rule, target, flag, Boolean(params[paramIdx].checked));
                         break;
                     }
                 }
@@ -615,9 +622,9 @@ export const SieveUI: SieveUIType = {
                 const missing: string[] = [];
                 if (!(rule.link || rule.img)) missing.push("Link or Img");
                 if (missing.length) {
-                    rules[i].classList.remove("hidden");
-                    rules[i].classList.add("opened");
-                    rules[i].scrollIntoView({ block: "center" });
+                    rules[ruleIdx].classList.remove("hidden");
+                    rules[ruleIdx].classList.add("opened");
+                    rules[ruleIdx].scrollIntoView({ block: "center" });
                     alert(_("SIV_ERR_MISSINGFIELDS"));
                     return null;
                 }
@@ -647,7 +654,7 @@ export const SieveUI: SieveUIType = {
         if (container.querySelector(":scope > .action_buttons")) return;
         ++this.cntr;
         const formContainer = container.querySelector(":scope > [data-form]") as HTMLElement;
-        const c = "[" + this.cntr + "]";
+        const idSuffix = "[" + this.cntr + "]";
         const sd: SieveRule =
             data || (container.rule ? this.sieve[container.rule] : undefined) || {};
 
@@ -854,7 +861,7 @@ export const SieveUI: SieveUIType = {
                     {
                         tag: "textarea",
                         attrs: {
-                            id: "note" + c,
+                            id: "note" + idSuffix,
                             "data-name": "note",
                             placeholder: "note",
                             class: ""
@@ -875,7 +882,7 @@ export const SieveUI: SieveUIType = {
                 el.defChecked = el.checked = !!(
                     flagVal && flagVal & (inp_name[0] === "img" ? 2 : 1)
                 );
-                el.id += c;
+                el.id += idSuffix;
                 const labelEl = el.nextSibling as HTMLElement | null;
                 if (labelEl) {
                     labelEl.setAttribute("for", el.id);
@@ -918,7 +925,7 @@ export const SieveUI: SieveUIType = {
                 );
                 if (textArea) {
                     textArea.defValue = value || "";
-                    textArea.dataset.id = el.dataset.name + c;
+                    textArea.dataset.id = el.dataset.name + idSuffix;
                 }
                 editor.on("change", function () {
                     const rule = el.closest(".opened.fullscreen") as SieveRuleElement | null;
@@ -1539,10 +1546,10 @@ export const SieveUI: SieveUIType = {
             list = sieve_container.querySelectorAll<HTMLElement>(
                 (dragDiv.classList.contains("selected") ? ".selected, " : "") + ".move"
             );
-            for (let i = 0; i < list.length; ++i)
-                if (dragDiv !== list[i]) {
-                    list[i].classList.add("move_multi");
-                    list[i].classList.remove("opened");
+            for (let index = 0; index < list.length; ++index)
+                if (dragDiv !== list[index]) {
+                    list[index].classList.add("move_multi");
+                    list[index].classList.remove("opened");
                 }
         };
 
@@ -1554,9 +1561,9 @@ export const SieveUI: SieveUIType = {
                 let ref = target.nextElementSibling;
                 while (ref && listSet.has(ref)) ref = ref.nextElementSibling;
                 const dcfr = document.createDocumentFragment();
-                for (let i = 0; i < list.length; ++i) {
-                    sieve_container.removeChild(list[i]);
-                    dcfr.appendChild(list[i]);
+                for (let index = 0; index < list.length; ++index) {
+                    sieve_container.removeChild(list[index]);
+                    dcfr.appendChild(list[index]);
                 }
                 sieve_container.insertBefore(dcfr, ref);
                 input_changes["sieve_order"] = true;
@@ -1567,11 +1574,13 @@ export const SieveUI: SieveUIType = {
             dragDiv.classList.remove("move");
             dragDiv.style.top = dragDiv.style.left = "";
             const multiList = sieve_container.querySelectorAll<HTMLElement>(".move_multi");
-            for (let i = 0; i < multiList.length; ++i) multiList[i].classList.remove("move_multi");
+            for (let index = 0; index < multiList.length; ++index) {
+                multiList[index].classList.remove("move_multi");
+            }
             document.onmouseup = document.onmousemove = null;
         };
     },
-    export: function (e, rules, copy) {
+    export: function (event, rules, copy) {
         if (!sieve_container.childElementCount) return;
         let selected: ArrayLike<SieveRuleElement> =
             rules || sieve_container.querySelectorAll<SieveRuleElement>("div.selected");
@@ -1593,8 +1602,8 @@ export const SieveUI: SieveUIType = {
             node.rule ||
             "";
         if (selected.length) {
-            for (let i = 0; i < selected.length; ++i) {
-                const ruleName = getRuleName(selected[i]);
+            for (let index = 0; index < selected.length; ++index) {
+                const ruleName = getRuleName(selected[index]);
                 exp[ruleName] = sieve[ruleName];
             }
         } else {
@@ -1613,7 +1622,7 @@ export const SieveUI: SieveUIType = {
                     alert("Failed to copy to clipboard.");
                 });
             } else {
-                const keyEv = e as KeyboardEvent | MouseEvent | undefined;
+                const keyEv = event as KeyboardEvent | MouseEvent | undefined;
                 download(
                     serialized,
                     `Imagus_${name}.json`,
@@ -1628,10 +1637,10 @@ export const SieveUI: SieveUIType = {
         if (!list?.length) {
             list = sieve_container.querySelectorAll<SieveRuleElement>(":scope > div:not(.hidden)");
         }
-        for (let i = 0; i < list.length; ++i) {
-            list[i].classList.toggle("disabled");
-            list[i].classList.remove("selected");
-            SieveUI.syncRuleDirty(list[i]);
+        for (let index = 0; index < list.length; ++index) {
+            list[index].classList.toggle("disabled");
+            list[index].classList.remove("selected");
+            SieveUI.syncRuleDirty(list[index]);
         }
     },
     remove: function (rules) {
@@ -1646,16 +1655,17 @@ export const SieveUI: SieveUIType = {
         }
         const names =
             Array.from(list)
-                .map((d) => d.querySelector('[data-action="rule"]')?.textContent || "")
+                .map((ruleEl) => ruleEl.querySelector('[data-action="rule"]')?.textContent || "")
                 .join(", ") || _("ALLRULES");
         if (!confirm(_("DELITEMS") + "\n\n" + names)) return;
 
         let removedSavedRule = false;
         if (list?.length) {
-            for (let i = 0; i < list.length; ++i) {
-                if (list[i].dataset.newRule !== "1" && list[i].rule) removedSavedRule = true;
-                SieveUI.clearRuleDirty(list[i]);
-                sieve_container.removeChild(list[i]);
+            for (let index = 0; index < list.length; ++index) {
+                if (list[index].dataset.newRule !== "1" && list[index].rule)
+                    removedSavedRule = true;
+                SieveUI.clearRuleDirty(list[index]);
+                sieve_container.removeChild(list[index]);
             }
         } else {
             removedSavedRule = Object.keys(SieveUI.sieve).length > 0;
@@ -1772,12 +1782,12 @@ export const SieveUI: SieveUIType = {
             const what = RegExp(str.trim() || ".", "i");
 
             const list = sieve_container.children;
-            let i = list.length;
+            let itemIdx = list.length;
 
             const isOneSpaceAdded = str.endsWith(" ");
             const isTwoSpaceAdded = str.endsWith("  ");
-            while (i--) {
-                const item = list[i] as SieveRuleElement;
+            while (itemIdx--) {
+                const item = list[itemIdx] as SieveRuleElement;
                 const name = item.querySelector(":scope > [data-action='rule']")?.textContent;
                 if (name) {
                     const cfgSieve =

@@ -27,15 +27,15 @@ export function createPreloadMethods(
             } else {
                 list = srcs;
             }
-            for (let i = 0, lastIdx = list.length - 1; i <= lastIdx; ++i) {
-                const candidate = list[i];
+            for (let index = 0, lastIdx = list.length - 1; index <= lastIdx; ++index) {
+                const candidate = list[index];
                 if (typeof candidate !== "string") continue;
                 let url = candidate;
                 let isHDUrl = url[0] === "#";
                 if (!((cfg.hz.hiRes && isHDUrl) || (!cfg.hz.hiRes && !isHDUrl))) {
-                    if (i !== lastIdx) continue;
+                    if (index !== lastIdx) continue;
                     const first = list[0];
-                    if (i !== 0 && typeof first === "string") {
+                    if (index !== 0 && typeof first === "string") {
                         url = first;
                         isHDUrl = url[0] === "#";
                     }
@@ -47,23 +47,24 @@ export function createPreloadMethods(
             }
         },
 
-        preload: function (e?: Event | false | null) {
+        preload: function (event?: Event | false | null) {
             if (viewer.state < 0) return;
 
             if (viewer.preloading) {
-                if (!e || e.type !== "DOMNodeInserted") {
-                    if (e === false) {
+                if (!event || event.type !== "DOMNodeInserted") {
+                    if (event === false) {
                         delete viewer.preloading;
                         doc.body.removeEventListener("DOMNodeInserted", preload.preload, true);
                     }
                     return;
                 }
             } else {
-                e = null;
+                event = null;
                 viewer.preloading = [];
                 doc.body.addEventListener("DOMNodeInserted", preload.preload, true);
             }
-            const root = (e && e.target instanceof HTMLElement ? e.target : null) || doc.body;
+            const root =
+                (event && event.target instanceof HTMLElement ? event.target : null) || doc.body;
             if (!root || root.IMGS_ || root.nodeType !== 1) return;
             const found = root.querySelectorAll<HTMLElement>(
                 'img[src], :not(img)[style*="background-image"], a[href]'
@@ -97,11 +98,11 @@ export function createPreloadMethods(
                         if (Array.isArray(src)) {
                             const img = new ImageCtor();
                             img.IMGS_src_arr = [];
-                            for (let i = 0; i < src.length; ++i) {
-                                if (typeof src[i] !== "string") continue;
-                                if (cfg.hz.hiRes && src[i][0] === "#")
-                                    img.IMGS_src_arr.push(src[i].slice(1));
-                                else if (src[i][0] !== "#") img.IMGS_src_arr.push(src[i]);
+                            for (let index = 0; index < src.length; ++index) {
+                                if (typeof src[index] !== "string") continue;
+                                if (cfg.hz.hiRes && src[index][0] === "#")
+                                    img.IMGS_src_arr.push(src[index].slice(1));
+                                else if (src[index][0] !== "#") img.IMGS_src_arr.push(src[index]);
                             }
                             if (!img.IMGS_src_arr.length) continue;
                             img.onerror = onImgError;

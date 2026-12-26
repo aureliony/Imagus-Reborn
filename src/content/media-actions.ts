@@ -147,10 +147,10 @@ export function imageSendTo(sf: SendToPayload, translate: (msg: string) => strin
     }
     const urls: string[] = [];
     const hosts = (cfg.tls.sendToHosts ?? []) as unknown as Array<[string, string]>;
-    for (let i = 0; i < hosts.length; ++i) {
-        if (sf.host === i || (sf.host === undefined && hosts[i][0][0] === "+")) {
+    for (let index = 0; index < hosts.length; ++index) {
+        if (sf.host === index || (sf.host === undefined && hosts[index][0][0] === "+")) {
             urls.push(
-                hosts[i][1]
+                hosts[index][1]
                     .replace("%url", encodeURIComponent(sf.url || ""))
                     .replace("%raw_url", sf.url || "")
             );
@@ -273,8 +273,8 @@ export function createMediaActionHelpers(
         if (album.length === 0) return [];
 
         const urls: string[] = [];
-        for (let i = 1; i < album.length; i++) {
-            let item: unknown = album[i];
+        for (let index = 1; index < album.length; index++) {
+            let item: unknown = album[index];
             if (!item) continue;
             if (
                 Array.isArray(item) &&
@@ -323,12 +323,12 @@ export function createMediaActionHelpers(
             if (how === "bg") {
                 Port.send({ cmd: "open", url: src, active: false });
             } else if (how === "popup") {
-                const w =
+                const width =
                     viewer.PLAYER?.videoWidth() ||
                     viewer.CNT?.naturalWidth ||
                     viewer.CNT?.clientWidth ||
                     0;
-                const h =
+                const height =
                     viewer.PLAYER?.videoHeight() ||
                     viewer.CNT?.naturalHeight ||
                     viewer.CNT?.clientHeight ||
@@ -338,10 +338,10 @@ export function createMediaActionHelpers(
                     url: src,
                     active: true,
                     inWindow: true,
-                    width: Math.min(w, window.screen.width),
-                    height: Math.min(h, window.screen.height),
-                    top: Math.max(0, Math.floor((window.screen.height - h) / 2)),
-                    left: Math.max(0, Math.floor((window.screen.width - w) / 2))
+                    width: Math.min(width, window.screen.width),
+                    height: Math.min(height, window.screen.height),
+                    top: Math.max(0, Math.floor((window.screen.height - height) / 2)),
+                    left: Math.max(0, Math.floor((window.screen.width - width) / 2))
                 });
             } else {
                 Port.send({ cmd: "open", url: src, active: true });
