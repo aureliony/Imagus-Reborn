@@ -190,7 +190,7 @@ const save = async function () {
         document
             .querySelectorAll<HTMLElement & { rule?: string }>("#sieve_container > div")
             .forEach((ruleNode) => {
-                const nameEl = ruleNode.querySelector(':scope > [data-action="rule"]');
+                const nameEl = ruleNode.querySelector('[data-action="rule"]');
                 const currentName = (nameEl?.textContent || "").trim();
                 if (currentName) ruleNode.rule = currentName;
                 delete ruleNode.dataset.newRule;
