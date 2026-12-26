@@ -4,42 +4,29 @@ import { app, cfg, buildNodes, readCfg, platform } from "../common/app.ts";
 import { ShortcutEditor } from "./shortcuts.ts";
 import { SieveUI } from "./SieveUI.ts";
 import { parseNumericField } from "./numeric.ts";
+import {
+    $,
+    _,
+    color_trans,
+    download,
+    getFieldValue,
+    hasUnsavedChanges,
+    input_changes,
+    onValueChange,
+    processLNG,
+    syncSaveAlert
+} from "./dom-helpers.ts";
+import type { LngNode, TrackedFieldElement } from "./dom-helpers.ts";
+import { ImprtHandler } from "./importer.ts";
+import {
+    formatGrantEntries,
+    formatSendToHosts,
+    parseGrantEntries,
+    parseSendToHosts
+} from "./prefs-io.ts";
+import type { GrantRecord } from "./prefs-io.ts";
 
-type OptionDataHandler = (
-    data: unknown,
-    options: { clear: boolean; overwrite: boolean }
-) => boolean | void;
-
-interface ColorTransElement extends HTMLElement {
-    col_trans_timer?: ReturnType<typeof setTimeout>;
-}
-
-interface LngNode extends HTMLElement {
-    lng_loaded?: boolean;
-}
-
-interface ImporterElement extends HTMLElement {
-    data_handler?: OptionDataHandler;
-    visible?: (show?: boolean | Event) => void;
-    ondata?: (data: unknown, button: HTMLElement) => void;
-    readfile?: (file: File) => void;
-}
-
-interface TrackedFieldElement extends HTMLElement {
-    type?: string;
-    name?: string;
-    value?: string | number;
-    checked?: boolean;
-    disabled?: boolean;
-    readOnly?: boolean;
-    rows?: number;
-    defValue?: string | number | boolean;
-    defChecked?: boolean;
-    defaultValue?: string;
-    defaultChecked?: boolean;
-    nextInput?: HTMLInputElement;
-    env?: { editor?: { getValue(): string } };
-}
+export { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert };
 
 interface SearchInputElement extends HTMLInputElement {
     timer?: ReturnType<typeof setTimeout>;
@@ -54,14 +41,6 @@ interface ResetButtonElement extends HTMLElement {
     reset?: () => void;
 }
 
-interface GrantRecord {
-    op: string;
-    txt?: string;
-    rules?: string;
-    opts?: string;
-    url?: string;
-}
-
 interface LocaleTranslator {
     name?: string;
     fullname?: string;
@@ -74,295 +53,6 @@ interface LocaleInfo {
     "%"?: number;
     translators?: LocaleTranslator[];
 }
-
-export const input_changes: Record<string, boolean> = {};
-export const $ = function (id: string): HTMLElement | null {
-    return document.getElementById(id);
-};
-
-export const _ = function (msg: string): string {
-    try {
-        return chrome.i18n.getMessage(msg) || msg;
-    } catch {
-        return msg;
-    }
-};
-
-let insertHTML = function (element: HTMLElement | null, html: string) {
-    const allowedTags =
-            /^([apbiusq]|d(iv|el)|em|h[1-6]|i(mg|ns)|s((pan|mall)|u[bp])|[bh]r|pre|code|blockquote|[ou]l|li|d[ltd]|t([rhd]|able|head|body|foot)|svg|symbol|line|path)$/i,
-        allowedAttrs =
-            /^(data-|stroke-|(class|style|xmlns|viewBox|i?d|fill|line(cap|join)|transform|[xy][12])$)/i,
-        tempBody = document.implementation.createHTMLDocument("").body;
-    const cleanNode = function (node: Element) {
-        let childCount = node.childElementCount;
-        const children = node.children || node.childNodes;
-        while (childCount--) {
-            const child = children[childCount];
-            if (child.nodeType !== Node.TEXT_NODE) {
-                if (allowedTags.test(child.nodeName)) {
-                    let attrCount = child.attributes.length;
-                    while (attrCount--) {
-                        const attrName = child.attributes[attrCount].name;
-                        if (!allowedAttrs.test(attrName)) {
-                            child.removeAttribute(attrName);
-                        }
-                    }
-                    if (child.childElementCount) {
-                        cleanNode(child);
-                    }
-                } else {
-                    child.parentNode?.removeChild(child);
-                }
-            }
-        }
-    };
-    insertHTML = function (target: HTMLElement | null, content: string) {
-        if (target && typeof content === "string") {
-            if (content.indexOf("<") !== -1) {
-                tempBody.innerHTML = content;
-                cleanNode(tempBody);
-                const doc = target.ownerDocument;
-                const fragment = doc.createDocumentFragment();
-                while (tempBody.firstChild) {
-                    let node = tempBody.firstChild;
-                    node = doc.adoptNode(node);
-                    fragment.appendChild(node);
-                }
-                target.appendChild(fragment);
-            } else {
-                target.insertAdjacentText("beforeend", content);
-            }
-        }
-    };
-    insertHTML(element, html);
-};
-
-const processLNG = function (nodes: ArrayLike<LngNode>) {
-    let nodeIdx = nodes.length;
-    while (nodeIdx--) {
-        if (nodes[nodeIdx].lng_loaded) continue;
-        const els = nodes[nodeIdx].querySelectorAll<HTMLElement>("[data-lng]");
-        let elemIdx = els.length;
-        while (elemIdx--) {
-            const el = els[elemIdx];
-            const lngKey = el.dataset["lng"];
-            const str = lngKey ? _(lngKey) : "";
-            const attrSpec = el.dataset["lngattr"];
-            if (attrSpec) {
-                if (attrSpec === "title" || attrSpec === "placeholder") {
-                    (el as HTMLInputElement)[attrSpec] = str;
-                }
-                el.removeAttribute("data-lngattr");
-            } else insertHTML(el, str);
-            el.removeAttribute("data-lng");
-            const lngArgs = el.dataset["lngargs"];
-            if (lngArgs === void 0) continue;
-            const args = lngArgs.split(" ");
-            for (let argIdx = args.length - 1; argIdx >= 0; argIdx--) {
-                const pair = args[argIdx].split(":");
-                const dataAttr = "data-" + pair[0];
-                const attrnode = el.querySelector("[" + dataAttr + "]");
-                if (!attrnode) continue;
-                const attrNames = pair[1].split(",");
-                for (let nameIdx = attrNames.length - 1; nameIdx >= 0; nameIdx--) {
-                    const attrName = attrNames[nameIdx];
-                    if (!/^(href|style|target)$/i.test(attrName)) continue;
-                    const val = el.getAttribute(dataAttr + "-" + attrName);
-                    if (val !== null) attrnode.setAttribute(attrName, val);
-                }
-            }
-            el.removeAttribute("data-lngargs");
-        }
-        nodes[nodeIdx].lng_loaded = true;
-    }
-};
-
-export const color_trans = function (
-    node: ColorTransElement | null,
-    color: string | null,
-    time?: number
-) {
-    if (!node) return;
-    clearTimeout(node.col_trans_timer);
-    if (color === null) {
-        node.style.color = "";
-        delete node.col_trans_timer;
-        return;
-    }
-    node.style.color = color;
-    node.col_trans_timer = setTimeout(function () {
-        color_trans(node, null);
-    }, time || 2e3);
-};
-
-export const ImprtHandler = function (
-    caption: string,
-    data_handler: OptionDataHandler,
-    hide_opts?: { clear?: boolean | number; overwrite?: boolean | number }
-) {
-    let inputs: NodeListOf<HTMLInputElement & { nextInput?: HTMLInputElement }> | undefined;
-    const importer = $("importer") as ImporterElement | null;
-    if (!importer) return;
-    const textArea = importer.querySelector("textarea") as HTMLTextAreaElement;
-    if (importer.data_handler !== data_handler) {
-        importer.data_handler = data_handler;
-        textArea.value = "";
-        if (importer.firstElementChild) {
-            importer.firstElementChild.textContent = caption + " - " + _("IMPR_IMPORT");
-        }
-        inputs = importer.querySelectorAll(".op_buttons div > div > input[id]");
-        const opts = hide_opts || {};
-        if (inputs[0].parentElement) {
-            inputs[0].parentElement.style.display = opts.clear ? "none" : "";
-        }
-        if (inputs[1].parentElement) {
-            inputs[1].parentElement.style.display = opts.overwrite ? "none" : "";
-        }
-        inputs[0].checked = inputs[1].checked = false;
-        inputs[1].disabled = false;
-        const lastEl = inputs[1].parentElement?.lastElementChild as HTMLElement | null;
-        if (lastEl) lastEl.style.color = "";
-    }
-    const imprt_file = $("imprt_file") as HTMLInputElement;
-    if (imprt_file.onchange) {
-        importer.visible?.(true);
-        return;
-    }
-    if (!inputs) inputs = importer.querySelectorAll(".op_buttons div > div > input[id]");
-    inputs[0].nextInput = inputs[1];
-    inputs[0].onchange = function () {
-        const self = this as HTMLInputElement & { nextInput?: HTMLInputElement };
-        if (!self.nextInput) return;
-        self.nextInput.disabled = self.checked;
-        if (self.checked) self.nextInput.checked = false;
-        const lastEl = self.nextInput.parentElement?.lastElementChild as HTMLElement | null;
-        if (lastEl) lastEl.style.color = self.checked ? "silver" : "";
-    };
-    importer.visible = function (show?: boolean | Event) {
-        importer.style.display = show === true ? "block" : "none";
-        if (show === true) {
-            textArea.focus();
-        }
-    };
-    const closeBtn = importer.querySelector("b");
-    if (closeBtn) closeBtn.onclick = importer.visible;
-    importer.ondata = function (data: unknown, button: HTMLElement) {
-        const checkboxes = importer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-        const options = { clear: checkboxes[0].checked, overwrite: checkboxes[1].checked };
-        if (importer.data_handler?.(data, options) === false) color_trans(button, "red");
-        else {
-            importer.visible?.(false);
-            input_changes["import_data"] = true;
-            syncSaveAlert();
-        }
-    };
-    importer.readfile = function (file: File) {
-        if (file.size > 5242880) color_trans(imprt_file.parentElement, "red");
-        else {
-            const reader = new FileReader();
-            reader.onerror = function () {
-                color_trans(imprt_file.parentElement, "red");
-            };
-            reader.onload = function (e) {
-                let parsed: unknown;
-                try {
-                    parsed = JSON.parse(String(e.target?.result ?? ""));
-                } catch {
-                    alert(_("INVALIDFORMAT"));
-                    return;
-                }
-                if (imprt_file.parentElement) importer.ondata?.(parsed, imprt_file.parentElement);
-            };
-            reader.readAsText(file);
-        }
-    };
-    imprt_file.onchange = function () {
-        if (imprt_file.files?.[0]) importer.readfile?.(imprt_file.files[0]);
-    };
-    imprt_file.ondragover = function (e: DragEvent) {
-        e.preventDefault();
-    };
-    imprt_file.ondragenter = function (e: DragEvent) {
-        e.preventDefault();
-        if (e.dataTransfer?.types.includes("Files") && imprt_file.parentElement)
-            imprt_file.parentElement.style.boxShadow = "0 2px 4px green";
-    };
-    imprt_file.ondragleave = function () {
-        if (imprt_file.parentElement) imprt_file.parentElement.style.boxShadow = "";
-    };
-    imprt_file.ondrop = function (e: DragEvent) {
-        if (imprt_file.parentElement) imprt_file.parentElement.style.boxShadow = "";
-        if (e.dataTransfer?.files.length) importer.readfile?.(e.dataTransfer.files[0]);
-        e.preventDefault();
-    };
-    const clearBtn = $("imprt_clear");
-    if (clearBtn) {
-        clearBtn.onclick = function () {
-            textArea.value = "";
-            textArea.focus();
-        };
-    }
-    const textBtn = $("imprt_text");
-    if (textBtn) {
-        textBtn.onclick = async function () {
-            let val: unknown = textArea.value.trim();
-            if (!val) {
-                textArea.focus();
-                return;
-            }
-            try {
-                let raw = val as string;
-                if (/^https?:\/\/.+/i.test(raw)) {
-                    textArea.disabled = true;
-                    raw = raw.replace(/(https:\/\/pastebin\.com\/)([a-zA-Z0-9]+)$/i, "$1raw/$2");
-                    const resp = await fetch(raw);
-                    if (!resp.ok) {
-                        throw new Error(`HTTP error! ${resp.status} ${resp.statusText}`);
-                    }
-                    textArea.value = await resp.text();
-                    textArea.disabled = false;
-                    textArea.setSelectionRange(0, 0);
-                    textArea.focus();
-                    return;
-                } else {
-                    val = JSON.parse(raw);
-                }
-            } catch (ex: unknown) {
-                const msg = ex instanceof Error ? ex.message : _("INVALIDFORMAT");
-                alert(msg || _("INVALIDFORMAT"));
-                color_trans(textBtn, "red");
-                textArea.disabled = false;
-                return;
-            }
-            importer.ondata?.(val, textBtn);
-        };
-    }
-    document.addEventListener("mousedown", function (e: MouseEvent) {
-        const target = e.target as HTMLElement | null;
-        if (!target?.closest("#importer, [data-action]")) importer.visible?.(false);
-    });
-    document.addEventListener("keydown", function (e: KeyboardEvent) {
-        if (e.key === "Escape") {
-            importer.visible?.(false);
-        }
-    });
-    textArea.onkeydown = function (e: KeyboardEvent) {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            $("imprt_text")?.click();
-        } else if (e.code === "KeyR" && e.altKey) {
-            e.preventDefault();
-            const chk = $("impr_chk_overwrite") as HTMLInputElement | null;
-            if (chk) chk.checked = !chk.checked;
-        } else if (e.code === "KeyC" && e.altKey) {
-            e.preventDefault();
-            const chk = $("impr_chk_clear") as HTMLInputElement | null;
-            if (chk) chk.checked = !chk.checked;
-        }
-    };
-    importer.visible(true);
-};
 
 const fill_output = function (e: Event | HTMLInputElement) {
     const input = ("target" in e && e.target ? e.target : e) as HTMLInputElement;
@@ -440,20 +130,11 @@ const load = function () {
         if (pref[0] === "tls" && pref[1] === "sendToHosts") {
             const hosts = prefs.tls?.[pref[1]];
             if (Array.isArray(hosts)) {
-                const shosts: string[] = [];
-                for (const tls of hosts as string[][]) {
-                    shosts.push(tls.join("|"));
-                }
-                fld.rows = shosts.length || 1;
-                fld.value = fld.defValue = shosts.join("\n");
+                fld.rows = hosts.length || 1;
+                fld.value = fld.defValue = formatSendToHosts(hosts as string[][]);
             }
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            const shosts = (prefs[pref[0]] || []).map((grant: GrantRecord) => {
-                return grant.op === ";"
-                    ? ";" + grant.txt
-                    : grant.op + (grant.rules || grant.opts || "") + ":" + grant.url;
-            });
-            fld.value = fld.defValue = shosts.join("\n");
+            fld.value = fld.defValue = formatGrantEntries(prefs[pref[0]] || []);
         } else if (prefs[pref[0]] && prefs[pref[0]][pref[1]] !== void 0) {
             let fld_type = fld.getAttribute("type") || "text";
             if (fld.type !== fld_type) fld_type = fld.type;
@@ -500,8 +181,6 @@ const save = async function () {
         "input[name*=_], select[name*=_], textarea[name*=_]"
     );
     const prefs: Record<string, unknown> = {};
-    const rgxNewLine = /[\r\n]+/;
-    const rgxGrant = /^(?:(;.+)|([!~]{1,2}):(.+))/;
     if (SieveUI.loaded) {
         const preparedSieve = SieveUI.prepareRules();
         if (!preparedSieve) return false;
@@ -513,44 +192,13 @@ const save = async function () {
         const pref = fld.name.split("_");
         if (!prefs[pref[0]]) prefs[pref[0]] = {};
         if (pref[0] === "tls" && pref[1] === "sendToHosts") {
-            const shosts = fld.value.trim().split(rgxNewLine);
             const tlsObj = prefs.tls as Record<string, unknown>;
-            const list: string[][] = [];
-            tlsObj[pref[1]] = list;
-            for (let shidx = 0; shidx < shosts.length; ++shidx) {
-                const host = shosts[shidx].split("|");
-                if (host.length === 2) list.push(host);
-            }
+            tlsObj[pref[1]] = parseSendToHosts(fld.value);
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            const parsed: GrantRecord[] = [];
+            const parsed = parseGrantEntries(fld.value);
             prefs[pref[0]] = parsed;
             if (fld.value === "") continue;
-            const grnts = fld.value.trim().split(rgxNewLine);
-            if (!grnts.length) continue;
-            for (let shidx = 0; shidx < grnts.length; ++shidx) {
-                const grant = rgxGrant.exec(grnts[shidx].trim());
-                if (grant) {
-                    let entry: GrantRecord;
-                    if (grant[1]) {
-                        const txt = grant[1].trim();
-                        entry = { op: ";", txt: txt.substr(1) };
-                    } else {
-                        if (grant[2].length === 2) {
-                            // check if regex is valid, let it throw
-                            new RegExp(grant[3].trim(), "i");
-                        }
-                        entry = { op: grant[2], url: grant[3].trim() };
-                    }
-                    parsed.push(entry);
-                }
-            }
-            fld.value = parsed
-                .map(function (el) {
-                    return el.op === ";"
-                        ? ";" + el.txt
-                        : el.op + (el.rules || el.opts || "") + ":" + el.url;
-                })
-                .join("\n");
+            fld.value = formatGrantEntries(parsed);
         } else if (prefs[pref[0]]) {
             const bucket = prefs[pref[0]] as Record<string, unknown>;
             const fldType = fld.getAttribute("type");
@@ -592,24 +240,6 @@ const save = async function () {
     return true;
 };
 
-export const download = function (data: string, filename?: string, exportAsText?: boolean) {
-    const link = document.createElement("a");
-    if (exportAsText || link.download === void 0 || !URL.createObjectURL) {
-        chrome.runtime.sendMessage({
-            cmd: "open",
-            url: "data:text/plain;charset=utf-8," + encodeURIComponent(data)
-        });
-        return;
-    }
-    const blobUrl = URL.createObjectURL(new Blob([data], { type: "text/plain" }));
-    link.href = blobUrl;
-    link.download = (filename || "").replace(/\s/g, "_");
-    link.dispatchEvent(new MouseEvent("click"));
-    setTimeout(function () {
-        URL.revokeObjectURL(blobUrl);
-    }, 1000);
-};
-
 const prefs = function (
     data: unknown,
     options?: { clear?: boolean; overwrite?: boolean } | number,
@@ -634,51 +264,6 @@ const prefs = function (
     for (const key of pref_keys) if (key in cfgRec) exported[key] = cfgRec[key];
     download(JSON.stringify(exported, null, 2), app.name + "-conf.json", Boolean(ev?.ctrlKey));
 };
-
-function hasUnsavedChanges() {
-    return Object.keys(input_changes).length > 0;
-}
-
-export function syncSaveAlert() {
-    $("save_button")?.classList.toggle("alert", hasUnsavedChanges());
-}
-
-function getFieldValue(el: TrackedFieldElement): string {
-    if (el.classList.contains("ace_text-input")) {
-        return (el.parentElement as TrackedFieldElement | null)?.env?.editor?.getValue() ?? "";
-    }
-    return String(el.value ?? "");
-}
-
-export function onValueChange(event: Event) {
-    if (event.stopPropagation) event.stopPropagation();
-    const target = event.target as TrackedFieldElement | null;
-    if (!target || target.id === "sieve_search" || target.id === "options_search") return;
-    if (target.closest?.("#shortcut_editor")) return;
-    const ruleNode = target.closest?.("#sieve_container > div") as HTMLElement | null;
-    if (ruleNode) {
-        SieveUI.syncRuleDirty(ruleNode);
-        return;
-    }
-
-    const id = target.id || target.name || target.dataset.id;
-    if (!id) return;
-
-    if (target.type === "checkbox") {
-        const baseline = target.defChecked !== undefined ? target.defChecked : false;
-        if (baseline !== target.checked) input_changes[id] = true;
-        else delete input_changes[id];
-    } else {
-        const value = getFieldValue(target);
-        const baseline = target.defValue !== undefined ? String(target.defValue) : "";
-        if (value !== undefined && String(value) !== baseline) input_changes[id] = true;
-        else delete input_changes[id];
-    }
-    if (!Object.keys(input_changes).some((key) => key !== "form_reset")) {
-        delete input_changes["form_reset"];
-    }
-    syncSaveAlert();
-}
 
 function applyCustomCssOptions() {
     const css = String(cfg?.hz?.customCssOptions || "");

@@ -17,11 +17,12 @@ import {
     $,
     _,
     color_trans,
-    ImprtHandler,
     download,
     onValueChange,
+    registerRuleDirtySync,
     syncSaveAlert
-} from "./options.ts";
+} from "./dom-helpers.ts";
+import { ImprtHandler } from "./importer.ts";
 import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.ts";
 import { startRuleDrag } from "./sieve-drag.ts";
 import {
@@ -67,6 +68,7 @@ export const SieveUI: SieveUIType = {
     search_f: null as unknown as SearchFieldElement,
     info_container: null as unknown as HTMLElement,
     init: function () {
+        registerRuleDirtySync((ruleNode) => SieveUI.syncRuleDirty(ruleNode as SieveRuleElement));
         this.loaded = true;
         this.search_f = document.getElementById("sieve_search") as SearchFieldElement;
         this.info_container = sieve_sec.querySelector(".container_info") as HTMLElement;
