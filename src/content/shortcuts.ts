@@ -3,6 +3,7 @@
 import { shortcut, cfg, sendCommand } from "../common/app.ts";
 import * as Keybindings from "../common/keybindings.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
+import { createListenerScope } from "./listener-scope.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 import type { KeyboardLikeEvent } from "../types/config.ts";
 import type { AlbumList, MediaCache, ViewerSlices } from "../types/viewer.ts";
@@ -48,7 +49,16 @@ export function createShortcutMethods(
         isVideo
     }: ShortcutMethodsDeps
 ) {
+    const modifierTapScope = createListenerScope();
+    const freezeScope = createListenerScope();
+
     const shortcutMethods = {
+        abortTransientListeners: function () {
+            slices.input.tappedModifier = null;
+            modifierTapScope.abort();
+            slices.input.keyup_freeze_on = false;
+            freezeScope.abort();
+        },
         trackModifierTap: function (e: ShortcutEvent) {
             if (e.repeat) return;
             // a new modifier press ends any earlier tap, so a second modifier makes it a chord
@@ -60,19 +70,25 @@ export function createShortcutMethods(
                 return;
 
             slices.input.tappedModifier = modifier;
-            win.addEventListener("keyup", shortcutMethods.keyup_modifierTap, true);
-            win.addEventListener("mousedown", shortcutMethods.cancelModifierTap, true);
+            const signal = modifierTapScope.signal();
+            win.addEventListener("keyup", shortcutMethods.keyup_modifierTap, {
+                capture: true,
+                signal
+            });
+            win.addEventListener("mousedown", shortcutMethods.cancelModifierTap, {
+                capture: true,
+                signal
+            });
             win.addEventListener("wheel", shortcutMethods.cancelModifierTap, {
                 capture: true,
-                passive: true
+                passive: true,
+                signal
             });
         },
         cancelModifierTap: function () {
             if (!slices.input.tappedModifier) return;
             slices.input.tappedModifier = null;
-            win.removeEventListener("keyup", shortcutMethods.keyup_modifierTap, true);
-            win.removeEventListener("mousedown", shortcutMethods.cancelModifierTap, true);
-            win.removeEventListener("wheel", shortcutMethods.cancelModifierTap, true);
+            modifierTapScope.abort();
         },
         keyup_modifierTap: function (e: ShortcutEvent) {
             const chord = slices.input.tappedModifier;
@@ -92,11 +108,7 @@ export function createShortcutMethods(
             if (!e || shortcut.key(e)[0] === cfg.hz.actTrigger) {
                 slices.input.freeze = !isDisabled();
                 slices.input.keyup_freeze_on = false;
-                win.removeEventListener(
-                    "keyup",
-                    shortcutMethods.keyup_freeze as unknown as EventListener,
-                    true
-                );
+                freezeScope.abort();
             }
         },
 
@@ -173,8 +185,8 @@ export function createShortcutMethods(
                 slices.input.keyup_freeze_on = true;
                 win.addEventListener(
                     "keyup",
-                    shortcutMethods.keyup_freeze as unknown as EventListener,
-                    true
+                    (ev) => shortcutMethods.keyup_freeze(ev as KeyboardEvent),
+                    { capture: true, signal: freezeScope.signal() }
                 );
                 return;
             }

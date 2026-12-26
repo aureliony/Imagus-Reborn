@@ -153,6 +153,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         fullzoomScope.abort();
         dragScope.abort();
         pauseScope.abort();
+        shortcuts?.abortTransientListeners();
     }
 
     const dom: DomRefs = {

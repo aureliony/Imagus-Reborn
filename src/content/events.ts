@@ -133,11 +133,9 @@ export function createEventController(
     let topWinH = 0;
 
     // Smooth scroll support (trackpad / smooth-scroll mouse)
-    let wheelRAF: number | null = null;
     let wheelDeltaAccum = 0;
     let albumDeltaAccum = 0;
     let wheelLastXY: number[] | null = null;
-    let albumDeltaTimer: ReturnType<typeof setTimeout> | undefined;
     let lastZoomScrollTime = 0;
 
     function savePointerPos(e: EventMouseLike) {
@@ -156,17 +154,13 @@ export function createEventController(
     }
 
     function resetWheelState() {
-        if (wheelRAF) {
-            cancelAnimationFrame(wheelRAF);
-            wheelRAF = null;
-        }
+        timers.clear("wheelZoom");
+        timers.clear("albumDelta");
         wheelDeltaAccum = 0;
         albumDeltaAccum = 0;
-        clearTimeout(albumDeltaTimer);
     }
 
     function applyAccumulatedZoom() {
-        wheelRAF = null;
         const delta = wheelDeltaAccum;
         wheelDeltaAccum = 0;
         if (delta === 0 || !slices.popup.fullZm) return;
@@ -606,10 +600,13 @@ export function createEventController(
                             rawDelta = e.deltaY || -(e.wheelDelta ?? 0) || 0;
                         }
                         albumDeltaAccum += rawDelta;
-                        clearTimeout(albumDeltaTimer);
-                        albumDeltaTimer = setTimeout(() => {
-                            albumDeltaAccum = 0;
-                        }, 200);
+                        timers.setTimeout(
+                            "albumDelta",
+                            () => {
+                                albumDeltaAccum = 0;
+                            },
+                            200
+                        );
                         if (Math.abs(albumDeltaAccum) >= 80) {
                             album(albumDeltaAccum > 0 ? 1 : -1, true);
                             albumDeltaAccum = 0;
@@ -632,8 +629,8 @@ export function createEventController(
 
                     if (cfg.hz.smoothScroll) {
                         wheelDeltaAccum += e.deltaY || -(e.wheelDelta ?? 0) || 0;
-                        if (!wheelRAF) {
-                            wheelRAF = requestAnimationFrame(applyAccumulatedZoom);
+                        if (!timers.has("wheelZoom")) {
+                            timers.requestFrame("wheelZoom", applyAccumulatedZoom);
                         }
                     } else {
                         resize((e.deltaY || -(e.wheelDelta ?? 0)) > 0 ? "-" : "+", xy_img);
