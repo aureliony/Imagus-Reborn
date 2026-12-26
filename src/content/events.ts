@@ -429,6 +429,146 @@ export function createEventController(
         }
     }
 
+    function positionFullZoom(e: EventMouseLike, incrementalZoom?: boolean) {
+        const trg = e?.target as HTMLElement | undefined;
+        // that's keydown event
+        if (trg && typeof e?.clientX !== "number") {
+            e?.preventDefault?.();
+            return;
+        }
+
+        let posX: number | null = slices.popup.x;
+        let posY = slices.popup.y;
+        let width = 0;
+        let height = 0;
+        const rot = slices.popup.state === 4 && popupRotation() % 180;
+        if (mdownstart === true) mdownstart = false;
+        if (trg) savePointerPos(e);
+        const dbox = slices.popup.DBOX;
+        if (!dbox) return;
+
+        if (Number(slices.popup.fullZm) > 1 && e[0] !== true) {
+            const style = slices.dom.BOX!.style;
+            if (slices.popup.fullZm === 3 && trg && posX !== null) {
+                posX = parseFloat(style.left) - posX + (e.clientX ?? 0);
+                posY = parseFloat(style.top) - posY + (e.clientY ?? 0);
+            } else if (e[1] !== undefined) {
+                posX = parseFloat(style.left) + Number(e[0] ?? 0);
+                posY = parseFloat(style.top) + e[1];
+            } else posX = null;
+        } else {
+            let shift = 0;
+            if (slices.dom.BOX === slices.dom.DIV) {
+                width = e[2] || parseInt(slices.dom.DIV!.style.width, 10);
+                height = parseInt(
+                    String(width * (slices.dom.CNT!.naturalHeight / slices.dom.CNT!.naturalWidth)),
+                    10
+                );
+                ({
+                    w: width,
+                    h: height,
+                    shift
+                } = computeFullZoomBox({
+                    contentW: width,
+                    contentH: height,
+                    dbox,
+                    rot
+                }));
+            } else {
+                width = slices.popup.wh.ldrW;
+                height = slices.popup.wh.ldrH;
+                if (rot) {
+                    [width, height] = [height, width];
+                    shift = (width - height) / 2;
+                }
+            }
+            posX =
+                (width - dbox["wpb"] > winW
+                    ? -((slices.popup.x * (width - winW + 80)) / winW) + 40
+                    : (winW - width) / 2) +
+                shift -
+                (dbox["ml"] ?? 0);
+            posY =
+                (height - dbox["hpb"] > winH
+                    ? -((slices.popup.y * (height - winH + 80)) / winH) + 40
+                    : (winH - height) / 2) -
+                shift -
+                (dbox["mt"] ?? 0) +
+                getCapHeight() / 2;
+        }
+
+        if (e[2] !== undefined) {
+            width = Math.floor(e[2]);
+            height = Math.ceil(e[3] ?? 0);
+            if (slices.popup.fullZm === 2 && !incrementalZoom && posX !== null) {
+                const ml = dbox.ml ?? 0;
+                const mt = dbox.mt ?? 0;
+                const boxWidth = width + dbox.wpb;
+                const boxHeight = height + dbox.hpb;
+                const shift = rot ? (boxHeight - boxWidth) / 2 : 0;
+                const fit = (position: number, space: number) =>
+                    Math.max(Math.min(position, Math.max(0, space)), Math.min(0, space));
+                posX = fit(posX + ml - shift, winW - (rot ? boxHeight : boxWidth)) + shift - ml;
+                posY = fit(posY + mt + shift, winH - (rot ? boxWidth : boxHeight)) - shift - mt;
+            }
+            slices.dom.BOX!.style.width = width + "px";
+            slices.dom.BOX!.style.height = height + "px";
+            updateCaption(null, width, height);
+        }
+
+        if (posX !== null) {
+            slices.dom.BOX!.style.left = Math.floor(posX) + "px";
+            slices.dom.BOX!.style.top = Math.floor(posY) + "px";
+        }
+    }
+
+    function handleHoverMove(
+        e: EventMouseLike | undefined,
+        trg: (Element & { IMGS_?: boolean }) | null | undefined
+    ) {
+        setCursorHint(e);
+        if (!e) return;
+        savePointerPos(e);
+        if (
+            slices.input.freeze &&
+            !isDisabled() &&
+            !(
+                cfg._freezeTriggerEventKey &&
+                (e as Record<string, unknown>)[cfg._freezeTriggerEventKey]
+            )
+        )
+            return;
+        if (slices.popup.state < 3) {
+            if (cfg.hz.delayOnIdle && slices.popup.fireHide !== 1 && slices.popup.state < 2) {
+                timers.clear("resolver");
+                timers.setTimeout("preview", methods.load, cfg.hz.delay);
+            }
+        } else if (
+            ((trg?.IMGS_ || trg === slices.dom.ROOT || slices.dom.DIV?.contains(trg ?? null)) &&
+                slices.popup.TBOX &&
+                ((slices.popup.TBOX.Left ?? 0) > (e.pageX ?? 0) ||
+                    (slices.popup.TBOX.Right ?? 0) < (e.pageX ?? 0) ||
+                    (slices.popup.TBOX.Top ?? 0) > (e.pageY ?? 0) ||
+                    (slices.popup.TBOX.Bottom ?? 0) < (e.pageY ?? 0))) ||
+            (!trg?.IMGS_ &&
+                trg !== slices.dom.ROOT &&
+                slices.hover.TRG !== trg &&
+                !slices.dom.DIV?.contains(trg ?? null))
+        )
+            methods.m_over({
+                relatedTarget: slices.hover.TRG,
+                clientX: e.clientX,
+                clientY: e.clientY
+            });
+        else if (
+            cfg.hz.move &&
+            slices.popup.state > 2 &&
+            !timers.has("m_move") &&
+            (slices.popup.state === 3 || (cfg.hz.placement ?? 0) < 2 || (cfg.hz.placement ?? 0) > 3)
+        )
+            timers.requestFrame("m_move", methods.m_move_show, win.requestAnimationFrame);
+    }
+
     const methods = {
         onVisibilityChange: function (e: Event) {
             if (doc.hidden) {
@@ -954,151 +1094,10 @@ export function createEventController(
                         }
                     }
                 }
-                // that's keydown event
-                if (trg && typeof e?.clientX !== "number") {
-                    e?.preventDefault?.();
-                    return;
-                }
-
-                let posX: number | null = slices.popup.x;
-                let posY = slices.popup.y;
-                let width;
-                let height;
-                if (!e) e = {};
-                const rot = slices.popup.state === 4 && popupRotation() % 180;
-                if (mdownstart === true) mdownstart = false;
-                if (trg) {
-                    savePointerPos(e);
-                }
-                const dbox = slices.popup.DBOX;
-                if (!dbox) return;
-                if (Number(slices.popup.fullZm) > 1 && e[0] !== true) {
-                    const style = slices.dom.BOX!.style;
-                    if (slices.popup.fullZm === 3 && trg && posX !== null) {
-                        posX = parseFloat(style.left) - posX + (e.clientX ?? 0);
-                        posY = parseFloat(style.top) - posY + (e.clientY ?? 0);
-                    } else if (e[1] !== undefined) {
-                        posX = parseFloat(style.left) + Number(e[0] ?? 0);
-                        posY = parseFloat(style.top) + e[1];
-                    } else posX = null;
-                } else {
-                    let shift = 0;
-                    if (slices.dom.BOX === slices.dom.DIV) {
-                        width = e[2] || parseInt(slices.dom.DIV!.style.width, 10);
-                        height = parseInt(
-                            String(
-                                width *
-                                    (slices.dom.CNT!.naturalHeight / slices.dom.CNT!.naturalWidth)
-                            ),
-                            10
-                        );
-                        ({
-                            w: width,
-                            h: height,
-                            shift
-                        } = computeFullZoomBox({
-                            contentW: width,
-                            contentH: height,
-                            dbox,
-                            rot
-                        }));
-                    } else {
-                        width = slices.popup.wh.ldrW;
-                        height = slices.popup.wh.ldrH;
-                        if (rot) {
-                            [width, height] = [height, width];
-                            shift = (width - height) / 2;
-                        }
-                    }
-                    posX =
-                        (width - dbox["wpb"] > winW
-                            ? -((slices.popup.x * (width - winW + 80)) / winW) + 40
-                            : (winW - width) / 2) +
-                        shift -
-                        (dbox["ml"] ?? 0);
-                    posY =
-                        (height - dbox["hpb"] > winH
-                            ? -((slices.popup.y * (height - winH + 80)) / winH) + 40
-                            : (winH - height) / 2) -
-                        shift -
-                        (dbox["mt"] ?? 0) +
-                        getCapHeight() / 2;
-                }
-                if (e[2] !== undefined) {
-                    width = Math.floor(e[2]);
-                    height = Math.ceil(e[3] ?? 0);
-                    if (slices.popup.fullZm === 2 && !incrementalZoom && posX !== null) {
-                        const wpb = dbox.wpb;
-                        const hpb = dbox.hpb;
-                        const ml = dbox.ml ?? 0;
-                        const mt = dbox.mt ?? 0;
-                        const boxWidth = width + wpb;
-                        const boxHeight = height + hpb;
-                        const shift = rot ? (boxHeight - boxWidth) / 2 : 0;
-                        const fit = (position: number, space: number) =>
-                            Math.max(Math.min(position, Math.max(0, space)), Math.min(0, space));
-                        posX =
-                            fit(posX + ml - shift, winW - (rot ? boxHeight : boxWidth)) +
-                            shift -
-                            ml;
-                        posY =
-                            fit(posY + mt + shift, winH - (rot ? boxWidth : boxHeight)) -
-                            shift -
-                            mt;
-                    }
-                    slices.dom.BOX!.style.width = width + "px";
-                    slices.dom.BOX!.style.height = height + "px";
-                    updateCaption(null, width, height);
-                }
-                if (posX !== null) {
-                    slices.dom.BOX!.style.left = Math.floor(posX) + "px";
-                    slices.dom.BOX!.style.top = Math.floor(posY) + "px";
-                }
+                positionFullZoom(e || {}, incrementalZoom);
                 return;
             }
-            setCursorHint(e);
-            if (!e) return;
-            savePointerPos(e);
-            if (
-                slices.input.freeze &&
-                !isDisabled() &&
-                !(
-                    cfg._freezeTriggerEventKey &&
-                    (e as Record<string, unknown>)[cfg._freezeTriggerEventKey]
-                )
-            )
-                return;
-            if (slices.popup.state < 3) {
-                if (cfg.hz.delayOnIdle && slices.popup.fireHide !== 1 && slices.popup.state < 2) {
-                    timers.clear("resolver");
-                    timers.setTimeout("preview", methods.load, cfg.hz.delay);
-                }
-            } else if (
-                ((trg?.IMGS_ || trg === slices.dom.ROOT || slices.dom.DIV?.contains(trg ?? null)) &&
-                    slices.popup.TBOX &&
-                    ((slices.popup.TBOX.Left ?? 0) > (e.pageX ?? 0) ||
-                        (slices.popup.TBOX.Right ?? 0) < (e.pageX ?? 0) ||
-                        (slices.popup.TBOX.Top ?? 0) > (e.pageY ?? 0) ||
-                        (slices.popup.TBOX.Bottom ?? 0) < (e.pageY ?? 0))) ||
-                (!trg?.IMGS_ &&
-                    trg !== slices.dom.ROOT &&
-                    slices.hover.TRG !== trg &&
-                    !slices.dom.DIV?.contains(trg ?? null))
-            )
-                methods.m_over({
-                    relatedTarget: slices.hover.TRG,
-                    clientX: e.clientX,
-                    clientY: e.clientY
-                });
-            else if (
-                cfg.hz.move &&
-                slices.popup.state > 2 &&
-                !timers.has("m_move") &&
-                (slices.popup.state === 3 ||
-                    (cfg.hz.placement ?? 0) < 2 ||
-                    (cfg.hz.placement ?? 0) > 3)
-            )
-                timers.requestFrame("m_move", methods.m_move_show, win.requestAnimationFrame);
+            handleHoverMove(e, trg);
         },
 
         m_move_show: function () {

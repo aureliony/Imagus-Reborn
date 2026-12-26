@@ -595,36 +595,7 @@ export function createResolverMethods(
                         use_img = ret = false;
                     else if (typeof use_img === "number") use_img = 3;
                 if (rgxIsSVG.test(trg.currentSrc || trg.src || "")) break imgFallbackCheck;
-                if (trg.parentNode?.localName === "picture")
-                    tmp_el = trg.parentNode.querySelectorAll("[srcset]");
-                else if (trg.hasAttribute("srcset")) tmp_el = [trg];
-                else tmp_el = [];
-                rule = {
-                    naturalWidth: trg.naturalWidth,
-                    naturalHeight: trg.naturalHeight,
-                    src: null
-                };
-                const srcsetEls = tmp_el as NodeListOf<Element> | Element[];
-                const bestSrc = rule as {
-                    naturalWidth: number;
-                    naturalHeight: number;
-                    src: string | null;
-                };
-                for (index = 0; index < srcsetEls.length; ++index) {
-                    const candidates = parseSrcsetCandidates(
-                        srcsetEls[index].getAttribute("srcset") ?? "",
-                        trg.naturalWidth ?? 0
-                    );
-                    for (const candidate of candidates) {
-                        if (candidate.width > bestSrc.naturalWidth) {
-                            bestSrc.naturalWidth = candidate.width;
-                            slices.dom.HLP!.href = candidate.url;
-                            bestSrc.src = slices.dom.HLP!.href;
-                        }
-                    }
-                }
-                if (bestSrc.src && (trg.naturalWidth ?? 0) > 0)
-                    bestSrc.naturalHeight *= bestSrc.naturalWidth / (trg.naturalWidth ?? 1);
+                const bestSrc = findBestSrcsetCandidate(trg, resolverMethods.normalizeURL);
                 let chosenSrc: string | null = null;
                 if (bestSrc.src && isEnlargeable(trg, bestSrc)) chosenSrc = bestSrc.src;
                 else if (isEnlargeable(trg)) chosenSrc = trg.currentSrc || trg.src || null;
@@ -664,38 +635,80 @@ export function createResolverMethods(
                 if (use_img === 2) trg.IMGS_thumb_ok = true;
                 (trg as { IMGS_thumb?: unknown }).IMGS_thumb = imgs;
             } else if (use_img === 3) trg.IMGS_thumb = true;
-            const linkText =
-                n && n.href && n.localName === "a" ? (n.textContent || "").trim() : null;
-            tmp_el = n && linkText === n.href ? null : linkText;
-            index = 0;
-            n = trg;
-            do {
-                if (
-                    n.IMGS_caption ||
-                    (n.title && (!trg.hasAttribute("src") || trg.src !== n.title))
-                )
-                    trg.IMGS_caption = n.IMGS_caption || n.title;
-                if (index === 0 && (isDisabled() || cfg.hz.actTrigger === "0")) trg.title = "";
-                if (trg.IMGS_caption) break;
-            } while (
-                ++index <= 5 &&
-                (n = n.parentNode as ResolverTarget | null) &&
-                n.nodeType === 1
-            );
-            if (!trg.IMGS_caption)
-                if (trg.alt && trg.alt !== trg.src && trg.alt !== imgs) trg.IMGS_caption = trg.alt;
-                else if (typeof tmp_el === "string" /* && cfg.hz.capLinkText */)
-                    trg.IMGS_caption = tmp_el;
-            if (trg.IMGS_caption)
-                if (
-                    /* (!cfg.hz.capLinkText && trg.IMGS_caption === tmp_el) || */ trg.IMGS_caption ===
-                    trg.href
-                )
-                    delete trg.IMGS_caption;
-                else prepareCaption(trg, trg.IMGS_caption);
+            extractCaption(trg, n, imgs, { isDisabled, prepareCaption });
             if (attrModNode) resolverMethods.listen_attr_changes(attrModNode);
             return ret;
         }
     };
     return resolverMethods;
+}
+
+function findBestSrcsetCandidate(
+    trg: ResolverTarget,
+    normalizeURL: (url: string) => string
+): { naturalWidth: number; naturalHeight: number; src: string | null } {
+    const srcsetEls: ArrayLike<Element> =
+        trg.parentNode?.localName === "picture"
+            ? trg.parentNode.querySelectorAll("[srcset]")
+            : trg.hasAttribute("srcset")
+              ? [trg]
+              : [];
+    const natW = trg.naturalWidth ?? 0;
+    const best = {
+        naturalWidth: natW,
+        naturalHeight: trg.naturalHeight ?? 0,
+        src: null as string | null
+    };
+    for (let i = 0; i < srcsetEls.length; ++i) {
+        const candidates = parseSrcsetCandidates(srcsetEls[i].getAttribute("srcset") ?? "", natW);
+        for (const candidate of candidates) {
+            if (candidate.width > best.naturalWidth) {
+                best.naturalWidth = candidate.width;
+                best.src = normalizeURL(candidate.url);
+            }
+        }
+    }
+    if (best.src && natW > 0) best.naturalHeight *= best.naturalWidth / natW;
+    return best;
+}
+
+function extractCaption(
+    trg: ResolverTarget,
+    linkNode: ResolverTarget | null,
+    imgs: ExtractedImages | null | string | undefined,
+    {
+        isDisabled,
+        prepareCaption
+    }: { isDisabled(): boolean; prepareCaption(trg: HTMLElement, text: string): void }
+): void {
+    const rawLinkText =
+        linkNode && linkNode.href && linkNode.localName === "a"
+            ? (linkNode.textContent || "").trim()
+            : null;
+    const fallbackLinkText = linkNode && rawLinkText === linkNode.href ? null : rawLinkText;
+
+    let cursor: ResolverTarget | null = trg;
+    let depth = 0;
+    do {
+        if (
+            cursor.IMGS_caption ||
+            (cursor.title && (!trg.hasAttribute("src") || trg.src !== cursor.title))
+        ) {
+            trg.IMGS_caption = cursor.IMGS_caption || cursor.title;
+        }
+        if (depth === 0 && (isDisabled() || cfg.hz.actTrigger === "0")) trg.title = "";
+        if (trg.IMGS_caption) break;
+    } while (
+        ++depth <= 5 &&
+        (cursor = cursor.parentNode as ResolverTarget | null) &&
+        cursor.nodeType === 1
+    );
+
+    if (!trg.IMGS_caption) {
+        if (trg.alt && trg.alt !== trg.src && trg.alt !== imgs) trg.IMGS_caption = trg.alt;
+        else if (typeof fallbackLinkText === "string") trg.IMGS_caption = fallbackLinkText;
+    }
+    if (!trg.IMGS_caption) return;
+    if (trg.IMGS_caption === trg.href) delete trg.IMGS_caption;
+    else prepareCaption(trg, trg.IMGS_caption);
 }

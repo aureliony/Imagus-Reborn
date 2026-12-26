@@ -345,4 +345,59 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
     });
     assert.equal(prevented, true);
     assert.equal(box.style.left, "10px");
+
+    // fullZm === 2 with tuple [true, null, w, h] centers/clamps and updates size + caption
+    globalThis.Element ??= class {};
+    const captions = [];
+    const { methods: fzMethods } = createEventController(
+        {
+            ...slices,
+            popup: {
+                state: 4,
+                fullZm: 2,
+                x: 640,
+                y: 360,
+                DBOX: { wpb: 0, hpb: 0, wm: 0, hm: 0, ml: 0, mt: 0 },
+                wh: { ldrW: 32, ldrH: 32 }
+            }
+        },
+        { innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} },
+        {
+            documentElement: {
+                clientWidth: 1280,
+                clientHeight: 720,
+                addEventListener() {},
+                removeEventListener() {}
+            },
+            body: {},
+            fullscreenElement: null
+        },
+        {
+            cache: createMediaCache(),
+            timers: createTimerRegistry(),
+            isDisabled: () => false,
+            enableUntilPageReload: () => {},
+            isVideo: () => false,
+            rotate: () => {},
+            popupRotation: () => 0,
+            getWinSize: () => [1280, 720],
+            getCapHeight: () => 0,
+            setCursor: () => {},
+            setCursorHint: () => {},
+            updateCaption: (e, w, h) => captions.push([e, w, h]),
+            getElementsFromPoint: () => [],
+            checkIMG: () => null
+        }
+    );
+    fzMethods.m_move([true, null, 400, 300], false);
+    assert.equal(box.style.width, "400px");
+    assert.equal(box.style.height, "300px");
+    assert.deepEqual(captions, [[null, 400, 300]]);
+
+    // fullZm === 2 delta pan [dx, dy] shifts left/top
+    box.style.left = "100px";
+    box.style.top = "50px";
+    fzMethods.m_move([15, -10]);
+    assert.equal(box.style.left, "115px");
+    assert.equal(box.style.top, "40px");
 });
