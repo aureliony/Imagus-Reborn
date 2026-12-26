@@ -11,7 +11,7 @@ import "ace-builds/src-noconflict/theme-chrome";
 import "ace-builds/src-noconflict/keybinding-vscode";
 import "./ace-mode-regex.js";
 import beautify from "js-beautify";
-import { app, cfg, buildNodes, Port, readCfg } from "../common/app.ts";
+import { app, cfg, buildNodes, readCfg, sendCommand } from "../common/app.ts";
 import {
     input_changes,
     $,
@@ -1836,11 +1836,9 @@ export const SieveUI: SieveUIType = {
         if (local || !cfg.sieve || !Object.keys(cfg.sieve).length || confirm(_("SIV_UPDALERT"))) {
             sieve_container.textContent = "";
             SieveUI.countRules("LOADING");
-            const res = (await Port.send({ cmd: "update_sieve", local: !!local })) as
-                | { updated_sieve?: Record<string, SieveRule>; error?: string }
-                | undefined;
+            const res = await sendCommand({ cmd: "update_sieve", local: !!local });
             if (res?.updated_sieve) {
-                SieveUI.load(res.updated_sieve);
+                SieveUI.load(res.updated_sieve as Record<string, SieveRule>);
             } else if (res?.error) {
                 alert(res.error);
                 if (confirm(_("SIV_LOCALALERT"))) {

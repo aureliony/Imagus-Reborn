@@ -1,7 +1,15 @@
 "use strict";
 import type { AppConfig } from "../types/config.ts";
+import type { ContentMessage } from "../types/messages.ts";
 import type { ViewerState } from "../types/viewer.ts";
-import { Port, cfg, setCfg, getMainWorldVar, sendRuntimeMessage } from "../common/app.ts";
+import {
+    Port,
+    cfg,
+    setCfg,
+    getMainWorldVar,
+    sendCommand,
+    sendRuntimeMessage
+} from "../common/app.ts";
 import { Grants } from "../common/grants.ts";
 import {
     shouldResetForStyleChange,
@@ -60,9 +68,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         const match = /\bXMLHttpRequest\b[\s\S]+\.open\(.+,.+,/.exec(code);
         if (!cfg.hz.asyncRules || !match) return code;
 
-        const result = (await sendRuntimeMessage({ cmd: "transform_to_async", code })) as
-            | { error?: string; code?: string }
-            | undefined;
+        const result = await sendCommand({ cmd: "transform_to_async", code });
         if (result?.error) {
             throw new Error(result.error);
         }
@@ -418,36 +424,13 @@ globalThis.getMainWorldVar = getMainWorldVar;
             viewer.setCursorHint();
         },
         onMessage: async function (msg: unknown) {
-            if (!msg || typeof msg !== "object") return;
+            if (!msg || typeof msg !== "object" || !("cmd" in msg)) return;
             type ResolvedPayload = Record<string, unknown> & {
                 ""?: unknown;
                 idx?: number;
                 loop?: string;
             };
-            const payload = msg as {
-                cmd?: string;
-                id: number;
-                m: unknown;
-                cache?: boolean;
-                return_url?: boolean;
-                loop?: boolean;
-                noloop?: boolean;
-                idx?: number | string;
-                frameId?: number;
-                reset?: boolean;
-                state?: number;
-                fullZm?: boolean | number;
-                params: {
-                    rule: {
-                        id: string | number;
-                        skip_resolve?: boolean;
-                        req_res?: string;
-                        loop_param?: string;
-                    };
-                    url?: string[] | string;
-                    [key: string]: unknown;
-                };
-            };
+            const payload = msg as ContentMessage;
             if (payload.cmd === "resolved") {
                 const trg = viewer.resolving[payload.id] || viewer.TRG;
                 const sieveArr = cfg.sieve as Record<

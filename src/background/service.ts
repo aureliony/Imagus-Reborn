@@ -3,6 +3,12 @@
 import { Grants } from "../common/grants.ts";
 import { Keybindings } from "../common/keybindings.ts";
 import { LegacyKeys } from "../common/keybindings-legacy.ts";
+import type {
+    BackgroundRequest,
+    ContentMessage,
+    DownloadCommandMessage,
+    HelloContentMessage
+} from "../types/messages.ts";
 import { transformToAsync } from "./async_transform.ts";
 
 const manifest = chrome.runtime.getManifest();
@@ -41,15 +47,7 @@ interface ServicePrefs {
 }
 
 interface PendingDownload {
-    msg: Record<string, unknown> & {
-        tabId?: number;
-        filename?: string;
-        alterDownload?: boolean;
-        pageDomain?: string;
-        linkDomain?: string;
-        fileDomain?: string;
-        [key: string]: unknown;
-    };
+    msg: DownloadCommandMessage;
     sendResponse?: (response?: unknown) => void;
     suggested: boolean;
     url: string;
@@ -96,7 +94,11 @@ chrome.tabs.onRemoved?.addListener((tabId) => {
     }
 });
 
-function sendTabMessage(tabId: number, message: unknown, options?: chrome.tabs.MessageSendOptions) {
+function sendTabMessage(
+    tabId: number,
+    message: ContentMessage,
+    options?: chrome.tabs.MessageSendOptions
+) {
     if (platform === "firefox" || userScriptPorts.size) {
         if (typeof options?.frameId === "number") {
             const port = userScriptPorts.get(`${tabId}:${options.frameId}`);
@@ -509,29 +511,21 @@ function onMessage(
     sender: chrome.runtime.MessageSender | null,
     sendResponse: (response?: unknown) => void
 ) {
-    type MsgRecord = Record<string, unknown> & {
-        cmd?: string;
-        url?: string;
-        file?: string;
-        code?: string;
-        params?: Record<string, unknown>;
-        [key: string]: unknown;
-    };
-    let msg: MsgRecord,
-        context:
-            | { msg: MsgRecord; origin?: string; postMessage: (r?: unknown) => void }
-            | undefined;
+    let msg: BackgroundRequest;
+    let context:
+        | { msg: BackgroundRequest; origin?: string; postMessage: (r?: unknown) => void }
+        | undefined;
     if (sender === null) {
-        msg = message as MsgRecord;
+        msg = message as BackgroundRequest;
     } else {
         context = {
-            msg: message as MsgRecord,
+            msg: message as BackgroundRequest,
             origin: sender.url,
             postMessage: sendResponse
         };
         msg = context.msg;
     }
-    if (!msg.cmd) return;
+    if (!msg?.cmd) return;
 
     switch (msg.cmd) {
         case "hello": {
@@ -1138,7 +1132,7 @@ function initTab(
     sender: chrome.runtime.MessageSender,
     sendResponse?: (response?: unknown) => void
 ) {
-    const resp = {
+    const resp: HelloContentMessage = {
         cmd: "hello",
         isIframe: !!sender.frameId,
         disabled: grantsIsBlocked(sender.tab?.url),
@@ -1150,7 +1144,7 @@ function initTab(
             grantUrls: cachedPrefs.grantUrls,
             app: { name: manifest.name, version: manifest.version },
             messages: scriptMessages
-        }
+        } as HelloContentMessage["prefs"]
     };
 
     if (typeof sendResponse === "function") {

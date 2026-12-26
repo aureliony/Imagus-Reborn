@@ -1,6 +1,6 @@
 "use strict";
 
-import { buildNodes, Port, cfg, sendRuntimeMessage } from "../common/app.ts";
+import { buildNodes, Port, cfg, sendCommand, sendRuntimeMessage } from "../common/app.ts";
 import { pdsp } from "./utils.ts";
 
 /**
@@ -65,7 +65,7 @@ export function createDomShell(
     async function injectCss(file?: string, text?: string, inHead?: boolean) {
         let css = "";
         if (file) {
-            const loaded = await sendRuntimeMessage({ cmd: "get_file", file });
+            const loaded = await sendCommand({ cmd: "get_file", file });
             css = typeof loaded === "string" ? loaded : "";
         }
         if (text) {
@@ -82,7 +82,7 @@ export function createDomShell(
     }
 
     async function injectJs(file: string) {
-        const code = await sendRuntimeMessage({ cmd: "get_file", file });
+        const code = await sendCommand({ cmd: "get_file", file });
         if (typeof code !== "string" || !code) return;
         Function(code)();
     }
