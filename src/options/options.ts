@@ -20,7 +20,9 @@ import type { LngNode, TrackedFieldElement } from "./dom-helpers.ts";
 import { ImprtHandler } from "./importer.ts";
 import {
     formatGrantEntries,
+    formatPrefSnapshot,
     formatSendToHosts,
+    getDefaultSelectIndex,
     parseGrantEntries,
     parseSendToHosts
 } from "./prefs-io.ts";
@@ -93,14 +95,9 @@ const setDefault = function (query: string | Element) {
             [index: number]: HTMLOptionElement;
         };
         if (el.type === "checkbox") el.checked = el.defaultChecked;
-        else if (el.type && /^SELECT/i.test(el.type))
-            for (let optIdx = el.length ?? 0; optIdx--;) {
-                if (el[optIdx].hasAttribute("selected")) {
-                    el.selectedIndex = optIdx;
-                    break;
-                }
-            }
-        else {
+        else if (el.type && /^SELECT/i.test(el.type)) {
+            el.selectedIndex = getDefaultSelectIndex(el);
+        } else {
             el.value = el.defaultValue;
             if (el.type === "range") fill_output(el as unknown as HTMLInputElement);
         }
@@ -593,14 +590,11 @@ window.addEventListener(
                     onValueChange({ target } as unknown as Event);
                 } else if (event.shiftKey && target.name.indexOf("_") > -1) {
                     event.preventDefault();
-                    const parts = target.name.split("_");
-                    const cfgRec = cfg as unknown as Record<string, string>;
-                    const parsed = JSON.parse(cfgRec[parts[0]]) as Record<string, unknown>;
-                    const out: Record<string, unknown> = {};
-                    if (parts[1]) {
-                        out[parts[0]] = { [parts[1]]: parsed[parts[1]] };
-                    } else out[parts[0]] = parsed;
-                    alert(JSON.stringify(out));
+                    const snapshot = formatPrefSnapshot(
+                        cfg as unknown as Record<string, string | undefined>,
+                        target.name
+                    );
+                    if (snapshot !== null) alert(snapshot);
                 }
             },
             false

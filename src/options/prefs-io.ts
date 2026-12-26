@@ -59,3 +59,40 @@ export function parseGrantEntries(text: string): GrantRecord[] {
     }
     return parsed;
 }
+
+export function formatPrefSnapshot(
+    cfgRecord: Record<string, string | undefined>,
+    fieldName: string
+): string | null {
+    const parts = fieldName.split("_");
+    const raw = cfgRecord[parts[0]];
+    if (raw === undefined) return null;
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return null;
+    }
+    const out: Record<string, unknown> = {};
+    if (parts[1]) {
+        if (parsed === null || typeof parsed !== "object") return null;
+        out[parts[0]] = { [parts[1]]: (parsed as Record<string, unknown>)[parts[1]] };
+    } else {
+        out[parts[0]] = parsed;
+    }
+    return JSON.stringify(out);
+}
+
+export function getDefaultSelectIndex(el: {
+    length?: number;
+    [index: number]: { hasAttribute(name: string): boolean };
+}): number {
+    const len = el.length ?? 0;
+    if (len <= 0) return -1;
+    for (let optIdx = len; optIdx--;) {
+        if (el[optIdx].hasAttribute("selected")) {
+            return optIdx;
+        }
+    }
+    return 0;
+}

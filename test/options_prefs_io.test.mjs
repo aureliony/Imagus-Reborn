@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
     formatGrantEntries,
+    formatPrefSnapshot,
     formatSendToHosts,
+    getDefaultSelectIndex,
     parseGrantEntries,
     parseSendToHosts
 } from "../src/options/prefs-io.ts";
@@ -26,4 +28,31 @@ test("formatGrantEntries and parseGrantEntries handle comments, plain rules, and
     assert.deepEqual(parseGrantEntries(formatted + "\nnot-a-grant\n"), entries);
     assert.deepEqual(parseGrantEntries(""), []);
     assert.throws(() => parseGrantEntries("!!:[unclosed"), SyntaxError);
+});
+
+test("formatPrefSnapshot guards missing, invalid, and non-object JSON prefs", () => {
+    assert.equal(formatPrefSnapshot({ hz: '{"delay":100}' }, "hz_delay"), '{"hz":{"delay":100}}');
+    assert.equal(formatPrefSnapshot({ hz: '{"delay":100}' }, "hz_"), '{"hz":{"delay":100}}');
+    assert.equal(formatPrefSnapshot({}, "hz_delay"), null);
+    assert.equal(formatPrefSnapshot({ hz: "{bad" }, "hz_delay"), null);
+    assert.equal(formatPrefSnapshot({ hz: "null" }, "hz_delay"), null);
+});
+
+test("getDefaultSelectIndex falls back to 0 when no option has selected attribute", () => {
+    const mkOpt = (sel) => ({ hasAttribute: (name) => name === "selected" && sel });
+    assert.equal(
+        getDefaultSelectIndex({ length: 3, 0: mkOpt(false), 1: mkOpt(true), 2: mkOpt(false) }),
+        1
+    );
+    assert.equal(
+        getDefaultSelectIndex({
+            length: 4,
+            0: mkOpt(false),
+            1: mkOpt(false),
+            2: mkOpt(false),
+            3: mkOpt(false)
+        }),
+        0
+    );
+    assert.equal(getDefaultSelectIndex({ length: 0 }), -1);
 });
