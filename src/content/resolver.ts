@@ -2,73 +2,24 @@
 
 import { Port, cfg } from "../common/app.ts";
 import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.ts";
-
+import {
+    decodeIfEnabled,
+    dedupeResolvedUrls,
+    expandHashTokens,
+    httpPrepend as httpPrependHelper,
+    parseSrcsetCandidates
+} from "./resolver-url.ts";
+import {
+    extractElementImages,
+    findOverflowParent,
+    getBgUrl,
+    resetAllNodes,
+    resetNode
+} from "./resolver-dom.ts";
+import type { ExtractedImages, ResolverSieveRule, ResolverTarget } from "./resolver-dom.ts";
 import type { HoverState, MediaCache, PopupState, TimerRegistry } from "../types/viewer.ts";
 
-type ResolverSieveRule = Record<string, unknown> & {
-    id?: string | number;
-    res?: unknown;
-    dc?: number;
-    to?: unknown;
-    url?: unknown;
-    link?: RegExp;
-    img?: RegExp;
-    loop?: number;
-    skip_resolve?: boolean;
-    req_res?: boolean;
-    $?: unknown[];
-    rule?: ResolverSieveRule;
-    useimg?: boolean;
-    note?: string;
-    [key: string]: unknown;
-};
-
-type ResolverTarget = HTMLElement & {
-    href?: string;
-    src?: string;
-    currentSrc?: string;
-    data?: string;
-    alt?: string;
-    title?: string;
-    naturalWidth?: number;
-    naturalHeight?: number;
-    IMGS_c?: boolean | string | string[];
-    IMGS_c_resolved?: unknown;
-    IMGS_album?: string;
-    IMGS_album_idx?: number;
-    IMGS_TRG?: ResolverTarget;
-    IMGS_MEDIA?: ResolverTarget;
-    IMGS_caption?: string;
-    IMGS_thumb?: unknown;
-    IMGS_thumb_ok?: unknown;
-    IMGS_SVG?: unknown;
-    IMGS_HD?: unknown;
-    IMGS_HD_stack?: unknown;
-    IMGS_fallback_zoom?: unknown;
-    IMGS_ext_data?: unknown;
-    IMGS_nohistory?: boolean;
-    IMGS_loop_count?: number;
-    IMGS_overflowParent?: HTMLElement;
-    attributes?: NamedNodeMap & { src?: Attr };
-    childElementCount?: number;
-    firstElementChild?: ResolverTarget | null;
-    lastElementChild?: ResolverTarget | null;
-    previousElementSibling?: ResolverTarget | null;
-    nextElementSibling?: ResolverTarget | null;
-    parentNode?:
-        | (ParentNode & {
-              localName?: string;
-              childElementCount?: number;
-              style?: CSSStyleDeclaration;
-              offsetParent?: Element | null;
-              offsetLeft?: number;
-              offsetTop?: number;
-              clientWidth?: number;
-              clientHeight?: number;
-              previousElementSibling?: ResolverTarget | null;
-          })
-        | null;
-};
+export type { ExtractedImages, ResolverSieveRule, ResolverTarget };
 
 type ResolverViewer = {
     dom: { HLP: HTMLAnchorElement | null };
@@ -139,142 +90,20 @@ export function createResolverMethods(
         },
 
         resetAllNodes: function () {
-            const nodes = doc.querySelectorAll<HTMLElement>(
-                'a, img[src], :not(img)[style*="background-image"], a, b, i, u, strong, em, span, div, button'
-            );
-            nodes.forEach(function (el) {
-                if (el.IMGS_c !== undefined || el.IMGS_c_resolved !== undefined) {
-                    resolverMethods.resetNode(el);
-                }
-            });
+            resetAllNodes(doc);
         },
 
         resetNode: function (node: HTMLElement | null | undefined, keepAlbum?: boolean) {
-            if (!node) return;
-            delete node.IMGS_c;
-            delete node.IMGS_c_resolved;
-            delete node.IMGS_thumb;
-            delete node.IMGS_thumb_ok;
-            delete node.IMGS_SVG;
-            delete node.IMGS_HD;
-            delete node.IMGS_HD_stack;
-            delete node.IMGS_fallback_zoom;
-            delete (node as HTMLElement & { IMGS_ext?: unknown }).IMGS_ext;
-            if (!keepAlbum) delete node.IMGS_album;
-            if (node.localName !== "a") return;
-            const childNodes = node.querySelectorAll<HTMLElement>(
-                'img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
-            );
-            if (childNodes.length)
-                childNodes.forEach(function (el) {
-                    if (el.IMGS_c) resolverMethods.resetNode(el);
-                });
+            resetNode(node, keepAlbum);
         },
 
-        getImages: function (el: ResolverTarget, _flag?: boolean) {
-            let child: ResolverTarget | null | undefined;
-            let parentOrSib: ResolverTarget["parentNode"] | ResolverTarget | null | undefined;
-            const isHTMLElement = Boolean(el && el instanceof win.HTMLElement);
-            if (isHTMLElement)
-                if ((el.childElementCount ?? 0) > 0 && (el.childElementCount ?? 0) < 3) {
-                    child = el.firstElementChild;
-                    if (
-                        child &&
-                        (child.childElementCount ?? 0) > 0 &&
-                        (child.childElementCount ?? 0) < 4
-                    )
-                        if (child.firstElementChild?.localName === "img")
-                            child = child.firstElementChild;
-                        else if (child.lastElementChild?.localName === "img")
-                            child = child.lastElementChild;
-                    if (
-                        child?.src &&
-                        !/\S/.test(el.textContent ?? "") &&
-                        el.offsetWidth - child.offsetWidth < 25 &&
-                        el.offsetHeight - child.offsetHeight < 25
-                    )
-                        el = child;
-                } else if (
-                    !el.childElementCount &&
-                    (el.parentNode?.childElementCount ?? Infinity) <= 5 &&
-                    (el.localName === "img"
-                        ? (el.src ?? "").lastIndexOf("data:", 0) === 0 ||
-                          (el.naturalWidth ?? 0) < 3 ||
-                          (el.naturalHeight ?? 0) < 3 ||
-                          el.style.opacity === "0"
-                        : !/\S/.test(el.textContent ?? "")) &&
-                    !resolverMethods.getBgUrl(el.style.backgroundImage)
-                ) {
-                    parentOrSib = el.previousElementSibling;
-                    [
-                        parentOrSib && parentOrSib.previousElementSibling,
-                        parentOrSib,
-                        el.nextElementSibling
-                    ].some(function (sib) {
-                        if (
-                            sib &&
-                            sib.localName === "img" &&
-                            sib.offsetParent === el.offsetParent &&
-                            Math.abs((sib.offsetLeft ?? 0) - el.offsetLeft) <= 10 &&
-                            Math.abs((sib.offsetTop ?? 0) - el.offsetTop) <= 10 &&
-                            Math.abs((sib.clientWidth ?? 0) - el.clientWidth) <= 30 &&
-                            Math.abs((sib.clientHeight ?? 0) - el.clientHeight) <= 30
-                        ) {
-                            el = sib as ResolverTarget;
-                            return true;
-                        }
-                    });
-                }
-            const [topWinW, topWinH] = getTopWinSize();
-            if (el.clientWidth > topWinW * 0.8 && el.clientHeight > topWinH * 0.8) return null;
-            const imgs: {
-                imgSRC_o?: string | null;
-                imgSRC?: string;
-                imgBG_o?: string | null;
-                imgBG?: string;
-            } = { imgSRC_o: el.currentSrc || el.src || el.data || null };
-            if (!imgs.imgSRC_o && el.localName === "image") {
-                imgs.imgSRC_o = el.getAttributeNS("http://www.w3.org/1999/xlink", "href");
-                if (imgs.imgSRC_o) imgs.imgSRC_o = resolverMethods.normalizeURL(imgs.imgSRC_o);
-                else delete imgs.imgSRC_o;
-            }
-            if (imgs.imgSRC_o) {
-                if (!isHTMLElement) imgs.imgSRC_o = resolverMethods.normalizeURL(imgs.imgSRC_o);
-                else if (
-                    ((el.naturalWidth ?? 0) > 0 && (el.naturalWidth ?? 0) < 3) ||
-                    ((el.naturalHeight ?? 0) > 0 && (el.naturalHeight ?? 0) < 3)
-                )
-                    imgs.imgSRC_o = null;
-                if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(slices.hover.rgxHTTPs, "");
-            }
-            if (!isHTMLElement) return imgs.imgSRC ? imgs : null;
-            imgs.imgBG_o = resolverMethods.getBgUrl(el.style.backgroundImage);
-            if (!imgs.imgBG_o && el.parentNode) {
-                parentOrSib = el.parentNode;
-                const bgUrl = resolverMethods.getBgUrl(parentOrSib.style?.backgroundImage ?? "");
-                if (
-                    parentOrSib.offsetParent === el.offsetParent &&
-                    bgUrl &&
-                    Math.abs((parentOrSib.offsetLeft ?? 0) - el.offsetLeft) <= 10 &&
-                    Math.abs((parentOrSib.offsetTop ?? 0) - el.offsetTop) <= 10 &&
-                    Math.abs((parentOrSib.clientWidth ?? 0) - el.clientWidth) <= 30 &&
-                    Math.abs((parentOrSib.clientHeight ?? 0) - el.clientHeight) <= 30
-                ) {
-                    imgs.imgBG_o = bgUrl;
-                }
-            }
-            if (!imgs.imgBG_o) return imgs.imgSRC ? imgs : null;
-            const bgMatches = (imgs.imgBG_o ?? "").match(
-                /\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g
-            );
-            if (!bgMatches || bgMatches.length !== 1) return imgs.imgSRC ? imgs : null;
-            const bgMatch = bgMatches[0];
-            const normalizedBg = resolverMethods.normalizeURL(
-                bgMatch.slice(/'|"/.test(bgMatch[4]) ? 5 : 4)
-            );
-            imgs.imgBG_o = normalizedBg;
-            imgs.imgBG = normalizedBg.replace(slices.hover.rgxHTTPs, "");
-            return imgs;
+        getImages: function (el: ResolverTarget, _flag?: boolean): ExtractedImages | null {
+            return extractElementImages(el, {
+                win,
+                getTopWinSize,
+                normalizeURL: resolverMethods.normalizeURL,
+                rgxHTTPs: slices.hover.rgxHTTPs
+            });
         },
 
         _replace: function (
@@ -308,32 +137,11 @@ export function createResolverMethods(
                     return retArr.length > 1 ? retArr : retArr[0];
                 }
             }
-            let result = rRaw;
-            if (
-                rule.dc &&
-                ((param === "link" && rule.dc !== 2) || (param === "img" && rule.dc > 1))
-            )
-                result = decodeURIComponent(decodeURIComponent(result));
+            let result = decodeIfEnabled(rRaw, rule.dc, param);
             const toStr = typeof to === "string" ? to : "";
             if (toStr[0] === "#" && result[0] !== "#") result = "#" + result.replace("#", "");
             result = resolverMethods.httpPrepend(result, http);
-            const firstHash = result.indexOf("#", 1);
-            const secondHash = firstHash > 1 ? result.indexOf("#", firstHash + 1) : -1;
-            let tokens: string[] | null = null;
-            if (firstHash > 1 && secondHash > 1) {
-                const tokenBlock = result.slice(firstHash, secondHash + 1);
-                result = result.split(tokenBlock).join("#");
-                tokens = tokenBlock.slice(1, -1).split(/ |%20/);
-            }
-            if (tokens) {
-                if (result[0] === "#") {
-                    result = result.slice(1);
-                    addr = "#";
-                } else addr = "";
-                const expanded = tokens.map((tok) => addr + result.replace("#", tok));
-                return expanded.length > 1 ? expanded : expanded[0];
-            }
-            return result;
+            return expandHashTokens(result);
         },
         replace: function (
             rule: ResolverSieveRule,
@@ -389,13 +197,7 @@ export function createResolverMethods(
         },
 
         httpPrepend: function (url: string, preDomain?: string) {
-            if (preDomain)
-                url = url.replace(/^(?!#?(?:https?:|\/\/|data:)|$)(#?)/, "$1" + preDomain);
-            if (url[1] === "/")
-                if (url[0] === "/") url = slices.hover.pageProtocol + url;
-                else if (url[0] === "#" && url[2] === "/")
-                    url = "#" + slices.hover.pageProtocol + url.slice(1);
-            return url;
+            return httpPrependHelper(url, slices.hover.pageProtocol, preDomain);
         },
 
         normalizeURL: function (url: string) {
@@ -405,7 +207,7 @@ export function createResolverMethods(
         },
 
         getBgUrl: function (str: string) {
-            return /.*(url\(['"]?([^)]*?)['"]?\))/.exec(str)?.[1];
+            return getBgUrl(str);
         },
 
         resolve: function (
@@ -789,25 +591,21 @@ export function createResolverMethods(
                 URL = urls;
                 const retArr = typeof ret === "string" ? [ret] : (ret as string[]);
                 ret = retArr;
-                for (index = 0; index < retArr.length; ++index) {
-                    const url = retArr[index].replace(/^#?(https?:)?\/\//, "");
-                    if (urls[1] === url) {
-                        if (retArr[index][0] === "#") {
-                            use_img = ret = false;
-                            break;
-                        }
-                    } else if (urls[0] === url) continue;
-                    if (tmp_el === true) tmp_el = 1;
-                    else if (tmp_el === 1) retArr.splice(index--, 1);
+                const deduped = dedupeResolvedUrls(
+                    retArr,
+                    urls[0],
+                    urls[1],
+                    tmp_el,
+                    trg.IMGS_fallback_zoom
+                );
+                tmp_el = deduped.fallbackFlag;
+                if (deduped.aborted) {
+                    use_img = false;
                 }
-                if (Array.isArray(ret)) {
-                    if (!ret.length)
-                        if (trg.IMGS_fallback_zoom) {
-                            ret = trg.IMGS_fallback_zoom;
-                            delete trg.IMGS_fallback_zoom;
-                        } else ret = false;
-                    else if (ret.length === 1) ret = ret[0][0] === "#" ? ret[0].slice(1) : ret[0];
+                if (deduped.clearFallbackZoom) {
+                    delete trg.IMGS_fallback_zoom;
                 }
+                ret = deduped.result;
             }
             if (trg.nodeType !== 1) return ret;
             imgFallbackCheck: if (trg.localName === "img" && trg.hasAttribute("src")) {
@@ -832,24 +630,14 @@ export function createResolverMethods(
                     src: string | null;
                 };
                 for (index = 0; index < srcsetEls.length; ++index) {
-                    const srcsetList = (srcsetEls[index].getAttribute("srcset") ?? "")
-                        .trim()
-                        // split with ", ", to avoid issues with URIs containing commas
-                        // .split(/\s*,\s*/);
-                        .split(/,\s+/);
-                    let srcIdx = srcsetList.length;
-                    while (srcIdx--) {
-                        const srcItem = srcsetList[srcIdx].trim().split(/\s+/);
-                        if (srcItem.length !== 2) continue;
-                        const descriptor = srcItem[1].slice(-1);
-                        let widthVal: number;
-                        if (descriptor === "x")
-                            widthVal = (trg.naturalWidth ?? 0) * Number(srcItem[1].slice(0, -1));
-                        else if (descriptor === "w") widthVal = parseInt(srcItem[1], 10);
-                        else continue;
-                        if (widthVal > bestSrc.naturalWidth) {
-                            bestSrc.naturalWidth = widthVal;
-                            slices.dom.HLP!.href = srcItem[0];
+                    const candidates = parseSrcsetCandidates(
+                        srcsetEls[index].getAttribute("srcset") ?? "",
+                        trg.naturalWidth ?? 0
+                    );
+                    for (const candidate of candidates) {
+                        if (candidate.width > bestSrc.naturalWidth) {
+                            bestSrc.naturalWidth = candidate.width;
+                            slices.dom.HLP!.href = candidate.url;
                             bestSrc.src = slices.dom.HLP!.href;
                         }
                     }
@@ -859,36 +647,19 @@ export function createResolverMethods(
                 let chosenSrc: string | null = null;
                 if (bestSrc.src && isEnlargeable(trg, bestSrc)) chosenSrc = bestSrc.src;
                 else if (isEnlargeable(trg)) chosenSrc = trg.currentSrc || trg.src || null;
-                let oParent: ResolverTarget | null = trg;
-                index = 0;
-                do {
-                    if (oParent === doc.body || oParent.nodeType !== 1) break;
-                    const cs = win.getComputedStyle(oParent);
-                    if (cs.position === "fixed") break;
-                    if (index === 0) continue;
-                    if (cs.overflowY === "visible" && cs.overflowX === "visible") continue;
-                    switch (cs.display) {
-                        case "block":
-                        case "inline-block":
-                        case "flex":
-                        case "inline-flex":
-                        case "list-item":
-                        case "table-caption":
-                            break;
-                        default:
-                            continue;
-                    }
-                    if (chosenSrc) {
-                        trg.IMGS_overflowParent = oParent;
-                        break;
-                    }
-                    if (oParent.offsetWidth <= 32 || oParent.offsetHeight <= 32) continue;
-                    if (!isEnlargeable(oParent, trg, true)) continue;
+                const overflow = findOverflowParent(trg, {
+                    doc,
+                    win,
+                    hasChosenSrc: Boolean(chosenSrc),
+                    isEnlargeable
+                });
+                if (overflow.overflowParent) {
+                    trg.IMGS_overflowParent = overflow.overflowParent;
+                } else if (overflow.useFallback) {
                     chosenSrc = trg.currentSrc || trg.src || null;
                     (trg as { IMGS_fallback_zoom?: unknown }).IMGS_fallback_zoom =
                         trg.IMGS_fallback_zoom ? [trg.IMGS_fallback_zoom, chosenSrc] : chosenSrc;
-                    break;
-                } while (++index < 5 && (oParent = oParent.parentNode as ResolverTarget | null));
+                }
                 if (!chosenSrc) break imgFallbackCheck;
                 attrModNode = trg;
                 if (typeof ret === "object") {
