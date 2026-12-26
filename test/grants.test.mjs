@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
-import path from "node:path";
-import { buildSync } from "esbuild";
-import { fileURLToPath } from "node:url";
 import { Grants } from "../src/common/grants.ts";
-
-const defaults = JSON.parse(
-    fs.readFileSync(new URL("../src/data/defaults.json", import.meta.url), "utf8")
-);
-const plain = (value) => JSON.parse(JSON.stringify(value));
+import { loadServiceWorker } from "./helpers/load_service_worker.mjs";
 
 test("plain grant rules match host boundaries instead of URL substrings (#164)", () => {
     const blockX = { op: "!", url: "x.com/" };
@@ -69,133 +60,38 @@ test("commented-out grant rules (op ';') are ignored", () => {
 });
 
 test("service worker grants block only matching hosts and preserve rule order", async () => {
-    const context = await loadServiceWorker();
-    context.cachedPrefs = { grants: [{ op: "!", url: "x.com/" }] };
-    assert.equal(context.grantsIsBlocked("https://x.com/home"), true);
-    assert.equal(context.grantsIsBlocked("https://mobile.x.com/home"), true);
-    assert.equal(context.grantsIsBlocked("https://yandex.com/images"), false);
+    const { sw } = await loadServiceWorker();
+    sw.cachedPrefs = { grants: [{ op: "!", url: "x.com/" }] };
+    assert.equal(sw.grantsIsBlocked("https://x.com/home"), true);
+    assert.equal(sw.grantsIsBlocked("https://mobile.x.com/home"), true);
+    assert.equal(sw.grantsIsBlocked("https://yandex.com/images"), false);
 
-    context.cachedPrefs = {
+    sw.cachedPrefs = {
         grants: [
             { op: "!", url: "*" },
             { op: "~", url: "https://imgur.com/" }
         ]
     };
-    assert.equal(context.grantsIsBlocked("https://example.com/"), true);
-    assert.equal(context.grantsIsBlocked("https://imgur.com/a/abc"), false);
-    assert.equal(context.grantsIsBlocked("https://yandex.com/images"), true);
+    assert.equal(sw.grantsIsBlocked("https://example.com/"), true);
+    assert.equal(sw.grantsIsBlocked("https://imgur.com/a/abc"), false);
+    assert.equal(sw.grantsIsBlocked("https://yandex.com/images"), true);
 
-    context.cachedPrefs = {
+    sw.cachedPrefs = {
         grants: [
             { op: "~", url: "example.com/" },
             { op: "!", url: "example.com/private" }
         ]
     };
-    assert.equal(context.grantsIsBlocked("https://example.com/public"), false);
-    assert.equal(context.grantsIsBlocked("https://example.com/private/a"), true);
+    assert.equal(sw.grantsIsBlocked("https://example.com/public"), false);
+    assert.equal(sw.grantsIsBlocked("https://example.com/private/a"), true);
 
-    context.cachedPrefs = {
+    sw.cachedPrefs = {
         grants: [
             { op: "!", url: "https://x.com/" },
             { op: "!!", url: /^https?:\/\/www\.example\.com\/private/i }
         ]
     };
-    assert.equal(context.grantsIsBlocked("http://x.com/home"), false);
-    assert.equal(context.grantsIsBlocked("https://www.example.com/private/1"), true);
-    assert.equal(context.grantsIsBlocked("https://www.example.com/public"), false);
+    assert.equal(sw.grantsIsBlocked("http://x.com/home"), false);
+    assert.equal(sw.grantsIsBlocked("https://www.example.com/private/1"), true);
+    assert.equal(sw.grantsIsBlocked("https://www.example.com/public"), false);
 });
-
-async function loadServiceWorker() {
-    const noop = () => {};
-    const event = { addListener: noop, removeListener: noop, hasListener: () => false };
-    const chrome = {
-        runtime: {
-            getManifest: () => ({ name: "Imagus Reborn", version: "test" }),
-            getURL: (path) => `chrome-extension://test/${path}`,
-            getPlatformInfo: async () => ({ os: "linux" }),
-            onMessage: event,
-            onMessageExternal: event,
-            onUserScriptConnect: event,
-            onUserScriptMessage: event,
-            onInstalled: event,
-            onStartup: event,
-            onConnect: event,
-            onSuspend: event,
-            sendMessage: async () => ({}),
-            openOptionsPage: async () => {}
-        },
-        storage: {
-            local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
-            session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
-            onChanged: event
-        },
-        tabs: {
-            onRemoved: event,
-            onUpdated: event,
-            onActivated: event,
-            query: async () => [],
-            sendMessage: async () => {},
-            create: async () => ({}),
-            get: async () => ({ url: "https://example.com" }),
-            update: async () => {}
-        },
-        action: {
-            setTitle: noop,
-            setBadgeText: noop,
-            setBadgeBackgroundColor: noop,
-            setBadgeTextColor: noop,
-            onClicked: event
-        },
-        contextMenus: { create: async () => {}, remove: async () => {}, onClicked: event },
-        i18n: { getMessage: (key) => key },
-        extension: {},
-        userScripts: {
-            register: async () => {},
-            unregister: async () => {},
-            configureWorld: async () => {}
-        },
-        alarms: { onAlarm: event, get: async () => null, create: async () => {} },
-        downloads: {
-            onChanged: event,
-            onDeterminingFilename: event,
-            download: async () => {},
-            cancel: async () => {},
-            erase: async () => {}
-        },
-        history: { addUrl: async () => {}, getVisits: async () => [] },
-        windows: { create: async () => ({}) }
-    };
-    const context = vm.createContext({
-        chrome,
-        console,
-        URL,
-        RegExp,
-        navigator: { userAgent: "Chrome" },
-        setTimeout: () => 0,
-        clearTimeout: noop,
-        setInterval: () => 0,
-        clearInterval: noop,
-        fetch: async () => ({
-            text: async () => JSON.stringify(defaults),
-            json: async () => plain(defaults)
-        })
-    });
-    const entryPath = fileURLToPath(new URL("../src/background/service.ts", import.meta.url));
-    const serviceSource = fs.readFileSync(entryPath, "utf8");
-    const bundle = buildSync({
-        stdin: {
-            contents: `${serviceSource}\nglobalThis.grantsIsBlocked = grantsIsBlocked; Object.defineProperty(globalThis, "cachedPrefs", { get: () => cachedPrefs, set: v => { cachedPrefs = v; } });\n`,
-            resolveDir: path.dirname(entryPath),
-            loader: "ts"
-        },
-        bundle: true,
-        write: false,
-        format: "iife",
-        target: ["es2020"]
-    });
-    vm.runInContext(bundle.outputFiles[0].text, context, {
-        filename: "src/background/service.ts"
-    });
-    await new Promise((resolve) => setImmediate(resolve));
-    return context;
-}

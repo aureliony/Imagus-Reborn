@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
@@ -7,7 +6,7 @@ import { buildSync } from "esbuild";
 const defaults = JSON.parse(
     fs.readFileSync(new URL("../../src/data/defaults.json", import.meta.url), "utf8")
 );
-const plain = (v) => JSON.parse(JSON.stringify(v));
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function makeEvent() {
     const listeners = [];
@@ -16,8 +15,8 @@ function makeEvent() {
             listeners.push(fn);
         },
         removeListener(fn) {
-            const i = listeners.indexOf(fn);
-            if (i >= 0) listeners.splice(i, 1);
+            const index = listeners.indexOf(fn);
+            if (index >= 0) listeners.splice(index, 1);
         },
         hasListener(fn) {
             return listeners.includes(fn);
@@ -51,7 +50,7 @@ export async function loadServiceWorker({
     const chrome = {
         runtime: {
             getManifest: () => ({ name: "Imagus Reborn", version: "test" }),
-            getURL: (p) => `chrome-extension://test/${p}`,
+            getURL: (relPath) => `chrome-extension://test/${relPath}`,
             getPlatformInfo: async () => ({ os: "linux" }),
             onMessage,
             onMessageExternal: makeEvent(),
@@ -70,12 +69,12 @@ export async function loadServiceWorker({
                     if (keys == null) return { ...stored };
                     const arr = Array.isArray(keys) ? keys : [keys];
                     const out = {};
-                    for (const k of arr) if (k in stored) out[k] = stored[k];
+                    for (const key of arr) if (key in stored) out[key] = stored[key];
                     return out;
                 },
                 set: async (items) => Object.assign(stored, items),
                 remove: async (keys) => {
-                    for (const k of Array.isArray(keys) ? keys : [keys]) delete stored[k];
+                    for (const key of Array.isArray(keys) ? keys : [keys]) delete stored[key];
                 }
             },
             session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
@@ -99,7 +98,7 @@ export async function loadServiceWorker({
             onClicked: makeEvent()
         },
         contextMenus: { create: async () => {}, remove: async () => {}, onClicked: makeEvent() },
-        i18n: { getMessage: (k) => k },
+        i18n: { getMessage: (key) => key },
         extension: {},
         userScripts: {
             register: async () => {},
@@ -142,19 +141,12 @@ export async function loadServiceWorker({
         structuredClone
     });
 
-    const entryPath = fileURLToPath(new URL("../../src/background/service.ts", import.meta.url));
-    const serviceSource = fs.readFileSync(entryPath, "utf8");
+    const bgDir = fileURLToPath(new URL("../../src/background", import.meta.url));
     const bundle = buildSync({
         stdin: {
-            contents: `${serviceSource}
-globalThis.__sw = {
-    onMessage, updatePrefs, download, sendStatus, toggleTab, cacheSieve,
-    get cachedPrefs() { return cachedPrefs; },
-    set cachedPrefs(v) { cachedPrefs = v; },
-    get cachedSieveRes() { return cachedSieveRes; },
-    set cachedSieveRes(v) { cachedSieveRes = v; },
-};`,
-            resolveDir: path.dirname(entryPath),
+            contents: `import { createServiceWorker } from "./service-app.ts";
+globalThis.__sw = createServiceWorker();`,
+            resolveDir: bgDir,
             loader: "ts"
         },
         bundle: true,
@@ -163,9 +155,9 @@ globalThis.__sw = {
         target: ["es2020"]
     });
     vm.runInContext(bundle.outputFiles[0].text, context, {
-        filename: "src/background/service.ts"
+        filename: "src/background/service-app.ts"
     });
-    await new Promise((r) => setImmediate(r));
+    await new Promise((resolve) => setImmediate(resolve));
     return {
         sw: context.__sw,
         events: {
@@ -186,7 +178,7 @@ export async function captureUnhandledRejections(fn) {
     process.on("unhandledRejection", handler);
     try {
         await fn();
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise((resolve) => setTimeout(resolve, 20));
     } finally {
         process.off("unhandledRejection", handler);
     }
