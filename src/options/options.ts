@@ -26,8 +26,6 @@ import {
 } from "./prefs-io.ts";
 import type { GrantRecord } from "./prefs-io.ts";
 
-export { input_changes, $, _, color_trans, ImprtHandler, download, onValueChange, syncSaveAlert };
-
 interface SearchInputElement extends HTMLInputElement {
     timer?: ReturnType<typeof setTimeout>;
 }

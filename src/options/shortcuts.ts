@@ -2,7 +2,7 @@
 
 import { Keybindings } from "../common/keybindings.ts";
 import { shortcut } from "../common/app.ts";
-import { input_changes, syncSaveAlert, $ } from "./options.ts";
+import { input_changes, syncSaveAlert, $ } from "./dom-helpers.ts";
 
 // The options page's shortcut editor.  It lists every action from common/keybindings.js by
 // group, and lets the user search them, add bindings by pressing keys, remove bindings, and
