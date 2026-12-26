@@ -109,18 +109,6 @@ test("sendStatus reads isIframe from sender.frameId rather than sender.tab.frame
     assert.equal(reply.isIframe, true);
 });
 
-test("onInstalled migration from 2026.11.29 ignores missing keys", async () => {
-    const { events } = await loadServiceWorker({ storageData: {} });
-    const rejections = await captureUnhandledRejections(async () => {
-        events.onInstalled.fire({ reason: "update", previousVersion: "2026.11.29" });
-    });
-    assert.equal(
-        rejections.length,
-        0,
-        `Unexpected unhandled rejection: ${rejections.map((e) => e?.message).join("; ")}`
-    );
-});
-
 test("resolve() handles empty or whitespace-only URL without throwing", async () => {
     const { sw } = await loadServiceWorker();
     sw.cachedPrefs.sieve = [{ res: true }];
@@ -392,21 +380,6 @@ test("updatePrefs() preserves cachedPrefs.sieve while awaiting storage and resol
     });
     assert.equal(replies.length, 1);
     assert.equal(replies[0].m, null);
-});
-
-test("onInstalled migration from 2026.11.29 applies keys and hz updates without clobbering", async () => {
-    const storageData = {
-        hz: { ...plain(defaults.hz), toolbarButtons: "XSOCGIRP" },
-        tls: plain(defaults.tls),
-        keys: { hz_fullSpace: "Space" },
-        sieve: {}
-    };
-    const { events, sw } = await loadServiceWorker({ storageData });
-    events.onInstalled.fire({ reason: "update", previousVersion: "2026.11.29" });
-    await new Promise((r) => setTimeout(r, 30));
-
-    assert.equal(sw.cachedPrefs.hz.toolbarButtons, "XSOCFTIG#RP");
-    assert.ok(sw.cachedPrefs.keybindings);
 });
 
 test("hello, get_status, resolve, and transform_to_async wait for startup readiness", async () => {

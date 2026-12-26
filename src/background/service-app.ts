@@ -1,5 +1,6 @@
 "use strict";
 
+import { platform } from "../common/app.ts";
 import * as Keybindings from "../common/keybindings.ts";
 import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
 import { transformToAsync } from "./async_transform.ts";
@@ -18,9 +19,6 @@ export function createServiceWorker() {
     let prefsReady: Promise<void> = Promise.resolve();
     let asyncRequestReady: Promise<void> = Promise.resolve();
     let updatePrefsQueue: Promise<void> = Promise.resolve();
-    const platform: "firefox" | "chrome" = navigator.userAgent.includes("Firefox")
-        ? "firefox"
-        : "chrome";
     const userScriptPorts = new Map<string, chrome.runtime.Port>();
 
     function onPortConnect(port: chrome.runtime.Port) {
@@ -597,27 +595,6 @@ export function createServiceWorker() {
     chrome.runtime.onInstalled.addListener(function (event) {
         if (event.reason === "update") {
             registerContentScripts();
-            if (event.previousVersion === "2026.11.29") {
-                cfg.get(["keys", "hz"], async (res) => {
-                    const { keys, hz } = res as {
-                        keys?: Record<string, unknown>;
-                        hz?: Record<string, unknown>;
-                    };
-                    const patch: Record<string, unknown> = {};
-                    if (keys) {
-                        keys.hz_fullSpace = "";
-                        patch.keys = keys;
-                    }
-                    // Update hz.toolbarButtons to new default.
-                    if (hz?.toolbarButtons === "XSOCGIRP" || hz?.toolbarButtons === "XSOCTIG#RP") {
-                        hz.toolbarButtons = "XSOCFTIG#RP";
-                        patch.hz = hz;
-                    }
-                    if (Object.keys(patch).length) {
-                        await updatePrefs(patch);
-                    }
-                });
-            }
         } else if (event.reason === "install") {
             chrome.runtime.openOptionsPage();
         }

@@ -11,9 +11,10 @@ export function setCfg(val: AppConfig): void {
 }
 
 export const app: Record<string, unknown> = {};
-export const platform: "firefox" | "chrome" = navigator.userAgent.includes("Firefox")
-    ? "firefox"
-    : "chrome";
+export const platform: "firefox" | "chrome" =
+    typeof navigator !== "undefined" && navigator.userAgent.includes("Firefox")
+        ? "firefox"
+        : "chrome";
 const isExtensionPage =
     typeof location !== "undefined" && location.protocol.endsWith("-extension:");
 
@@ -150,7 +151,8 @@ export function sendCommandToListener<K extends BackgroundCommand>(
     );
 }
 
-const useUserScriptPort = !isExtensionPage && (platform === "firefox" || !chrome.runtime.onMessage);
+const useUserScriptPort =
+    !isExtensionPage && (platform === "firefox" || !chrome?.runtime?.onMessage);
 
 // Port handling (inbound push channel for Firefox / userScripts world)
 export const Port: {
@@ -211,10 +213,6 @@ export const Port: {
         }
     }
 };
-
-if (useUserScriptPort) {
-    Port.connect();
-}
 
 export async function readCfg() {
     const resp = await sendCommand({
