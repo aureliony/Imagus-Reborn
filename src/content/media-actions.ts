@@ -1,15 +1,9 @@
 "use strict";
 
-import { Port, cfg, platform } from "../common/app.ts";
+import { cfg, platform, sendCommand, sendCommandToListener } from "../common/app.ts";
+import type { DownloadCommandMessage } from "../types/messages.ts";
 import { rgxHash } from "./utils.ts";
-import type {
-    DomRefs,
-    HoverState,
-    MediaCache,
-    MediaPlaybackState,
-    PopupState,
-    TimerRegistry
-} from "../types/viewer.ts";
+import type { MediaCache, TimerRegistry, ViewerSlices } from "../types/viewer.ts";
 
 interface SendToPayload {
     url?: string;
@@ -18,20 +12,9 @@ interface SendToPayload {
     active?: boolean;
 }
 
-interface DownloadMessage {
-    cmd?: string;
-    url?: string;
-    urlName?: string;
-    alterDownload?: boolean;
-    blob?: Blob;
-}
+type DownloadMessage = Omit<DownloadCommandMessage, "cmd"> & { cmd: "download" };
 
-type MediaActionViewer = {
-    dom: Pick<DomRefs, "CNT" | "VID" | "VIDEOJS" | "IMG" | "DIV" | "CAP">;
-    hover: Pick<HoverState, "TRG">;
-    media: Pick<MediaPlaybackState, "PLAYER" | "EXTENSION">;
-    popup: Pick<PopupState, "fullZm" | "galleryState">;
-};
+type MediaActionViewer = Pick<ViewerSlices, "dom" | "hover" | "media" | "popup">;
 
 interface MediaActionDeps {
     _: (msg: string) => string;
@@ -168,7 +151,7 @@ export function imageSendTo(sf: SendToPayload, translate: (msg: string) => strin
             );
         }
     }
-    Port.send({ cmd: "open", url: urls, active: sf.active });
+    sendCommand({ cmd: "open", url: urls, active: sf.active });
 }
 
 export function createMediaActionHelpers(
@@ -343,7 +326,7 @@ export function createMediaActionHelpers(
                       : "tab";
 
             if (how === "bg") {
-                Port.send({ cmd: "open", url: src, active: false });
+                sendCommand({ cmd: "open", url: src, active: false });
             } else if (how === "popup") {
                 const width =
                     slices.media.PLAYER?.videoWidth() ||
@@ -355,7 +338,7 @@ export function createMediaActionHelpers(
                     slices.dom.CNT?.naturalHeight ||
                     slices.dom.CNT?.clientHeight ||
                     0;
-                Port.send({
+                sendCommand({
                     cmd: "open",
                     url: src,
                     active: true,
@@ -366,7 +349,7 @@ export function createMediaActionHelpers(
                     left: Math.max(0, Math.floor((window.screen.width - width) / 2))
                 });
             } else {
-                Port.send({ cmd: "open", url: src, active: true });
+                sendCommand({ cmd: "open", url: src, active: true });
             }
 
             if (how !== "bg") reset();
@@ -389,7 +372,7 @@ export function createMediaActionHelpers(
             }
         }
 
-        if (!src) return;
+        if (!src || typeof src !== "string") return;
 
         if (msg?.alterDownload) {
             try {
@@ -403,14 +386,14 @@ export function createMediaActionHelpers(
                 const blob = await resp.blob();
                 msg.url = URL.createObjectURL(blob);
                 msg.urlName = src
-                    .substr(src.lastIndexOf("/") + 1)
+                    .slice(src.lastIndexOf("/") + 1)
                     .split("#")[0]
                     .split("?")[0];
                 if (platform === "firefox") {
                     msg.blob = blob;
                 }
 
-                Port.send(msg);
+                sendCommandToListener(msg);
             } catch (e) {
                 const errMsg = e instanceof Error ? e.message : String(e);
                 showMsg(_("DOWNLOAD_FAILED") + ": " + errMsg);
@@ -453,10 +436,7 @@ export function createMediaActionHelpers(
                 resolvedObj?.URL ||
                 "";
 
-            const pageDomain = win.location.hostname
-                .replace(urlPrefix, "")
-                .replace(topDomain, "$1")
-                .toLowerCase();
+            const pageDomain = getDomain(win.location.href);
             const linkDomain = getDomain(link);
             const fileDomain = getDomain(src);
 
@@ -465,12 +445,12 @@ export function createMediaActionHelpers(
                 "audio" in slices.dom.CNT &&
                 Boolean((slices.dom.CNT as { audio?: unknown }).audio);
             const type = isVideo() ? "video" : hasAudio ? "audio" : "img";
-            Port.send({
+            sendCommandToListener({
                 cmd: "download",
                 url: src,
                 priorityExt: src.match(/#([\da-z]{3,4})$/)?.[1],
                 ext: { img: "jpg", video: "mp4", audio: "mp3" }[type],
-                filename,
+                filename: typeof filename === "string" ? filename : undefined,
                 pageDomain,
                 linkDomain,
                 fileDomain

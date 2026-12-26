@@ -1,11 +1,7 @@
 "use strict";
 
 import type { AppConfig, BuildNodeSpec, KeyboardLikeEvent } from "../types/config.ts";
-import type {
-    BackgroundCommand,
-    BackgroundRequest,
-    BackgroundResponseMap
-} from "../types/messages.ts";
+import type { BackgroundCommand, BackgroundRequest, ReplyOf } from "../types/messages.ts";
 
 // Function-compiled sieve rules resolve these bindings in the isolated global scope.
 export let cfg: AppConfig;
@@ -137,23 +133,31 @@ export function sendRuntimeMessage(
 
 export function sendCommand<K extends BackgroundCommand>(
     message: Extract<BackgroundRequest, { cmd: K }>,
-    callback?: (response: BackgroundResponseMap[K]) => void
-): Promise<BackgroundResponseMap[K] | undefined> | void {
+    callback?: (response: ReplyOf<K>) => void
+): Promise<ReplyOf<K> | undefined> | void {
     return sendRuntimeMessage(
         message,
         callback as ((response: unknown) => void) | undefined
-    ) as Promise<BackgroundResponseMap[K] | undefined> | void;
+    ) as Promise<ReplyOf<K> | undefined> | void;
+}
+
+export function sendCommandToListener<K extends BackgroundCommand>(
+    message: Extract<BackgroundRequest, { cmd: K }>
+): Promise<ReplyOf<K> | undefined> | void {
+    return sendCommand(
+        message,
+        (Port.listener as ((response: ReplyOf<K>) => void) | null) ?? undefined
+    );
 }
 
 const useUserScriptPort = !isExtensionPage && (platform === "firefox" || !chrome.runtime.onMessage);
 
-// Port handling
+// Port handling (inbound push channel for Firefox / userScripts world)
 export const Port: {
     port: chrome.runtime.Port | null;
     listener: ((message: unknown) => void) | null;
     connect(): void;
     listen(callback?: ((message: unknown) => void) | null): void;
-    send(message: unknown, callback?: (response: unknown) => void): Promise<unknown>;
 } = {
     port: null,
     listener: null,
@@ -204,16 +208,6 @@ export const Port: {
         } catch (err) {
             if (!isContextInvalidatedError(err)) throw err;
             this.listener = null;
-        }
-    },
-
-    // Note: when Port.listener (content scripts) or callback is provided, Chrome MV3
-    // routes the response to that callback and sendMessage returns undefined instead of a Promise.
-    send: async function (message: unknown, callback?: (response: unknown) => void) {
-        if (Port.listener || callback) {
-            return sendRuntimeMessage(message, callback || Port.listener || undefined);
-        } else {
-            return sendRuntimeMessage(message);
         }
     }
 };

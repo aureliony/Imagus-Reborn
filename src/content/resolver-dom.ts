@@ -1,5 +1,7 @@
 "use strict";
 
+import { checkBG } from "./utils.ts";
+
 export type ResolverSieveRule = Record<string, unknown> & {
     id?: string | number;
     res?: unknown;
@@ -101,7 +103,7 @@ export function resetNode(node: HTMLElement | null | undefined, keepAlbum?: bool
 
 export function resetAllNodes(doc: Document): void {
     const nodes = doc.querySelectorAll<HTMLElement>(
-        'a, img[src], :not(img)[style*="background-image"], a, b, i, u, strong, em, span, div, button'
+        'a, img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
     );
     nodes.forEach(function (el) {
         if (el.IMGS_c !== undefined || el.IMGS_c_resolved !== undefined) {
@@ -213,12 +215,9 @@ export function extractElementImages(
         }
     }
     if (!imgs.imgBG_o) return imgs.imgSRC ? imgs : null;
-    const bgMatches = (imgs.imgBG_o ?? "").match(
-        /\burl\(([^'")][^)]*|"[^"\\]+(?:\\.[^"\\]*)*|'[^'\\]+(?:\\.[^'\\]*)*)(?=['"]?\))/g
-    );
+    const bgMatches = checkBG(imgs.imgBG_o);
     if (!bgMatches || bgMatches.length !== 1) return imgs.imgSRC ? imgs : null;
-    const bgMatch = bgMatches[0];
-    const normalizedBg = normalizeURL(bgMatch.slice(/'|"/.test(bgMatch[4]) ? 5 : 4));
+    const normalizedBg = normalizeURL(bgMatches[0]);
     imgs.imgBG_o = normalizedBg;
     imgs.imgBG = normalizedBg.replace(rgxHTTPs, "");
     return imgs;

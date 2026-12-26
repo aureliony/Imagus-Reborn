@@ -1,15 +1,16 @@
 "use strict";
 
-import { errMsg } from "./storage.ts";
-import type { ServiceRuntimeState, ServiceSieveRule, cfg as StorageCfg } from "./storage.ts";
+import type { RawSieveRule } from "../types/config.ts";
+import { cfg, errMsg } from "./storage.ts";
+import type { ServiceRuntimeState } from "./storage.ts";
 
 export function mergeSieveRules(
-    curSieve: Record<string, ServiceSieveRule> | undefined,
-    newSieve: Record<string, ServiceSieveRule>,
+    curSieve: Record<string, RawSieveRule> | undefined,
+    newSieve: Record<string, RawSieveRule>,
     updateState?: boolean
-): Record<string, ServiceSieveRule> {
+): Record<string, RawSieveRule> {
     if (!curSieve) return newSieve;
-    const merged: Record<string, ServiceSieveRule> = {};
+    const merged: Record<string, RawSieveRule> = {};
     // Keep custom rules starting with "_".
     for (const key in curSieve) {
         if (key.startsWith("_")) {
@@ -30,20 +31,20 @@ export function mergeSieveRules(
 }
 
 export interface CompiledSieveResult {
-    cachedSieve: ServiceSieveRule[];
+    cachedSieve: RawSieveRule[];
     cachedSieveRes: unknown[];
     disabledRules: string[];
-    errors: Array<{ ruleName: string; rule: ServiceSieveRule; error: unknown }>;
+    errors: Array<{ ruleName: string; rule: RawSieveRule; error: unknown }>;
 }
 
 export function compileSieveRules(newSieve: unknown): CompiledSieveResult {
     const sieveMap = (
         typeof newSieve === "string" ? JSON.parse(newSieve) : JSON.parse(JSON.stringify(newSieve))
-    ) as Record<string, ServiceSieveRule>;
-    const cachedSieve: ServiceSieveRule[] = [];
+    ) as Record<string, RawSieveRule>;
+    const cachedSieve: RawSieveRule[] = [];
     const cachedSieveRes: unknown[] = [];
     const disabledRules: string[] = [];
-    const errors: Array<{ ruleName: string; rule: ServiceSieveRule; error: unknown }> = [];
+    const errors: Array<{ ruleName: string; rule: RawSieveRule; error: unknown }> = [];
 
     for (const ruleName in sieveMap) {
         const rule = sieveMap[ruleName];
@@ -102,18 +103,17 @@ export function cacheSieve(state: ServiceRuntimeState, newSieve: unknown): void 
 
 export async function updateSieve(
     deps: {
-        cfg: typeof StorageCfg;
         manifestName: string;
         updatePrefs: (prefs?: Record<string, unknown> | null) => Promise<void>;
         deinitTabs: () => Promise<void>;
     },
     local?: boolean,
     updateState?: boolean
-): Promise<{ updated_sieve?: Record<string, ServiceSieveRule>; error?: string }> {
-    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = (await deps.cfg.get([
+): Promise<{ updated_sieve?: Record<string, RawSieveRule>; error?: string }> {
+    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = (await cfg.get([
         "sieveRepository",
         "sieve"
-    ])) as { sieve?: Record<string, ServiceSieveRule>; sieveRepository?: string };
+    ])) as { sieve?: Record<string, RawSieveRule>; sieveRepository?: string };
     local = local || !sieveRepoUrl;
 
     try {
@@ -122,11 +122,11 @@ export async function updateSieve(
             throw new Error("HTTP " + response.status);
         }
 
-        const fetched = (await response.json()) as Record<string, ServiceSieveRule>;
+        const fetched = (await response.json()) as Record<string, RawSieveRule>;
         const newSieve = mergeSieveRules(curSieve, fetched, updateState);
         await deps.updatePrefs({ sieve: newSieve });
         if (!local) {
-            await deps.cfg.set({ sieveUpdateLast: Date.now() });
+            await cfg.set({ sieveUpdateLast: Date.now() });
         }
         deps.deinitTabs();
         console.info(
@@ -146,7 +146,7 @@ export async function updateSieve(
         );
 
         if (!local) {
-            const data = await deps.cfg.get("sieve");
+            const data = await cfg.get("sieve");
             if (!data.sieve) {
                 return updateSieve(deps, true);
             }
@@ -157,7 +157,6 @@ export async function updateSieve(
 }
 
 export function createAutoUpdateSieve(deps: {
-    cfg: typeof StorageCfg;
     state: ServiceRuntimeState;
     updateSieve: (local?: boolean) => Promise<{ error?: string }>;
 }) {
@@ -170,7 +169,7 @@ export function createAutoUpdateSieve(deps: {
             await chrome.alarms.create(alarmId, { periodInMinutes: 60 });
         }
 
-        let { sieveUpdateNext } = ((await deps.cfg.get("sieveUpdateNext")) || {}) as {
+        let { sieveUpdateNext } = ((await cfg.get("sieveUpdateNext")) || {}) as {
             sieveUpdateNext?: number;
         };
         const now = Date.now();
@@ -184,7 +183,7 @@ export function createAutoUpdateSieve(deps: {
         }
 
         if (!sieveUpdateNext) {
-            deps.cfg.set({ sieveUpdateNext: now + 7 * 24 * 60 * 60 * 1000 });
+            cfg.set({ sieveUpdateNext: now + 7 * 24 * 60 * 60 * 1000 });
         }
     };
 }

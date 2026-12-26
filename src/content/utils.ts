@@ -78,6 +78,19 @@ export function isTextInput(target: EventTarget | null | undefined): boolean {
     );
 }
 
+export function isVideoControlBarTarget(target: Element | null | undefined): boolean {
+    return Boolean(
+        target?.closest?.(".imagus-sidebar, .vjs-control-bar") &&
+        !target?.closest?.(".vjs-progress-control, .vjs-volume-panel")
+    );
+}
+
+export function normalizeMediaUrl(raw: string, httpPrepend: (u: string) => string): string {
+    let url = raw[0] === "#" ? raw.slice(1) : raw;
+    if (url[1] === "/") url = httpPrepend(url);
+    return url.includes("&amp;") ? url.replace(/&amp;/g, "&") : url;
+}
+
 export function checkBG(imgs: string | null | undefined): string[] | null {
     if (imgs) {
         const matches = imgs.match(

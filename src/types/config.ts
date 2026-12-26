@@ -80,8 +80,8 @@ export type SieveResFn = (this: Record<string, unknown>, $: ResolveParams) => un
 
 export interface RawSieveRule {
     id?: number | string;
-    link?: string;
-    img?: string;
+    link?: string | RegExp;
+    img?: string | RegExp;
     url?: string;
     to?: string | string[];
     res?: string | number | boolean | RegExp | RegExp[];
@@ -107,15 +107,16 @@ export interface CompiledSieveRule extends Omit<RawSieveRule, "link" | "img" | "
 export interface ResolveParams {
     rule: {
         id: number;
-        loop_param: "link" | "img";
+        loop_param?: string;
         skip_resolve?: boolean;
-        req_res?: boolean | string;
+        req_res?: unknown;
     };
-    $: string[];
+    $?: string[];
     _?: string;
     url?: string | string[];
     base?: string;
-    [key: string]: unknown;
+    length?: number;
+    [key: string | number]: unknown;
 }
 
 export interface HzConfig {
@@ -186,7 +187,7 @@ export interface AppConfig {
     tls: TlsConfig;
     sieve: CompiledSieveRule[] | Record<string, RawSieveRule>;
     keybindings?: KeybindingOverrides;
-    keys?: Record<string, string>;
+    keys?: Readonly<Record<string, string>>;
     grants?: GrantRule[];
     grantUrls?: GrantRule[];
     app?: { name: string; version: string };

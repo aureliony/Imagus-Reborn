@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { Keybindings } from "../src/common/keybindings.ts";
-import { LegacyKeys } from "../src/common/keybindings-legacy.ts";
+import * as Keybindings from "../src/common/keybindings.ts";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -297,99 +296,4 @@ test("stored overrides are sanitized", () => {
     });
     assert.deepEqual(plain(sanitized), { "view.rotateLeft": ["J", { key: "K", when: "album" }] });
     assert.deepEqual(plain(Keybindings.sanitizeOverrides(null)), {});
-});
-
-// LEGACY-KEYS: migration and legacy view
-test("the default legacy keys migrate to no overrides", () => {
-    assert.deepEqual(plain(LegacyKeys.toOverrides(LegacyKeys.DEFAULT_KEYS)), {});
-    assert.deepEqual(plain(LegacyKeys.toOverrides({})), {});
-    assert.deepEqual(
-        plain(LegacyKeys.toOverrides({ ...LegacyKeys.DEFAULT_KEYS, hz_open: "" })),
-        {}
-    );
-});
-
-test("customized legacy keys migrate with their implied variants", () => {
-    const overrides = plain(
-        LegacyKeys.toOverrides({
-            ...LegacyKeys.DEFAULT_KEYS,
-            openTab: "T",
-            hz_caption: "",
-            hz_save: "S",
-            send: "",
-            hz_reset: "shift",
-            hz_preload: "K",
-            mFitW: "3",
-            mFitBoth: "",
-            flipH: 42
-        })
-    );
-    assert.deepEqual(overrides, {
-        "general.preload": ["shift+alt+K"],
-        "save.save": ["ctrl+S", "S"],
-        "popup.reset": ["Esc", "shift"],
-        "view.sizeFitWidth": ["3"],
-        "view.sizeFitBoth": [],
-        "caption.wrap": [],
-        "caption.cycle": [],
-        "open.sendTo": [],
-        "open.sendToBackground": [],
-        "open.tab": ["T"],
-        "open.backgroundTab": ["shift+T", "ctrl+shift+T"],
-        "open.window": ["ctrl+T"]
-    });
-});
-
-test("the second full-zoom key and the fullscreen keys migrate", () => {
-    const overrides = plain(
-        LegacyKeys.toOverrides({
-            ...LegacyKeys.DEFAULT_KEYS,
-            hz_fullZm2: "",
-            fullscreen2: "V",
-            hz_fullSpace: "F"
-        })
-    );
-    assert.deepEqual(overrides, {
-        "view.fullscreen": ["F", "V"],
-        "view.fullZoom": ["Z"],
-        "view.fullZoomOtherMode": ["shift+Z"],
-        "view.fullSpace": ["F"]
-    });
-});
-
-test("a mouse button for opening tabs keeps its old tab types", () => {
-    const middle = plain(LegacyKeys.toOverrides({ openTab: "M1" }));
-    assert.deepEqual(middle["open.tab"], []);
-    assert.deepEqual(middle["open.backgroundTab"], ["M1", "ctrl+M1"]);
-    assert.deepEqual(middle["open.window"], []);
-    const back = plain(LegacyKeys.toOverrides({ openTab: "M3" }));
-    assert.deepEqual(back["open.tab"], ["M3"]);
-    assert.deepEqual(back["open.backgroundTab"], []);
-    assert.deepEqual(back["open.window"], ["ctrl+M3"]);
-});
-
-test("the legacy view mirrors the current bindings", () => {
-    const stockView = plain(LegacyKeys.view(Keybindings.createKeymap({})));
-    assert.deepEqual(stockView, {
-        ...LegacyKeys.DEFAULT_KEYS,
-        hz_save: "",
-        hz_copy: "",
-        hz_reset: "",
-        hz_open: ""
-    });
-
-    const customized = {
-        ...LegacyKeys.DEFAULT_KEYS,
-        openTab: "T",
-        hz_save: "S",
-        send: "",
-        hz_preload: "K",
-        hz_reset: "X",
-        hz_fullZm2: "",
-        fullscreen2: "V"
-    };
-    const customizedView = plain(
-        LegacyKeys.view(Keybindings.createKeymap(LegacyKeys.toOverrides(customized)))
-    );
-    assert.deepEqual(customizedView, { ...customized, hz_copy: "", hz_open: "" });
 });

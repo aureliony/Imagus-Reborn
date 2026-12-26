@@ -1,8 +1,7 @@
 "use strict";
 
-import { Keybindings } from "../common/keybindings.ts";
-import { LegacyKeys } from "../common/keybindings-legacy.ts";
-import type { BackgroundRequest, ContentMessage, HelloContentMessage } from "../types/messages.ts";
+import * as Keybindings from "../common/keybindings.ts";
+import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
 import { transformToAsync } from "./async_transform.ts";
 import { createDownloadManager } from "./downloads.ts";
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
@@ -52,7 +51,7 @@ export function createServiceWorker() {
 
     function sendTabMessage(
         tabId: number,
-        message: ContentMessage,
+        message: TabPushMessage,
         options?: chrome.tabs.MessageSendOptions
     ) {
         if (platform === "firefox" || userScriptPorts.size) {
@@ -183,7 +182,6 @@ export function createServiceWorker() {
     const runUpdateSieve = (local?: boolean, updateState?: boolean) =>
         updateSieve(
             {
-                cfg,
                 manifestName: manifest.name,
                 updatePrefs: (prefs) => updatePrefs(prefs),
                 deinitTabs
@@ -199,22 +197,6 @@ export function createServiceWorker() {
         const storedPrefs: Record<string, unknown> = await cfg.get(Object.keys(defaults));
         const newPrefs: Record<string, unknown> = {};
         const changes: Record<string, unknown> = {};
-
-        // LEGACY-KEYS: Shortcuts used to be stored as single keys in `keys`. Convert them to
-        // keybinding overrides when settings exported before the change are imported, and once
-        // for stored settings. The `keys` values themselves are kept as they were, so a
-        // downgrade still finds them.
-        if (prefs.keys && typeof prefs.keys === "object") {
-            changes.keys = prefs.keys;
-            if (prefs.keybindings === undefined) {
-                prefs.keybindings = LegacyKeys.toOverrides(prefs.keys as Record<string, string>);
-            }
-        } else if (prefs.keybindings === undefined && storedPrefs.keybindings === undefined) {
-            const { keys: storedKeys } = await cfg.get("keys");
-            if (storedKeys) {
-                prefs.keybindings = LegacyKeys.toOverrides(storedKeys as Record<string, string>);
-            }
-        }
 
         for (const key in defaults) {
             let isChanged = false;
@@ -315,7 +297,7 @@ export function createServiceWorker() {
         });
     }
 
-    const grants = createGrantsManager({ state, cfg, updatePrefs, deinitTabs });
+    const grants = createGrantsManager({ state, updatePrefs, deinitTabs });
 
     function initTab(
         sender: chrome.runtime.MessageSender,
@@ -576,7 +558,6 @@ export function createServiceWorker() {
 
     // Sieve auto update once a week.
     const autoUpdateSieve = createAutoUpdateSieve({
-        cfg,
         state,
         updateSieve: (local) => runUpdateSieve(local)
     });

@@ -10,82 +10,61 @@ import type { AlbumList, MediaCache } from "../types/viewer.ts";
  * function-compiled rules in `sieve.json`.
  */
 export function createMediaCache(): MediaCache {
-    const albums = new Map<string, AlbumList>();
-    const loaded = new Map<string, boolean | 1>();
-    const other = new Map<string, unknown>();
-
-    function getLegacy(key: string): unknown {
-        if (albums.has(key)) return albums.get(key);
-        if (loaded.has(key)) return loaded.get(key);
-        return other.get(key);
-    }
-
-    function setLegacy(key: string, value: unknown): boolean {
-        albums.delete(key);
-        loaded.delete(key);
-        other.delete(key);
-        if (Array.isArray(value)) {
-            albums.set(key, value as AlbumList);
-        } else if (typeof value === "boolean" || value === 1) {
-            loaded.set(key, value);
-        } else {
-            other.set(key, value);
-        }
-        return true;
-    }
-
-    function deleteLegacy(key: string) {
-        return albums.delete(key) || loaded.delete(key) || other.delete(key);
-    }
+    const entries = new Map<string, unknown>();
 
     const legacyStack: Record<string, unknown> = new Proxy(Object.create(null), {
         get(_target, prop) {
-            if (typeof prop === "symbol") return undefined;
-            return getLegacy(prop);
+            return typeof prop === "symbol" ? undefined : entries.get(prop);
         },
         set(_target, prop, value) {
             if (typeof prop === "symbol") return false;
-            return setLegacy(prop, value);
+            entries.set(prop, value);
+            return true;
         },
         has(_target, prop) {
-            if (typeof prop === "symbol") return false;
-            return albums.has(prop) || loaded.has(prop) || other.has(prop);
+            return typeof prop !== "symbol" && entries.has(prop);
         },
         deleteProperty(_target, prop) {
-            if (typeof prop === "symbol") return false;
-            return deleteLegacy(prop);
+            return typeof prop !== "symbol" && entries.delete(prop);
         },
         ownKeys() {
-            return [...new Set([...albums.keys(), ...loaded.keys(), ...other.keys()])];
+            return [...entries.keys()];
         },
         getOwnPropertyDescriptor(_target, prop) {
-            if (typeof prop === "symbol") return undefined;
-            if (!(albums.has(prop) || loaded.has(prop) || other.has(prop))) {
-                return undefined;
-            }
+            if (typeof prop === "symbol" || !entries.has(prop)) return undefined;
             return {
                 configurable: true,
                 enumerable: true,
                 writable: true,
-                value: getLegacy(prop)
+                value: entries.get(prop)
             };
         }
     });
 
     return {
-        albums,
-        loaded,
-        getAlbum: (id?: string) => (id ? albums.get(id) : undefined),
-        setAlbum: (id: string, list: AlbumList) => albums.set(id, list),
-        hasAlbum: (id?: string) => Boolean(id && albums.has(id)),
-        hasLoaded: (src?: string) => Boolean(src && loaded.has(src)),
-        isFullyLoaded: (src?: string) => Boolean(src && loaded.get(src) === 1),
-        markSeen: (src: string) => loaded.set(src, true),
-        markLoaded: (src: string) => loaded.set(src, 1),
+        getAlbum(id?: string) {
+            if (!id) return undefined;
+            const value = entries.get(id);
+            return Array.isArray(value) ? (value as AlbumList) : undefined;
+        },
+        setAlbum: (id: string, list: AlbumList) => {
+            entries.set(id, list);
+        },
+        hasAlbum: (id?: string) => Boolean(id && Array.isArray(entries.get(id))),
+        hasLoaded(src?: string) {
+            if (!src) return false;
+            const value = entries.get(src);
+            return typeof value === "boolean" || value === 1;
+        },
+        isFullyLoaded: (src?: string) => Boolean(src && entries.get(src) === 1),
+        markSeen: (src: string) => {
+            entries.set(src, true);
+        },
+        markLoaded: (src: string) => {
+            entries.set(src, 1);
+        },
         clear() {
-            albums.clear();
-            loaded.clear();
-            other.clear();
+            entries.clear();
         },
         asLegacyStack: () => legacyStack
     };

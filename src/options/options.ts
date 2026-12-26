@@ -1,6 +1,6 @@
 "use strict";
 
-import { app, cfg, buildNodes, readCfg, platform } from "../common/app.ts";
+import { app, cfg, buildNodes, readCfg, platform, sendCommand } from "../common/app.ts";
 import { ShortcutEditor } from "./shortcuts.ts";
 import { SieveUI } from "./SieveUI.ts";
 import { parseNumericField } from "./numeric.ts";
@@ -180,13 +180,13 @@ const save = async function () {
     }
     prefs.keybindings = ShortcutEditor.getOverrides();
 
-    const saveRes = await chrome.runtime.sendMessage({ cmd: "savePrefs", prefs: prefs });
+    const saveRes = await sendCommand({ cmd: "savePrefs", prefs: prefs });
     if (saveRes?.error) {
         throw new Error(saveRes.error);
     }
     await readCfg();
     if (SieveUI.loaded && prefs.sieve) {
-        SieveUI.sieve = prefs.sieve as Record<string, import("./sieve-types.ts").SieveRule>;
+        SieveUI.sieve = prefs.sieve as Record<string, import("../types/config.ts").RawSieveRule>;
         document
             .querySelectorAll<HTMLElement & { rule?: string }>("#sieve_container > div")
             .forEach((ruleNode) => {
@@ -209,16 +209,15 @@ const prefs = function (
     options?: { clear?: boolean; overwrite?: boolean } | number,
     ev?: MouseEvent
 ) {
-    // LEGACY-KEYS: `keys` is still exported, so older versions can import the file
-    const pref_keys = ["hz", "keybindings", "keys", "tls", "grants", "grantUrls"];
+    const pref_keys = ["hz", "keybindings", "tls", "grants", "grantUrls"];
     if (data && typeof data === "object" && !Array.isArray(data)) {
-        if (JSON.stringify(data) === "{}") return false;
+        if (!Object.keys(data).length) return false;
         const opts = typeof options === "object" && options ? options : {};
         (async () => {
             if (opts.clear) {
-                await chrome.runtime.sendMessage({ cmd: "cfg_del", keys: Object.keys(data) });
+                await sendCommand({ cmd: "cfg_del", keys: Object.keys(data) });
             }
-            await chrome.runtime.sendMessage({ cmd: "savePrefs", prefs: data });
+            await sendCommand({ cmd: "savePrefs", prefs: data as Record<string, unknown> });
             location.reload();
         })();
         return;
@@ -264,6 +263,11 @@ function updateSavedValues() {
     syncSaveAlert();
 }
 
+const OPTION_SECTIONS = ["settings", "tools", "sieve", "grants", "info"] as const;
+const SEARCH_VISIBLE_SECTIONS = new Set(["settings", "tools", "grants"]);
+const SEARCH_ROW_SELECTOR =
+    "#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, .sub_shortcuts li, .shortcut-row";
+
 function optionsPageSearch() {
     const input = $("options_search") as HTMLInputElement | null;
     if (!input) return;
@@ -277,23 +281,15 @@ function optionsPageSearch() {
         input.style.color = "";
         const clearBtn = $("clear_options_search");
         if (clearBtn) clearBtn.style.visibility = "visible";
-        const settingsSec = $("settings_sec");
-        const toolsSec = $("tools_sec");
-        const grantsSec = $("grants_sec");
-        const sieveSec = $("sieve_sec");
-        const infoSec = $("info_sec");
-        if (settingsSec) settingsSec.style.display = "";
-        if (toolsSec) toolsSec.style.display = "";
-        if (grantsSec) grantsSec.style.display = "";
-        if (sieveSec) sieveSec.style.display = "none";
-        if (infoSec) infoSec.style.display = "none";
+        for (const sec of OPTION_SECTIONS) {
+            const el = $(sec + "_sec");
+            if (el) el.style.display = SEARCH_VISIBLE_SECTIONS.has(sec) ? "" : "none";
+        }
         $("nav_menu")
             ?.querySelectorAll("a.active")
             .forEach((a) => a.classList.remove("active"));
 
-        const rows = document.querySelectorAll(
-            "#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, .sub_shortcuts li, .shortcut-row"
-        );
+        const rows = document.querySelectorAll(SEARCH_ROW_SELECTOR);
         for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
             const row = rows[rowIdx];
             const text =
@@ -342,10 +338,10 @@ function clearOptionsSearch() {
     hiddenRows.forEach((row) => row.classList.remove("hidden"));
     const hash = (location.hash.slice(1) || "settings").split("?")[0].split("/")[0];
 
-    ["settings", "tools", "sieve", "grants", "info"].forEach((sec) => {
+    for (const sec of OPTION_SECTIONS) {
         const el = $(sec + "_sec");
         if (el) el.style.display = sec === hash ? "" : "none";
-    });
+    }
 
     const nav = $("nav_menu");
     nav?.querySelectorAll("a").forEach((a) => a.classList.remove("active"));
@@ -390,7 +386,8 @@ window.onhashchange = function () {
                 const el = $(args[0] === "0" ? "app_installed" : "app_updated");
                 if (el) el.style.display = "block";
             }
-            chrome.runtime.sendMessage({ cmd: "getLocaleList" }).then((response: string) => {
+            sendCommand({ cmd: "getLocaleList" })?.then((response) => {
+                if (!response) return;
                 const locales: Array<Record<string, unknown>> = [];
                 const locales_json = JSON.parse(response) as Record<string, LocaleInfo>;
                 for (const alpha2 in locales_json) {
@@ -599,7 +596,7 @@ window.addEventListener(
                 }
                 color_trans(e.currentTarget as HTMLElement, "green");
                 (e.target as HTMLElement | null)?.classList.remove("alert");
-                chrome.runtime.sendMessage({ cmd: "deinit_tabs" });
+                sendCommand({ cmd: "deinit_tabs" });
             },
             false
         );
@@ -738,7 +735,7 @@ async function checkUserScripts() {
             }
             return;
         } else {
-            chrome.runtime.sendMessage({ cmd: "loadScripts" });
+            sendCommand({ cmd: "loadScripts" });
             showErrorMsg();
         }
     } catch (error: unknown) {

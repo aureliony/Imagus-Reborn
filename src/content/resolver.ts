@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, cfg } from "../common/app.ts";
+import { cfg, sendCommandToListener } from "../common/app.ts";
 import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "./utils.ts";
 import {
     decodeIfEnabled,
@@ -16,26 +16,11 @@ import {
     resetNode
 } from "./resolver-dom.ts";
 import type { ExtractedImages, ResolverSieveRule, ResolverTarget } from "./resolver-dom.ts";
-import type { HoverState, MediaCache, PopupState, TimerRegistry } from "../types/viewer.ts";
+import type { MediaCache, TimerRegistry, ViewerSlices } from "../types/viewer.ts";
 
 export type { ExtractedImages, ResolverSieveRule, ResolverTarget };
 
-type ResolverViewer = {
-    dom: { HLP: HTMLAnchorElement | null };
-    hover: Pick<
-        HoverState,
-        | "TRG"
-        | "mutObserver"
-        | "mutObserverConf"
-        | "node"
-        | "nodeToReset"
-        | "pageProtocol"
-        | "resolve_delay"
-        | "resolving"
-        | "rgxHTTPs"
-    >;
-    popup: Pick<PopupState, "fireHide" | "hideTime" | "state">;
-};
+type ResolverViewer = Pick<ViewerSlices, "dom" | "hover" | "popup">;
 
 interface ResolverDeps {
     cache: MediaCache;
@@ -96,7 +81,7 @@ export function createResolverMethods(
             resetNode(node, keepAlbum);
         },
 
-        getImages: function (el: ResolverTarget, _flag?: boolean): ExtractedImages | null {
+        getImages: function (el: ResolverTarget): ExtractedImages | null {
             return extractElementImages(el, {
                 win,
                 getTopWinSize,
@@ -201,8 +186,11 @@ export function createResolverMethods(
 
         normalizeURL: function (url: string) {
             if (url[1] === "/" && url[0] === "/") url = slices.hover.pageProtocol + url;
-            slices.dom.HLP!.href = url;
-            return slices.dom.HLP!.href;
+            try {
+                return new URL(url, doc.baseURI).href;
+            } catch {
+                return url;
+            }
         },
 
         resolve: function (
@@ -269,10 +257,10 @@ export function createResolverMethods(
             timers.setTimeout(
                 "resolver",
                 function () {
-                    Port.send({
+                    sendCommandToListener({
                         cmd: "resolve",
                         url: URL,
-                        params: params,
+                        params: { ...params, rule: { ...params.rule, id: Number(params.rule.id) } },
                         id: slices.hover.resolving.push(trg) - 1
                     });
                 },
@@ -351,7 +339,7 @@ export function createResolverMethods(
                                     trgRect.top - 10 <= elRect.top &&
                                     trgRect.bottom + 10 >= elRect.bottom
                                 )
-                                    imgs = resolverMethods.getImages(el, true);
+                                    imgs = resolverMethods.getImages(el);
                             }
                             if (slices.hover.TRG)
                                 (slices.hover.TRG as ResolverTarget).IMGS_MEDIA = el;

@@ -44,6 +44,10 @@ export interface TargetBox {
     bottom: number;
     width: number;
     height: number;
+    Left?: number;
+    Right?: number;
+    Top?: number;
+    Bottom?: number;
 }
 
 export interface VideoSource {
@@ -77,8 +81,6 @@ export interface TimerRegistry {
 }
 
 export interface MediaCache {
-    albums: Map<string, AlbumList>;
-    loaded: Map<string, boolean | 1>;
     getAlbum(id?: string): AlbumList | undefined;
     setAlbum(id: string, list: AlbumList): void;
     hasAlbum(id?: string): boolean;
@@ -99,6 +101,7 @@ export interface MediaElement extends HTMLElement {
     filename?: string;
     curdeg?: number;
     scale?: number;
+    opacity?: string;
     state?: number;
     overhead?: number;
     TRG?: HTMLElement | null;
@@ -114,6 +117,8 @@ export interface VideoJsPlayer {
     play(): Promise<void> | void;
     pause(): void;
     paused(): boolean;
+    loop(value?: boolean): boolean;
+    isFullscreen(): boolean;
     volume(v?: number): number;
     muted(m?: boolean): boolean;
     playbackRate(r?: number): number;
@@ -126,10 +131,26 @@ export interface VideoJsPlayer {
     height(h?: number): number;
     qualityLevels(): VideoJsQualityLevels;
     maxQualitySelector(options: Record<string, unknown>): VideoJsQualitySelector;
-    on(event: string, cb: (...args: unknown[]) => void): void;
+    controlBar: {
+        children(): unknown[];
+        addChild(
+            name: string,
+            opts: Record<string, unknown>,
+            index: number
+        ): MediaPlaybackState["manualQualityBtn"];
+    };
+    audioTracks(): { tracks_?: Array<{ id?: string; enabled?: boolean }> } | undefined;
+    audioPosterMode(value: boolean): void;
+    on(event: string, cb: (...args: Event[]) => void): void;
     controls(enabled?: boolean): boolean;
     options(opts: Record<string, unknown>): void;
-    _qualitySwitch?: unknown;
+    cache_: { inactivityTimeout?: number };
+    _qualitySwitch?: {
+        time: number;
+        paused: boolean;
+        rate: number;
+        muted: boolean;
+    } | null;
     _manualSources?: VideoSource[];
     _remain?: number;
     _isAudio?: boolean;
@@ -159,17 +180,24 @@ export interface VideoJsQualitySelector {
 export interface DomRefs {
     ROOT: HTMLElement | null;
     BOX: HTMLElement | null;
-    DIV: MediaElement | null;
+    DIV:
+        | (HTMLElement & {
+              curdeg?: number;
+              scale?: number;
+              opacity?: string;
+              cursor_hide?: () => void;
+          })
+        | null;
     LDR: HTMLElement | null;
-    HVR: MediaElement | null;
+    HVR: (HTMLElement & { state?: number; TRG?: HTMLElement | null }) | null;
     CUR: HTMLElement | null;
     CNT: MediaElement | null;
-    VID: MediaElement | null;
+    VID: HTMLVideoElement | null;
     VIDEOJS: MediaElement | null;
     IMG: MediaElement | null;
-    CAP: MediaElement | null;
+    CAP: (HTMLElement & { state?: number; overhead?: number }) | null;
     CAP_TIME: HTMLElement | null;
-    GLR: MediaElement | null;
+    GLR: (HTMLElement & { _width?: number; _height?: number }) | null;
     TBAR: HTMLElement | null;
     PREVIEW: HTMLElement | null;
     POSTVIEW: HTMLElement | null;
@@ -182,7 +210,7 @@ export interface PopupState {
     fullZm: number | boolean;
     galleryState: number;
     iFrame: boolean | undefined;
-    fireHide: boolean;
+    fireHide: boolean | number;
     hideTime: number | null;
     x: number;
     y: number;
@@ -202,13 +230,21 @@ export interface PopupState {
 }
 
 export interface HoverState {
-    TRG: HTMLElement | null;
+    TRG:
+        | (HTMLElement & {
+              muted?: boolean;
+              volume?: number;
+              duration?: number;
+              currentTime?: number;
+              pause?: () => void;
+          })
+        | null;
     node: HTMLElement | null;
     nodeToReset: HTMLElement | null;
     resolving: Array<HTMLElement | null>;
     lastTRGStyle: { cursor: string | null; outline?: string | null };
     lastEvent: Event | null;
-    lastScrollTRG: HTMLElement | null;
+    lastScrollTRG: HTMLElement | EventTarget | boolean | null;
     lastScrollTime?: number;
     resolve_delay: number;
     preloading?: HTMLElement[];
@@ -224,7 +260,10 @@ export interface MediaPlaybackState {
     PLAYER: VideoJsPlayer | null;
     videojsLoading: boolean;
     onVideojsReady: (() => void) | null;
-    manualQualityBtn?: { setSources(list: VideoSource[], activeUrl: string | null): void };
+    manualQualityBtn?: {
+        setSources(list: VideoSource[], activeUrl: string | null): void;
+        hide?: () => void;
+    };
     playerIsPaused?: boolean;
     SRC?: unknown;
     EXTENSION: { IFRAME?: HTMLIFrameElement; [key: string]: unknown } | undefined;
@@ -235,7 +274,7 @@ export interface InputState {
     pauseIsDown: number;
     pauseKey?: string;
     tappedModifier?: string | null;
-    freeze?: boolean;
+    freeze?: boolean | number;
     keyup_freeze_on?: boolean;
     md_x: number;
     md_y: number;

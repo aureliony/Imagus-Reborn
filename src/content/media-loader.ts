@@ -1,7 +1,7 @@
 "use strict";
 
-import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
-import { rgxIsSVG } from "./utils.ts";
+import { cfg, sendCommand } from "../common/app.ts";
+import { normalizeMediaUrl, rgxIsSVG } from "./utils.ts";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.ts";
 import type {
     AlbumList,
@@ -85,7 +85,7 @@ export function createMediaLoader(
             if (!src) return;
             if (slices.popup.iFrame) {
                 const trgEl = slices.hover.TRG;
-                sendRuntimeMessage({
+                sendCommand({
                     cmd: "from_frame",
                     src: src,
                     thumb: trgEl?.IMGS_thumb ? [trgEl.IMGS_thumb, trgEl.IMGS_thumb_ok] : null,
@@ -122,10 +122,10 @@ export function createMediaLoader(
                     const entry = normalizeVideoSourceEntry(src[index]);
                     if (!entry) continue;
                     if (entry.raw[0] === "#") {
-                        srcHD.push(httpPrepend(entry.raw.slice(1)));
+                        srcHD.push(normalizeMediaUrl(entry.raw, httpPrepend));
                         hdEntries.push(entry);
                     } else {
-                        srcLeft.push(httpPrepend(entry.raw));
+                        srcLeft.push(normalizeMediaUrl(entry.raw, httpPrepend));
                         leftEntries.push(entry);
                     }
                 }
@@ -156,12 +156,11 @@ export function createMediaLoader(
                 }
             }
             if (!resolvedSrc) return;
-            if (resolvedSrc[1] === "/") resolvedSrc = httpPrepend(resolvedSrc);
-            if (resolvedSrc.includes("&amp;")) resolvedSrc = resolvedSrc.replace(/&amp;/g, "&");
+            resolvedSrc = normalizeMediaUrl(resolvedSrc, httpPrepend);
             if (rgxIsSVG.test(resolvedSrc)) trg.IMGS_SVG = true;
             else delete trg.IMGS_SVG;
             if (slices.dom.CNT && resolvedSrc === slices.dom.CNT.src) {
-                loader.checkContentRediness(resolvedSrc, false);
+                loader.checkContentReadiness(false);
                 return;
             }
             if (isVideoUrl(resolvedSrc)) {
@@ -187,10 +186,10 @@ export function createMediaLoader(
             }
             cnt.removeAttribute("src");
             cnt.src = resolvedSrc;
-            loader.checkContentRediness(resolvedSrc, !resolvedSrc.startsWith("data:image/"));
+            loader.checkContentReadiness(!resolvedSrc.startsWith("data:image/"));
         },
 
-        checkContentRediness: function (_src: string, showLoader?: boolean) {
+        checkContentReadiness: function (showLoader?: boolean) {
             if (!slices.dom.CNT) return;
             if (slices.dom.CNT.naturalWidth) {
                 loader.assign_src();
@@ -228,19 +227,26 @@ export function createMediaLoader(
         },
 
         content_onerror: function (
-            this: { src?: string | (() => string); removeAttribute?: (attr: string) => void },
+            target: {
+                src?: string | (() => unknown);
+                removeAttribute?: (attr: string) => void;
+            } | null,
             event?: Event | string
         ) {
             timers.clear("onReady");
-            if (!slices.hover.TRG || (this !== slices.dom.CNT && this !== slices.media.PLAYER))
+            if (
+                !target ||
+                !slices.hover.TRG ||
+                (target !== slices.dom.CNT && target !== slices.media.PLAYER)
+            )
                 return;
             slices.dom.POSTVIEW?.classList.remove("show");
             let nextSrc: unknown;
             const trg = slices.hover.TRG;
             const srcResArr = trg.IMGS_c_resolved;
-            const src = typeof this.src === "function" ? this.src() : this.src;
+            const src = typeof target.src === "function" ? String(target.src() ?? "") : target.src;
             if (!src) return;
-            if (typeof this.removeAttribute === "function") this.removeAttribute("src");
+            if (typeof target.removeAttribute === "function") target.removeAttribute("src");
             do nextSrc = Array.isArray(srcResArr) ? srcResArr.shift() : null;
             while (nextSrc === src);
             if (!Array.isArray(srcResArr) || !srcResArr.length)
@@ -259,7 +265,7 @@ export function createMediaLoader(
             } else {
                 hideCaption();
                 delete trg.IMGS_c_resolved;
-                if (this !== slices.media.PLAYER) {
+                if (target !== slices.media.PLAYER) {
                     show("R_load");
                 }
             }
@@ -315,7 +321,8 @@ export function createMediaLoader(
                     | null) &&
                 node.nodeType === 1
             );
-            if (url) Port.send({ cmd: "history", url, manual: isManual });
+            if (typeof url === "string" && url)
+                sendCommand({ cmd: "history", url, manual: isManual });
         },
 
         isEnlargeable: function (
@@ -492,7 +499,7 @@ export function createMediaLoader(
             HD_cursor(true);
             slices.popup.fireHide = false;
             if (slices.popup.iFrame) {
-                sendRuntimeMessage({ cmd: "from_frame", hide: true });
+                sendCommand({ cmd: "from_frame", hide: true });
                 return;
             } else abortMoveListeners();
             if (slices.popup.state < 3 || slices.popup.LDR_msg || slices.popup.state === null) {
@@ -515,10 +522,9 @@ export function createMediaLoader(
             );
         },
 
-        reset: function (preventImmediateHover?: boolean, target?: Node | null, buble = true) {
+        reset: function (preventImmediateHover?: boolean, target?: Node | null, bubble = true) {
             if (!slices.dom.DIV) return;
-            if (slices.popup.iFrame && buble)
-                sendRuntimeMessage({ cmd: "from_frame", reset: true });
+            if (slices.popup.iFrame && bubble) sendCommand({ cmd: "from_frame", reset: true });
             abortPopupListeners();
             slices.hover.node = null;
             slices.popup.LDR_msg = null;
@@ -577,7 +583,7 @@ export function createMediaLoader(
             setState(1);
 
             if (!slices.popup.iFrame) {
-                sendRuntimeMessage({ cmd: "to_frame", reset: true });
+                sendCommand({ cmd: "to_frame", reset: true });
             }
         }
     };

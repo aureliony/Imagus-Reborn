@@ -20,6 +20,7 @@ import {
     download,
     onValueChange,
     registerRuleDirtySync,
+    restartAnimation,
     syncSaveAlert
 } from "./dom-helpers.ts";
 import { ImprtHandler } from "./importer.ts";
@@ -37,15 +38,17 @@ import {
     serializeRuleExport,
     validateRegexPattern
 } from "./sieve-validation.ts";
+import type { RawSieveRule } from "../types/config.ts";
 import type {
+    AceEditorLike,
     AcePreElement,
     AceStatic,
     SaveButtonClone,
-    SearchFieldElement,
-    SieveRule,
-    SieveRuleElement,
-    SieveUIType
+    SieveRuleElement
 } from "./sieve-types.ts";
+
+type SearchFieldElement = HTMLInputElement & { timer?: ReturnType<typeof setTimeout> };
+type SieveRule = RawSieveRule;
 
 declare const ace: AceStatic;
 
@@ -58,13 +61,13 @@ const js_beautify =
 
 export let sieve_sec: HTMLElement;
 export let sieve_container: HTMLElement;
-export const SieveUI: SieveUIType = {
+export const SieveUI = {
     loaded: false,
-    lastClicked: null,
-    lastXY: [],
+    lastClicked: null as number | null,
+    lastXY: [] as number[],
     cntr: 0,
-    sieve: {},
-    regexTestStrings: {},
+    sieve: {} as Record<string, SieveRule>,
+    regexTestStrings: {} as Record<string, string>,
     search_f: null as unknown as SearchFieldElement,
     info_container: null as unknown as HTMLElement,
     init: function () {
@@ -327,7 +330,10 @@ export const SieveUI: SieveUIType = {
             };
         }
     },
-    load: function (local_sieve, options) {
+    load: function (
+        local_sieve?: Record<string, SieveRule>,
+        options?: { clear?: boolean; overwrite?: boolean }
+    ) {
         if (!local_sieve && SieveUI.loaded) return;
         try {
             let ignored_rules: string[] | undefined;
@@ -384,7 +390,7 @@ export const SieveUI: SieveUIType = {
         }
         if (!SieveUI.loaded) SieveUI.init();
     },
-    prepareRules: function (ignore_dupes) {
+    prepareRules: function (ignore_dupes?: boolean): Record<string, SieveRule> | null {
         const ruleNames: string[] = [];
         const output: Record<string, SieveRule> = {};
         const rules = sieve_sec.querySelectorAll<SieveRuleElement>("#sieve_container > div");
@@ -546,7 +552,7 @@ export const SieveUI: SieveUIType = {
         }
         return output;
     },
-    countRules: function (msg) {
+    countRules: function (msg?: string) {
         const countTotal = sieve_sec.querySelectorAll(
             "#sieve_container > div:not(.hidden)"
         )?.length;
@@ -564,7 +570,7 @@ export const SieveUI: SieveUIType = {
             this.info_container.style.display = "block";
         }
     },
-    genData: function (container, data) {
+    genData: function (container: SieveRuleElement, data?: SieveRule) {
         if (container.querySelector(":scope > .action_buttons")) return;
         ++this.cntr;
         const formContainer = container.querySelector(":scope > [data-form]") as HTMLElement;
@@ -792,10 +798,7 @@ export const SieveUI: SieveUIType = {
         for (const el of vals) {
             if (el.id?.includes("_")) {
                 const inp_name = el.id.split("_");
-                const flagVal = Number(sd[inp_name[1]] || 0);
-                el.defChecked = el.checked = !!(
-                    flagVal && flagVal & (inp_name[0] === "img" ? 2 : 1)
-                );
+                el.defChecked = el.checked = hasRuleFlag(sd, inp_name[0], inp_name[1]);
                 el.id += idSuffix;
                 const labelEl = el.nextSibling as HTMLElement | null;
                 if (labelEl) {
@@ -861,7 +864,7 @@ export const SieveUI: SieveUIType = {
             }
         }
     },
-    genEntry: function (name, data, open) {
+    genEntry: function (name?: string, data?: SieveRule, open?: boolean): SieveRuleElement {
         const container = document.createElement("div") as SieveRuleElement;
         if (data?.off) container.classList.add("disabled");
         if (open) container.classList.add("opened");
@@ -874,12 +877,12 @@ export const SieveUI: SieveUIType = {
         if (open) this.genData(container, data);
         return container;
     },
-    clearRuleDirty: function (ruleNode) {
+    clearRuleDirty: function (ruleNode: SieveRuleElement | null | undefined) {
         if (!ruleNode?.dataset?.uid) return;
         delete input_changes["sieve_rule_" + ruleNode.dataset.uid];
         syncSaveAlert();
     },
-    syncRuleDirty: function (ruleNode) {
+    syncRuleDirty: function (ruleNode: SieveRuleElement | null | undefined) {
         if (!ruleNode) return;
         if (!ruleNode.dataset.uid) ruleNode.dataset.uid = String(++this.cntr);
         const key = "sieve_rule_" + ruleNode.dataset.uid;
@@ -954,7 +957,7 @@ export const SieveUI: SieveUIType = {
         rd.querySelector<HTMLElement>('[data-action="rename"]')?.click();
         this.countRules();
     },
-    select: function (type, i, until) {
+    select: function (type: "add" | "remove", i?: number, until?: number) {
         let start = i || 0;
         const end = until || sieve_container.childElementCount;
         for (; start < end; ++start) {
@@ -962,7 +965,7 @@ export const SieveUI: SieveUIType = {
             if (!cl.contains("hidden")) cl[type]("selected");
         }
     },
-    click: function (e) {
+    click: function (e: MouseEvent) {
         e.stopPropagation();
         const target = e.target as HTMLElement | null;
         const action = target?.dataset?.action;
@@ -1023,7 +1026,7 @@ export const SieveUI: SieveUIType = {
             SieveUI.toggleFullscreen(target.closest(".opened") as SieveRuleElement | null);
         }
     },
-    toggleFullscreen: function (ruleNode, expanded) {
+    toggleFullscreen: function (ruleNode: SieveRuleElement | null, expanded?: boolean) {
         if (!ruleNode) return;
         const isExpanded =
             typeof expanded === "boolean" ? expanded : !ruleNode.classList.contains("fullscreen");
@@ -1075,7 +1078,7 @@ export const SieveUI: SieveUIType = {
         });
         if (isExpanded) this.fitFullscreenEditors(ruleNode);
     },
-    fitFullscreenEditors: function (ruleNode) {
+    fitFullscreenEditors: function (ruleNode: SieveRuleElement | null) {
         if (!ruleNode?.classList.contains("fullscreen")) return;
         ruleNode.querySelectorAll<AcePreElement>(".ace_editor").forEach((pre) => {
             const editor = pre.env?.editor;
@@ -1083,7 +1086,7 @@ export const SieveUI: SieveUIType = {
             this.fitEditor(pre, editor, Math.floor(window.innerHeight * 0.5));
         });
     },
-    setupResizeHandle: function (pre, editor) {
+    setupResizeHandle: function (pre: AcePreElement, editor: AceEditorLike) {
         let handle = pre.querySelector<HTMLElement>(":scope > .resize-handle");
         if (!handle) {
             handle = document.createElement("span");
@@ -1116,20 +1119,20 @@ export const SieveUI: SieveUIType = {
             document.addEventListener("pointerup", stop);
         };
     },
-    setupRegexTest: function (pre, editor) {
+    setupRegexTest: function (pre: AcePreElement, editor: AceEditorLike) {
         setupRegexTestButton(pre, editor, {
             translate: _,
             onOpen: (targetPre, targetEditor) => SieveUI.openRegexTest(targetPre, targetEditor)
         });
     },
-    openRegexTest: function (pre, editor) {
+    openRegexTest: function (pre: AcePreElement, editor: AceEditorLike) {
         openRegexTestDialog(pre, editor, {
             regexTestStrings: SieveUI.regexTestStrings,
             translate: _,
             onValueChange
         });
     },
-    fitEditor: function (pre, editor, maximum) {
+    fitEditor: function (pre: AcePreElement, editor: AceEditorLike, maximum?: number) {
         if (!pre || !editor) return;
         editor.resize();
         const lineHeight = editor.renderer.lineHeight || 16;
@@ -1142,7 +1145,7 @@ export const SieveUI: SieveUIType = {
         pre.style.height = `${height}px`;
         editor.resize();
     },
-    move: function (e) {
+    move: function (e: MouseEvent) {
         startRuleDrag(e, {
             container: sieve_container,
             setLastXY: (xy) => {
@@ -1155,7 +1158,11 @@ export const SieveUI: SieveUIType = {
             }
         });
     },
-    export: function (event, rules, copy) {
+    export: function (
+        event?: Event | Record<string, unknown>,
+        rules?: ArrayLike<SieveRuleElement> | null,
+        copy?: boolean
+    ) {
         if (!sieve_container.childElementCount) return;
         let selected: ArrayLike<SieveRuleElement> =
             rules || sieve_container.querySelectorAll<SieveRuleElement>("div.selected");
@@ -1190,7 +1197,7 @@ export const SieveUI: SieveUIType = {
             }
         }
     },
-    disable: function (rules) {
+    disable: function (rules?: ArrayLike<SieveRuleElement>) {
         let list: ArrayLike<SieveRuleElement> =
             rules || sieve_container.querySelectorAll<SieveRuleElement>("div.selected");
         if (!list?.length) {
@@ -1202,7 +1209,7 @@ export const SieveUI: SieveUIType = {
             SieveUI.syncRuleDirty(list[index]);
         }
     },
-    remove: function (rules) {
+    remove: function (rules?: ArrayLike<SieveRuleElement>) {
         let list: ArrayLike<SieveRuleElement> =
             rules || sieve_container.querySelectorAll<SieveRuleElement>("div.selected");
         if (!list?.length) {
@@ -1237,7 +1244,7 @@ export const SieveUI: SieveUIType = {
         syncSaveAlert();
         this.countRules();
     },
-    rightClick: function (e) {
+    rightClick: function (e: MouseEvent) {
         e.stopPropagation();
         const target = e.target as HTMLElement | null;
         const action = target?.dataset?.action;
@@ -1257,7 +1264,7 @@ export const SieveUI: SieveUIType = {
             }
         }
     },
-    renameRule: function (ruleNode) {
+    renameRule: function (ruleNode: SieveRuleElement) {
         const span = ruleNode.querySelector<HTMLElement>("[data-action='rule']");
         if (!span) return;
         span.textContent = (span.textContent || "").trim();
@@ -1272,7 +1279,7 @@ export const SieveUI: SieveUIType = {
             }
         }
     },
-    formatEditor: function (pre) {
+    formatEditor: function (pre: AcePreElement | null) {
         const editor = pre?.env?.editor;
         if (!editor) return;
         const value = editor.getValue() || "";
@@ -1291,20 +1298,18 @@ export const SieveUI: SieveUIType = {
         );
         editor.gotoLine(cur.row + 1, cur.column);
     },
-    flashAction: function (ruleNode, action) {
+    flashAction: function (ruleNode: Element | null | undefined, action: string) {
         const button = ruleNode?.querySelector<HTMLElement>(
             `.action_buttons [data-action="${action}"]`
         );
         if (!button) return;
-        button.classList.remove("action-flash");
-        void button.offsetWidth;
-        button.classList.add("action-flash");
+        restartAnimation(button, "action-flash");
         button.addEventListener("animationend", () => button.classList.remove("action-flash"), {
             once: true
         });
     },
 
-    openSiteRule: function (domain, expand) {
+    openSiteRule: function (domain: string, expand?: boolean) {
         if (!domain) return;
         this.search_f.value = domain;
         this.search();
@@ -1321,7 +1326,7 @@ export const SieveUI: SieveUIType = {
         if (expand) this.toggleFullscreen(rule, true);
     },
 
-    updateFilterUrl: function (filter) {
+    updateFilterUrl: function (filter: string) {
         const hashParts = location.hash.slice(1).split("?");
         if (hashParts[0] !== "sieve") return;
         const params = new URLSearchParams(hashParts[1] || "");
@@ -1372,7 +1377,7 @@ export const SieveUI: SieveUIType = {
         }
     },
 
-    update: async function (local) {
+    update: async function (local?: boolean) {
         if ($("save_button")?.classList.contains("alert")) {
             alert(_("SAVE_ALERT"));
             return;

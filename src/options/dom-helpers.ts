@@ -1,5 +1,7 @@
 "use strict";
 
+import { sendCommand } from "../common/app.ts";
+
 export type OptionDataHandler = (
     data: unknown,
     options: { clear: boolean; overwrite: boolean }
@@ -49,58 +51,56 @@ export const _ = function (msg: string): string {
     }
 };
 
-let insertHTMLImpl = function (element: HTMLElement | null, html: string) {
-    const allowedTags =
-            /^([apbiusq]|d(iv|el)|em|h[1-6]|i(mg|ns)|s((pan|mall)|u[bp])|[bh]r|pre|code|blockquote|[ou]l|li|d[ltd]|t([rhd]|able|head|body|foot)|svg|symbol|line|path)$/i,
-        allowedAttrs =
-            /^(data-|stroke-|(class|style|xmlns|viewBox|i?d|fill|line(cap|join)|transform|[xy][12])$)/i,
-        tempBody = document.implementation.createHTMLDocument("").body;
-    const cleanNode = function (node: Element) {
-        let childCount = node.childElementCount;
-        const children = node.children || node.childNodes;
-        while (childCount--) {
-            const child = children[childCount];
-            if (child.nodeType !== Node.TEXT_NODE) {
-                if (allowedTags.test(child.nodeName)) {
-                    let attrCount = child.attributes.length;
-                    while (attrCount--) {
-                        const attrName = child.attributes[attrCount].name;
-                        if (!allowedAttrs.test(attrName)) {
-                            child.removeAttribute(attrName);
-                        }
-                    }
-                    if (child.childElementCount) {
-                        cleanNode(child);
-                    }
-                } else {
-                    child.parentNode?.removeChild(child);
-                }
-            }
-        }
-    };
-    insertHTMLImpl = function (target: HTMLElement | null, content: string) {
-        if (target && typeof content === "string") {
-            if (content.indexOf("<") !== -1) {
-                tempBody.innerHTML = content;
-                cleanNode(tempBody);
-                const doc = target.ownerDocument;
-                const fragment = doc.createDocumentFragment();
-                while (tempBody.firstChild) {
-                    let node = tempBody.firstChild;
-                    node = doc.adoptNode(node);
-                    fragment.appendChild(node);
-                }
-                target.appendChild(fragment);
-            } else {
-                target.insertAdjacentText("beforeend", content);
-            }
-        }
-    };
-    insertHTMLImpl(element, html);
-};
+const ALLOWED_HTML_TAGS =
+    /^([apbiusq]|d(iv|el)|em|h[1-6]|i(mg|ns)|s((pan|mall)|u[bp])|[bh]r|pre|code|blockquote|[ou]l|li|d[ltd]|t([rhd]|able|head|body|foot)|svg|symbol|line|path)$/i;
+const ALLOWED_HTML_ATTRS =
+    /^(data-|stroke-|(class|style|xmlns|viewBox|i?d|fill|line(cap|join)|transform|[xy][12])$)/i;
+let sanitizerBody: HTMLElement | null = null;
 
-export function insertHTML(element: HTMLElement | null, html: string): void {
-    insertHTMLImpl(element, html);
+function cleanNode(node: Element): void {
+    let childCount = node.childElementCount;
+    const children = node.children || node.childNodes;
+    while (childCount--) {
+        const child = children[childCount];
+        if (child.nodeType !== Node.TEXT_NODE) {
+            if (ALLOWED_HTML_TAGS.test(child.nodeName)) {
+                let attrCount = child.attributes.length;
+                while (attrCount--) {
+                    const attrName = child.attributes[attrCount].name;
+                    if (!ALLOWED_HTML_ATTRS.test(attrName)) {
+                        child.removeAttribute(attrName);
+                    }
+                }
+                if (child.childElementCount) cleanNode(child);
+            } else {
+                child.parentNode?.removeChild(child);
+            }
+        }
+    }
+}
+
+function insertHTML(target: HTMLElement | null, content: string): void {
+    if (!target || typeof content !== "string") return;
+    if (!content.includes("<")) {
+        target.insertAdjacentText("beforeend", content);
+        return;
+    }
+    sanitizerBody ??= document.implementation.createHTMLDocument("").body;
+    sanitizerBody.innerHTML = content;
+    cleanNode(sanitizerBody);
+    const doc = target.ownerDocument;
+    const fragment = doc.createDocumentFragment();
+    while (sanitizerBody.firstChild) {
+        fragment.appendChild(doc.adoptNode(sanitizerBody.firstChild));
+    }
+    target.appendChild(fragment);
+}
+
+export function restartAnimation(el: Element | null | undefined, className: string): void {
+    if (!el) return;
+    el.classList.remove(className);
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add(className);
 }
 
 export const processLNG = function (nodes: ArrayLike<LngNode>): void {
@@ -147,7 +147,7 @@ export const color_trans = function (
 export const download = function (data: string, filename?: string, exportAsText?: boolean): void {
     const link = document.createElement("a");
     if (exportAsText) {
-        chrome.runtime.sendMessage({
+        sendCommand({
             cmd: "open",
             url: "data:text/plain;charset=utf-8," + encodeURIComponent(data)
         });

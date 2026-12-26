@@ -3,22 +3,6 @@
 
 import type { AppConfig, ResolveParams } from "./config.ts";
 
-export interface ResolveCommandRule {
-    id: string | number;
-    skip_resolve?: boolean;
-    req_res?: unknown;
-    loop_param?: string;
-}
-
-export interface ResolveCommandParams extends Omit<ResolveParams, "rule" | "url"> {
-    rule: ResolveCommandRule;
-    url?: string[] | string;
-    length?: number;
-    _?: string;
-    base?: string;
-    [key: string]: unknown;
-}
-
 export interface ResolvedContentMessage {
     cmd: "resolved";
     id: number;
@@ -28,7 +12,7 @@ export interface ResolvedContentMessage {
     loop?: boolean;
     noloop?: boolean;
     idx?: number | string;
-    params: ResolveCommandParams;
+    params: ResolveParams;
 }
 
 export interface DownloadCommandMessage {
@@ -113,44 +97,39 @@ export type BackgroundRequest =
           top?: number;
           left?: number;
       }
-    | { cmd: "resolve"; url: string; params: ResolveCommandParams; id: number };
+    | { cmd: "resolve"; url: string; params: ResolveParams; id: number };
 
 export type BackgroundCommand = BackgroundRequest["cmd"];
 
-export interface BackgroundResponseMap {
+export interface BackgroundReplyMap {
     hello: HelloContentMessage;
-    toggle: void;
     get_status: { cmd: "disable" | "enable"; isIframe: boolean };
-    ignore_url: void;
-    deinit_tabs: void;
     cfg_get: { cfg: Record<string, unknown> };
-    cfg_del: void;
     getLocaleList: string;
     savePrefs: void | { error: string };
     update_sieve: { updated_sieve?: Record<string, unknown>; error?: string };
-    loadScripts: void;
     download: { cmd: "download_done" | "download_failed" } | DownloadCommandMessage;
-    history: void;
-    options: void;
-    edit_site_rule: void;
     get_file: string | null;
     transform_to_async: { code?: string; error?: string };
-    from_frame: void;
-    to_frame: void;
-    open: void;
     resolve: ResolvedContentMessage;
 }
 
-export type ContentMessage =
-    | ResolvedContentMessage
-    | { cmd: "ignore_element" }
+export type ReplyOf<K extends BackgroundCommand> = K extends keyof BackgroundReplyMap
+    ? BackgroundReplyMap[K]
+    : void;
+
+export type TabPushMessage =
     | { cmd: "reinit" }
-    | HelloContentMessage
+    | { cmd: "ignore_element" }
     | { cmd: "disable"; isIframe?: boolean }
     | { cmd: "enable"; isIframe?: boolean }
-    | DownloadCommandMessage
-    | { cmd: "download_done" }
-    | { cmd: "download_failed" }
     | { cmd: "new_frame"; frameId?: number }
+    | HelloContentMessage
     | FromFrameMessage
     | ToFrameMessage;
+
+export type ContentMessage =
+    | TabPushMessage
+    | ResolvedContentMessage
+    | DownloadCommandMessage
+    | { cmd: "download_done" | "download_failed" };

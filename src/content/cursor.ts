@@ -1,6 +1,7 @@
 "use strict";
 
 import { cfg } from "../common/app.ts";
+import { isVideoControlBarTarget } from "./utils.ts";
 import { computeLoaderLayout } from "./positioning.ts";
 import type { DomRefs, HoverState, PopupState } from "../types/viewer.ts";
 
@@ -124,9 +125,7 @@ export function createCursorMethods(
                     slices.dom.CUR.classList.remove("show");
                     return;
                 }
-                const isControlBar =
-                    target?.closest?.(".imagus-sidebar, .vjs-control-bar") &&
-                    !target?.closest?.(".vjs-progress-control, .vjs-volume-panel");
+                const isControlBar = isVideoControlBarTarget(target);
                 const isGallery =
                     slices.popup.galleryState === 2 &&
                     target !== null &&

@@ -16,9 +16,7 @@ export function createHoverMarkMethods(
     win: Window,
     { timers, create }: { timers: TimerRegistry; create(): void }
 ) {
-    // the pending frame that moves the hover mark along with a scroll, and where the pointer was
-    // when the page began moving under it
-    let hoverMarkFrame: number | null = null;
+    // where the pointer was when the page began moving under it
     let hoverMarkScrollPointer: { x: number; y: number } | null = null;
 
     const hoverMark = {
@@ -53,14 +51,14 @@ export function createHoverMarkMethods(
             slices.dom.HVR.TRG = slices.hover.TRG;
             hoverMark.placeHVR();
             const style = win.getComputedStyle(slices.hover.TRG);
-            slices.dom.HVR.style.borderTopLeftRadius =
-                (parseInt(style.borderTopLeftRadius, 10) || 2) + "px";
-            slices.dom.HVR.style.borderTopRightRadius =
-                (parseInt(style.borderTopRightRadius, 10) || 2) + "px";
-            slices.dom.HVR.style.borderBottomLeftRadius =
-                (parseInt(style.borderBottomLeftRadius, 10) || 2) + "px";
-            slices.dom.HVR.style.borderBottomRightRadius =
-                (parseInt(style.borderBottomRightRadius, 10) || 2) + "px";
+            for (const prop of [
+                "borderTopLeftRadius",
+                "borderTopRightRadius",
+                "borderBottomLeftRadius",
+                "borderBottomRightRadius"
+            ] as const) {
+                slices.dom.HVR.style[prop] = (parseInt(style[prop], 10) || 2) + "px";
+            }
             slices.dom.HVR.style.display = "block";
             slices.dom.HVR.style.opacity = "1";
             // scroll events don't bubble, so capturing them catches scrolling containers, too
@@ -99,9 +97,8 @@ export function createHoverMarkMethods(
                     passive: true
                 });
             }
-            if (hoverMarkFrame) return;
-            hoverMarkFrame = win.requestAnimationFrame(function () {
-                hoverMarkFrame = null;
+            if (timers.has("hoverMarkFrame")) return;
+            timers.requestFrame("hoverMarkFrame", () => {
                 hoverMark.placeHVR();
             });
         },

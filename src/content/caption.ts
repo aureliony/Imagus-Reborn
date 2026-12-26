@@ -186,7 +186,7 @@ export function createCaptionMethods(
                         (player._remain !== remain || event.type === "loadedmetadata")
                     ) {
                         player._remain = remain;
-                        const text = `[-${Math.floor(remain / 60)}:${("0" + (remain % 60)).slice(-2)}]`;
+                        const text = `[-${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}]`;
                         slices.dom.CAP_TIME.textContent = text;
                         slices.dom.CAP_TIME.style.display = "inline-block";
                     }

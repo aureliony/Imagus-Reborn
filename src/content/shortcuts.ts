@@ -1,20 +1,11 @@
 "use strict";
 
-import { Port, shortcut, cfg, sendRuntimeMessage } from "../common/app.ts";
-import { Keybindings } from "../common/keybindings.ts";
-import { LegacyKeys } from "../common/keybindings-legacy.ts";
+import { shortcut, cfg, sendCommand } from "../common/app.ts";
+import * as Keybindings from "../common/keybindings.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 import type { KeyboardLikeEvent } from "../types/config.ts";
-import type {
-    AlbumList,
-    DomRefs,
-    HoverState,
-    InputState,
-    MediaCache,
-    MediaPlaybackState,
-    PopupState
-} from "../types/viewer.ts";
+import type { AlbumList, MediaCache, ViewerSlices } from "../types/viewer.ts";
 
 type ShortcutEvent = KeyboardLikeEvent & {
     target?: EventTarget | null;
@@ -39,16 +30,7 @@ interface ShortcutMethodsDeps {
     isVideo(): boolean;
 }
 
-type ShortcutViewer = {
-    dom: Pick<DomRefs, "CNT" | "IMG" | "VIDEOJS">;
-    hover: Pick<HoverState, "TRG" | "lastEvent" | "lastScrollTRG">;
-    input: Pick<
-        InputState,
-        "freeze" | "keymap" | "keyup_freeze_on" | "pauseIsDown" | "pauseKey" | "tappedModifier"
-    >;
-    media: Pick<MediaPlaybackState, "PLAYER" | "SRC" | "playerIsPaused">;
-    popup: Pick<PopupState, "LDR_msg" | "fireHide" | "fullZm" | "iFrame" | "state">;
-};
+type ShortcutViewer = ViewerSlices;
 
 export function createShortcutMethods(
     slices: ShortcutViewer,
@@ -97,7 +79,7 @@ export function createShortcutMethods(
             if (!chord || shortcut.key(e)[0] !== chord) return;
             shortcutMethods.cancelModifierTap();
             if (slices.popup.iFrame) {
-                sendRuntimeMessage({
+                sendCommand({
                     cmd: "from_frame",
                     event: serializeEvent(e as unknown as Record<string, unknown>)
                 });
@@ -154,7 +136,7 @@ export function createShortcutMethods(
 
             if (slices.popup.iFrame) {
                 if (slices.popup.state >= 0 && !e.defaultPrevented) {
-                    sendRuntimeMessage({
+                    sendCommand({
                         cmd: "from_frame",
                         action: "key_action",
                         event: serializeEvent(e as unknown as Record<string, unknown>)
@@ -204,7 +186,7 @@ export function createShortcutMethods(
             } else if (
                 slices.input.freeze === false &&
                 !slices.popup.fullZm &&
-                slices.hover.lastScrollTRG
+                slices.hover.lastScrollTRG instanceof HTMLElement
             ) {
                 mover({ target: slices.hover.lastScrollTRG });
             }
@@ -245,7 +227,7 @@ export function createShortcutMethods(
         // context.
         runShortcutAction: function (actionId: string, e: ShortcutEvent = { which: 0 }) {
             if (slices.popup.iFrame) {
-                sendRuntimeMessage({
+                sendCommand({
                     cmd: "from_frame",
                     shortcutAction: actionId,
                     event: serializeEvent(e as unknown as Record<string, unknown>)
@@ -262,8 +244,9 @@ export function createShortcutMethods(
 
         loadKeymap: function () {
             slices.input.keymap = Keybindings.createKeymap(cfg.keybindings);
-            // LEGACY-KEYS: sieve rules may read the old single-key settings
-            cfg.keys = LegacyKeys.view(slices.input.keymap);
+            // [EXT] in Imagus-Sieve-RuBoard/update.txt reads `cfg.keys.hz_open` ("" disables its
+            // duplicate open-tab handler).
+            cfg.keys = Object.freeze({ hz_open: "" });
         }
 
         // for backward compatibility with Extension rule
@@ -377,7 +360,7 @@ export function createShortcutActions(
             preload();
         },
         "general.toggleSite": function () {
-            sendRuntimeMessage({ cmd: "toggle" });
+            sendCommand({ cmd: "toggle" });
         },
         "save.save": function (e: ShortcutEvent) {
             if (!e.repeat) {
@@ -508,13 +491,13 @@ export function createShortcutActions(
         "view.scaleUp": function () {
             if (!slices.popup.fullZm && slices.popup.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
-                Port.send({ cmd: "savePrefs", prefs: { hz: { scaleUp: cfg.hz.scaleUp } } });
+                sendCommand({ cmd: "savePrefs", prefs: { hz: { scaleUp: cfg.hz.scaleUp } } });
                 show();
             }
         },
         "view.fullSpace": function () {
             cfg.hz.fullspace = !cfg.hz.fullspace;
-            Port.send({ cmd: "savePrefs", prefs: { hz: { fullspace: cfg.hz.fullspace } } });
+            sendCommand({ cmd: "savePrefs", prefs: { hz: { fullspace: cfg.hz.fullspace } } });
             show();
         },
         "view.fullscreen": function () {
@@ -535,7 +518,7 @@ export function createShortcutActions(
         "caption.wrap": function () {
             toggleCaptionWrap();
             cfg.hz.capWrapByDef = !cfg.hz.capWrapByDef;
-            Port.send({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
+            sendCommand({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
         },
         "caption.cycle": function () {
             cycleCaptionState();
@@ -564,11 +547,11 @@ export function createShortcutActions(
             openTab(e, "popup");
         },
         "general.preferences": function () {
-            Port.send({ cmd: "options" });
+            sendCommand({ cmd: "options" });
             if (!slices.popup.fullZm) reset();
         },
         "general.editSiteRule": function () {
-            Port.send({ cmd: "edit_site_rule" });
+            sendCommand({ cmd: "edit_site_rule" });
             if (!slices.popup.fullZm) reset();
         },
         "media.mute": function () {

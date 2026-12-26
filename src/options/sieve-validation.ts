@@ -1,6 +1,6 @@
 "use strict";
 
-import type { SieveRule } from "./sieve-types.ts";
+import type { RawSieveRule } from "../types/config.ts";
 
 const rgxWhitespace = /\s+/g;
 
@@ -37,10 +37,10 @@ export function validateRegexPattern(
 }
 
 export function serializeRuleExport(
-    allRules: Record<string, SieveRule>,
+    allRules: Record<string, RawSieveRule>,
     selectedNames: string[]
 ): { json: string; fileStem: string } | null {
-    const payload: Record<string, SieveRule> = {};
+    const payload: Record<string, RawSieveRule> = {};
     if (selectedNames.length) {
         for (const ruleName of selectedNames) {
             payload[ruleName] = allRules[ruleName];
@@ -78,7 +78,7 @@ export function parseRuleSearchQuery(rawQuery: string): {
 
 export function matchesRuleSearch(
     name: string,
-    rule: SieveRule,
+    rule: RawSieveRule,
     query: { regex: RegExp; invert: boolean; checkNote: boolean; checkAll: boolean }
 ): boolean {
     const matched = query.checkAll

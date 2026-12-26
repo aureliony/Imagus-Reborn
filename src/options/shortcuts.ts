@@ -1,8 +1,14 @@
 "use strict";
 
-import { Keybindings } from "../common/keybindings.ts";
+import * as Keybindings from "../common/keybindings.ts";
 import { shortcut } from "../common/app.ts";
-import { input_changes, syncSaveAlert, $ } from "./dom-helpers.ts";
+import type {
+    KeybindingAction as ShortcutActionDef,
+    KeybindingGroup as ShortcutGroupDef,
+    NormalizedBinding as ShortcutBinding,
+    OverlapFinding
+} from "../types/config.ts";
+import { input_changes, restartAnimation, syncSaveAlert, $ } from "./dom-helpers.ts";
 
 // The options page's shortcut editor.  It lists every action from common/keybindings.js by
 // group, and lets the user search them, add bindings by pressing keys, remove bindings, and
@@ -13,31 +19,6 @@ import { input_changes, syncSaveAlert, $ } from "./dom-helpers.ts";
 // The overlap analysis in keybindings.js has two severities: a "conflict" (a binding that can
 // never run) and an "overlap" (one that runs in some contexts but not others).  Users see
 // overlaps as "shared" keys, since sharing a key across contexts is a feature, not a problem.
-interface ShortcutBinding {
-    key: string;
-    when: string;
-}
-
-interface ShortcutActionDef {
-    id: string;
-    group: string;
-    labelMessage: string;
-    labelSubstitutions?: string[];
-    when?: string;
-}
-
-interface ShortcutGroupDef {
-    id: string;
-    labelMessage: string;
-}
-
-interface OverlapFinding {
-    chord: string;
-    actionId: string;
-    severity: string;
-    shadowedBy: string[];
-    isActivationTrigger?: boolean;
-}
 
 interface ShortcutFilter {
     value: string;
@@ -326,10 +307,7 @@ export const ShortcutEditor = (() => {
             (candidate) => candidate.dataset.chord === chord
         );
         if (!chip) return;
-        chip.classList.remove("flash");
-        // restart the animation if it's still running
-        void chip.offsetWidth;
-        chip.classList.add("flash");
+        restartAnimation(chip, "flash");
         chip.addEventListener("animationend", () => chip.classList.remove("flash"), { once: true });
     }
 

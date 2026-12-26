@@ -13,16 +13,16 @@ test("sendRuntimeMessage swallows sync and async Extension context invalidated e
     };
 
     try {
-        const { sendRuntimeMessage, Port } = await import("../src/common/app.ts");
+        const { sendRuntimeMessage, sendCommand } = await import("../src/common/app.ts");
 
         assert.equal(sendRuntimeMessage({ cmd: "to_frame" }), undefined);
-        assert.equal(await Port.send({ cmd: "hello" }), undefined);
+        assert.equal(await sendCommand({ cmd: "hello" }), undefined);
 
         globalThis.chrome.runtime.sendMessage = async () => {
             throw new Error("Extension context invalidated.");
         };
         assert.equal(await sendRuntimeMessage({ cmd: "get_file" }), undefined);
-        assert.equal(await Port.send({ cmd: "cfg_get" }), undefined);
+        assert.equal(await sendCommand({ cmd: "cfg_get", keys: ["hz"] }), undefined);
 
         globalThis.chrome.runtime.sendMessage = () => {
             throw new Error("Unexpected failure");

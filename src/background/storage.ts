@@ -1,35 +1,16 @@
 "use strict";
 
-export interface ServiceGrant {
-    op: string;
-    url: string | RegExp;
-}
-
-export interface ServiceSieveRule {
-    link?: string | RegExp;
-    img?: string | RegExp;
-    to?: string | string[];
-    res?: string | number | boolean | RegExp | RegExp[];
-    off?: boolean;
-    dc?: number;
-    note?: string;
-    [key: string]: unknown;
-}
+import type { GrantRule, HzConfig, RawSieveRule } from "../types/config.ts";
 
 export interface ServicePrefs {
-    hz?: {
-        grantUrlsEnabled?: boolean;
-        saveDir?: string;
-        toolbarButtons?: string;
-        [key: string]: unknown;
-    };
+    hz?: HzConfig;
     tls?: {
         autoUpdateSieve?: boolean;
         [key: string]: unknown;
     };
-    sieve?: ServiceSieveRule[];
-    grants?: ServiceGrant[];
-    grantUrls?: ServiceGrant[];
+    sieve?: RawSieveRule[];
+    grants?: GrantRule[];
+    grantUrls?: GrantRule[];
     keybindings?: unknown;
     [key: string]: unknown;
 }

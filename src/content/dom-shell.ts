@@ -1,6 +1,7 @@
 "use strict";
 
-import { buildNodes, Port, cfg, sendCommand, sendRuntimeMessage } from "../common/app.ts";
+import { buildNodes, cfg, sendCommand } from "../common/app.ts";
+import type { ViewerSlices } from "../types/viewer.ts";
 import { pdsp } from "./utils.ts";
 
 /**
@@ -31,33 +32,7 @@ interface DomShellDeps {
     reset(): void;
 }
 
-export interface DomShellViewer {
-    dom: {
-        ROOT: HTMLElement | null;
-        DIV: (HTMLElement & { curdeg?: number; opacity?: string; cursor_hide?: () => void }) | null;
-        VID: HTMLElement | null;
-        IMG: (HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean | string | string[] }) | null;
-        CNT: HTMLElement | null;
-        LDR: HTMLElement | null;
-        CUR: HTMLElement | null;
-        HVR: HTMLElement | null;
-        GLR: HTMLElement | null;
-        MSG: HTMLElement | null;
-        TBAR: HTMLElement | null;
-        HLP: HTMLElement | null;
-        PREVIEW: HTMLElement | null;
-        POSTVIEW: HTMLElement | null;
-        VIDEOJS: HTMLElement | null;
-    };
-    popup: {
-        DBOX: Record<string, number | undefined> | undefined;
-        anim: { maxDelay: number; css?: string; [key: string]: number | string | undefined };
-        wh: { curW: number; curH: number; ldrW: number; ldrH: number };
-        state: number;
-        iFrame?: boolean;
-        resizeMode?: string;
-    };
-}
+export type DomShellViewer = Pick<ViewerSlices, "dom" | "popup">;
 
 export function createDomShell(
     slices: DomShellViewer,
@@ -119,7 +94,13 @@ export function createDomShell(
     function computeStyles() {
         const div = slices.dom.DIV;
         if (!div) return;
-        slices.popup.DBOX = {};
+        const dbox = { wm: 0, hm: 0, wpb: 0, hpb: 0 } as Record<string, number | undefined> & {
+            wm: number;
+            hm: number;
+            wpb: number;
+            hpb: number;
+        };
+        slices.popup.DBOX = dbox;
         div.style.border = "";
         div.style.boxShadow = "";
 
@@ -146,15 +127,15 @@ export function createDomShell(
         let metricKey: string;
         for (const shortKey in boxPropMap) {
             const metricValue = parseInt(style[boxPropMap[shortKey]], 10);
-            if (shortKey[0] === "m") slices.popup.DBOX[shortKey] = metricValue;
+            if (shortKey[0] === "m") dbox[shortKey] = metricValue;
             if (shortKey[1] === "t" || shortKey[1] === "b") {
                 metricKey = shortKey[1] + (shortKey[0] === "p" ? "p" : "bm");
-                slices.popup.DBOX[metricKey] = (slices.popup.DBOX[metricKey] || 0) + metricValue;
+                dbox[metricKey] = (dbox[metricKey] || 0) + metricValue;
             }
             metricKey =
                 (shortKey[1] === "l" || shortKey[1] === "r" ? "w" : "h") +
                 (shortKey[0] === "m" ? "m" : "pb");
-            slices.popup.DBOX[metricKey] = (slices.popup.DBOX[metricKey] || 0) + metricValue;
+            dbox[metricKey] = (dbox[metricKey] || 0) + metricValue;
         }
         slices.popup.anim = {
             maxDelay: 0
@@ -211,7 +192,7 @@ export function createDomShell(
                 runShortcutAction("album.jump");
                 break;
             case "preferences":
-                Port.send({ cmd: "options" });
+                sendCommand({ cmd: "options" });
                 break;
             case "rotate":
                 rotate(true);
@@ -486,7 +467,7 @@ export function createDomShell(
 
     function showMsg(text: string) {
         if (slices.popup.iFrame) {
-            sendRuntimeMessage({ cmd: "from_frame", message: text });
+            sendCommand({ cmd: "from_frame", message: text });
             return;
         }
         if (!slices.dom.MSG) return;

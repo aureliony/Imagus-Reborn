@@ -1,6 +1,6 @@
 "use strict";
 
-import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
+import { cfg, sendCommand } from "../common/app.ts";
 import { RESIZE_MODE, pdsp } from "./utils.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 import type {
@@ -30,37 +30,6 @@ export function computeFullZoomBox({
         shift = (width - height) / 2;
     }
     return { w: width, h: height, shift };
-}
-
-export function createSetResizeMode(
-    slices: {
-        popup: Pick<PopupState, "resizeMode" | "fullZm">;
-    },
-    {
-        transitionOnce,
-        resize,
-        fzEnable
-    }: {
-        transitionOnce(): void;
-        resize(mode?: string | false, xyImg?: Array<number | boolean | null>): void;
-        fzEnable(e?: Event | null, mode?: string | null, noAnimation?: boolean): void;
-    }
-) {
-    function setResizeMode(mode: string, e?: Event | null) {
-        slices.popup.resizeMode = cfg.hz.resizeMode = mode;
-        if (cfg.hz.resizeModeType === "memory") {
-            Port.send({ cmd: "savePrefs", prefs: { hz: { resizeMode: slices.popup.resizeMode } } });
-        }
-
-        if (slices.popup.fullZm) {
-            transitionOnce();
-            resize(slices.popup.resizeMode);
-        } else {
-            fzEnable(e, slices.popup.resizeMode);
-        }
-    }
-
-    return setResizeMode;
 }
 
 export function createFullzoomMethods(
@@ -191,7 +160,7 @@ export function createFullzoomMethods(
             doc.documentElement.classList.add("imagus-fz");
             setCursorHint();
             if (!slices.popup.iFrame) {
-                sendRuntimeMessage({ cmd: "to_frame", fullZm: slices.popup.fullZm });
+                sendCommand({ cmd: "to_frame", fullZm: slices.popup.fullZm });
             }
         },
 
@@ -216,7 +185,7 @@ export function createFullzoomMethods(
             transitionOnce();
             setCursor();
             show();
-            sendRuntimeMessage({ cmd: "to_frame", fullZm: false });
+            sendCommand({ cmd: "to_frame", fullZm: false });
         },
 
         fzDragEnd: function () {
@@ -389,7 +358,7 @@ export function createFullzoomMethods(
                 const zoom = natW > 0 ? size[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {
                     cfg.hz.lockedZoom = zoom;
-                    Port.send({
+                    sendCommand({
                         cmd: "savePrefs",
                         prefs: { hz: { lockedZoom: cfg.hz.lockedZoom } }
                     });
@@ -398,6 +367,26 @@ export function createFullzoomMethods(
             const nextXy: Array<number | boolean | null> = xyImg ?? [true, null];
             nextXy.push(Math.floor(size[rot ? 1 : 0]), Math.ceil(size[rot ? 0 : 1]));
             m_move(nextXy, incrementalZoom);
+        },
+
+        setResizeMode: function (mode: string, e?: Event | null) {
+            slices.popup.resizeMode = cfg.hz.resizeMode = mode;
+            if (cfg.hz.resizeModeType === "memory") {
+                sendCommand({
+                    cmd: "savePrefs",
+                    prefs: { hz: { resizeMode: slices.popup.resizeMode } }
+                });
+            }
+
+            if (slices.popup.fullZm) {
+                transitionOnce();
+                fullzoom.resize(slices.popup.resizeMode);
+            } else {
+                fullzoom.fzEnable(
+                    e as MouseEvent | KeyboardEvent | null | undefined,
+                    slices.popup.resizeMode
+                );
+            }
         }
     };
     return fullzoom;

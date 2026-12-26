@@ -1,7 +1,8 @@
 "use strict";
 
 import { cfg } from "../common/app.ts";
-import type { VideoJsPlayer, VideoSource } from "../types/viewer.ts";
+import { normalizeMediaUrl } from "./utils.ts";
+import type { VideoJsPlayer, VideoSource, ViewerSlices } from "../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
     return (
@@ -67,9 +68,7 @@ export function buildVideoSources(
     const result: VideoSource[] = [];
     for (const entry of entries) {
         if (!entry || !entry.raw) continue;
-        let raw = entry.raw[0] === "#" ? entry.raw.slice(1) : entry.raw;
-        if (raw[1] === "/") raw = httpPrepend(raw);
-        if (raw.includes("&amp;")) raw = raw.replace(/&amp;/g, "&");
+        const raw = normalizeMediaUrl(entry.raw, httpPrepend);
         if (!isVideoUrl(raw)) continue;
         const url = raw.split("#")[0];
         if (!url || seen.has(url)) continue;
@@ -110,12 +109,6 @@ export function stepMediaFrame(player: VideoJsPlayer, isAudio: boolean, directio
         player.pause();
         player.currentTime(player.currentTime() + direction / 30);
     }
-}
-
-interface VideoSourceItem {
-    url: string;
-    label: string;
-    raw: string;
 }
 
 interface VideoJsComponentInstance {
@@ -161,7 +154,7 @@ interface VideoJsStatic {
 export function registerManualQualityButton(
     vjs: VideoJsStatic,
     qLevels: ArrayLike<unknown>,
-    onSourceSelected?: (source: VideoSourceItem) => void
+    onSourceSelected?: (source: VideoSource) => void
 ) {
     const MenuButton = vjs.getComponent("MenuButton") as VideoJsComponentCtor | undefined;
     const Menu = vjs.getComponent("Menu") as VideoJsMenuCtor | undefined;
@@ -170,7 +163,7 @@ export function registerManualQualityButton(
 
     if (!vjs.getComponent("ManualQualityButton")) {
         class ManualQualityButton extends MenuButton {
-            sources: VideoSourceItem[];
+            sources: VideoSource[];
             activeUrl: string | null;
             constructor(player: unknown, options: unknown) {
                 super(player, options);
@@ -180,7 +173,7 @@ export function registerManualQualityButton(
                 this.addClass("vjs-manual-quality-button");
                 this.hide();
             }
-            setSources(list: VideoSourceItem[], activeUrl: string | null) {
+            setSources(list: VideoSource[], activeUrl: string | null) {
                 this.sources = Array.isArray(list) ? list : [];
                 this.activeUrl = activeUrl;
                 if (this.sources.length < 2 || qLevels.length > 0) {
@@ -227,97 +220,7 @@ export function registerManualQualityButton(
     return "ManualQualityButton";
 }
 
-interface VideoViewer {
-    dom: {
-        CNT: HTMLElement | null;
-        VIDEOJS:
-            | (HTMLElement & {
-                  IMGS_src?: string;
-                  player?: VideoJsPlayer | VideoJsLikePlayer;
-                  videoSize?: [number, number];
-                  naturalWidth: number;
-                  naturalHeight: number;
-              })
-            | null;
-        VID: HTMLElement | null;
-        DIV: (HTMLElement & { curdeg?: number }) | null;
-    };
-    hover: {
-        TRG:
-            | (HTMLElement & {
-                  IMGS_MEDIA?: boolean | { src?: string } | HTMLVideoElement;
-                  muted?: boolean;
-                  volume?: number;
-                  duration?: number;
-                  currentTime?: number;
-                  pause?: () => void;
-              })
-            | null;
-    };
-    media: {
-        onVideojsReady: (() => void) | null;
-        PLAYER: VideoJsPlayer | VideoJsLikePlayer | null;
-        manualQualityBtn?: {
-            setSources: (sources: VideoSource[], url: string | null) => void;
-            hide?: () => void;
-        };
-        videojsLoading: boolean;
-    };
-}
-
-interface VideoJsLikePlayer {
-    _qualitySwitch?: {
-        time: number;
-        paused: boolean;
-        rate: number;
-        muted: boolean;
-    } | null;
-    _manualSources?: VideoSource[];
-    _isAudio?: boolean;
-    cache_: { inactivityTimeout?: number };
-    src: (arg: { src: string; type?: string }) => void;
-    qualityLevels: () => {
-        length: number;
-        selectedIndex: number;
-        [index: number]: { width: number; height: number } | undefined;
-        on: (event: string, cb: () => void) => void;
-    };
-    maxQualitySelector: (opts: Record<string, unknown>) => {
-        selectedIndex: number;
-        selectedIndexPrevious?: number;
-        options: { disableAuto?: boolean };
-        changeLevel: (idx: number) => void;
-    };
-    controlBar: {
-        children: () => unknown[];
-        addChild: (
-            name: string,
-            opts: Record<string, unknown>,
-            index: number
-        ) => VideoViewer["media"]["manualQualityBtn"];
-    };
-    isFullscreen: () => boolean;
-    on: (event: string, cb: (e: Event) => void) => void;
-    muted: (value?: boolean) => boolean;
-    playbackRate: (value?: number) => number;
-    currentTime: (value?: number) => number;
-    paused: () => boolean;
-    pause: () => void;
-    play: () => Promise<void> | undefined;
-    loop: (value?: boolean) => boolean;
-    duration: () => number;
-    audioTracks: () => { tracks_?: Array<{ id?: string; enabled?: boolean }> } | undefined;
-    audioPosterMode: (value: boolean) => void;
-    poster: (url: string) => void;
-    controls: (value: boolean) => void;
-    options: (opts: Record<string, unknown>) => void;
-    userActive: (value: boolean) => void;
-    videoWidth: () => number;
-    videoHeight: () => number;
-    width: (value?: number) => number;
-    height: (value?: number) => number;
-    volume: (value?: number) => number;
-}
+type VideoViewer = Pick<ViewerSlices, "dom" | "hover" | "media">;
 
 export function createVideoMethods(
     slices: VideoViewer,
@@ -414,9 +317,9 @@ export function createVideoMethods(
             // videojs.log.level('all');
             videojs.log.history.disable();
             videojs(slices.dom.VID, playerOptions, () => {
-                const videojsEl = slices.dom.VID?.parentElement as VideoViewer["dom"]["VIDEOJS"];
+                const videojsEl = slices.dom.VID?.parentElement as ViewerSlices["dom"]["VIDEOJS"];
                 const player = (videojs.getPlayer(slices.dom.VID!) ||
-                    videojsEl?.player) as unknown as VideoJsLikePlayer;
+                    videojsEl?.player) as unknown as VideoJsPlayer;
                 slices.dom.VIDEOJS = videojsEl;
                 slices.media.PLAYER = player;
                 videoMethods.setPlayerSize(400, 300);
@@ -529,7 +432,7 @@ export function createVideoMethods(
                 qLevels.on("change", () => {
                     if (qLevels.length > 0) slices.media.manualQualityBtn?.hide?.();
                     const level = qLevels[qLevels.selectedIndex];
-                    if (level) setSize(level.width, level.height);
+                    if (level) setSize(level.width ?? 0, level.height ?? 0);
                 });
 
                 player.on("playing", () => {

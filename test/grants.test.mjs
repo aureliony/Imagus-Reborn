@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Grants } from "../src/common/grants.ts";
+import * as Grants from "../src/common/grants.ts";
 import { loadServiceWorker } from "./helpers/load_service_worker.mjs";
 
 test("plain grant rules match host boundaries instead of URL substrings (#164)", () => {

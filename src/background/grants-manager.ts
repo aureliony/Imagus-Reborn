@@ -1,16 +1,18 @@
 "use strict";
 
-import { Grants } from "../common/grants.ts";
-import type { ServiceGrant, ServiceRuntimeState, cfg as StorageCfg } from "./storage.ts";
+import { isBlocked as isGrantBlocked } from "../common/grants.ts";
+import type { GrantRule } from "../types/config.ts";
+import { cfg } from "./storage.ts";
+import type { ServiceRuntimeState } from "./storage.ts";
 
 export function normalizeStoredGrants(
     rawGrants: unknown,
     onInvalid?: (url: string | RegExp, error: unknown) => void
-): ServiceGrant[] {
+): GrantRule[] {
     if (!Array.isArray(rawGrants) || rawGrants.length === 0) return [];
-    const processed: ServiceGrant[] = [];
+    const processed: GrantRule[] = [];
     for (let index = 0; index < rawGrants.length; ++index) {
-        const entry = rawGrants[index] as ServiceGrant;
+        const entry = rawGrants[index] as GrantRule;
         if (entry.op && entry.op !== ";") {
             let url = entry.url;
             if (entry.op.length === 2) {
@@ -29,22 +31,20 @@ export function normalizeStoredGrants(
 
 export function createGrantsManager({
     state,
-    cfg,
     updatePrefs,
     deinitTabs
 }: {
     state: ServiceRuntimeState;
-    cfg: typeof StorageCfg;
     updatePrefs: (prefs?: Record<string, unknown> | null) => Promise<void>;
     deinitTabs: () => Promise<void>;
 }) {
     function isBlocked(url?: string): boolean {
-        return Grants.isBlocked(url || "", state.cachedPrefs.grants);
+        return isGrantBlocked(url || "", state.cachedPrefs.grants);
     }
 
     async function addGrantUrl(str: string | null | undefined): Promise<void> {
         if (!str) return;
-        const stored = (await cfg.get("grantUrls")) as { grantUrls?: ServiceGrant[] };
+        const stored = (await cfg.get("grantUrls")) as { grantUrls?: GrantRule[] };
         const grantUrls = stored.grantUrls ?? [];
 
         const match = /(!{1,2}):(.+)/.exec(str);
@@ -63,7 +63,7 @@ export function createGrantsManager({
             return;
         }
         if (!origin || origin === "null") return;
-        const stored = (await cfg.get("grants")) as { grants?: ServiceGrant[] };
+        const stored = (await cfg.get("grants")) as { grants?: GrantRule[] };
         const grants = stored.grants ?? [];
 
         grants.push({ op: "!", url: origin + "/" });
@@ -79,7 +79,7 @@ export function createGrantsManager({
             return;
         }
         if (!parsed.host || parsed.origin === "null") return;
-        const stored = (await cfg.get("grants")) as { grants?: ServiceGrant[] };
+        const stored = (await cfg.get("grants")) as { grants?: GrantRule[] };
         let grants = stored.grants ?? [];
 
         grants = grants.filter(

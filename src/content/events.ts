@@ -1,19 +1,11 @@
 "use strict";
 
-import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
-import { serializeEvent, pdsp, checkBG } from "./utils.ts";
+import { cfg, sendCommand } from "../common/app.ts";
+import { serializeEvent, pdsp, checkBG, isVideoControlBarTarget } from "./utils.ts";
 import { computeFullZoomBox } from "./fullzoom.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 
-import type {
-    DomRefs,
-    HoverState,
-    InputState,
-    MediaCache,
-    MediaPlaybackState,
-    PopupState,
-    TimerRegistry
-} from "../types/viewer.ts";
+import type { MediaCache, TimerRegistry, ViewerSlices } from "../types/viewer.ts";
 
 interface EventMouseLike {
     type?: string;
@@ -46,50 +38,7 @@ interface EventMouseLike {
     stopImmediatePropagation?: () => void;
 }
 
-type EventViewer = {
-    dom: Pick<
-        DomRefs,
-        "BOX" | "CAP" | "CNT" | "CUR" | "DIV" | "GLR" | "IMG" | "ROOT" | "TBAR" | "VID" | "VIDEOJS"
-    >;
-    hover: Pick<HoverState, "TRG" | "lastEvent" | "lastTRGStyle" | "nodeToReset"> & {
-        lastScrollTRG: EventTarget | boolean | null;
-        lastScrollTime?: number;
-    };
-    input: Pick<InputState, "contextEvent" | "keymap" | "keyup_freeze_on" | "md_x" | "md_y"> & {
-        freeze?: boolean | number;
-    };
-    media: Pick<MediaPlaybackState, "SRC">;
-    popup: Pick<
-        PopupState,
-        | "DBOX"
-        | "anim"
-        | "fullZm"
-        | "galleryState"
-        | "hideTime"
-        | "iFrame"
-        | "resizeMode"
-        | "state"
-        | "wh"
-        | "x"
-        | "x0"
-        | "y"
-        | "y0"
-    > & {
-        fireHide: boolean | number;
-        TBOX: {
-            left: number;
-            right: number;
-            top: number;
-            bottom: number;
-            width: number;
-            height: number;
-            Left?: number;
-            Right?: number;
-            Top?: number;
-            Bottom?: number;
-        } | null;
-    };
-};
+type EventViewer = ViewerSlices;
 
 interface EventWin extends Window {
     fullScreen?: boolean;
@@ -224,13 +173,10 @@ export function createEventController(
         resize(delta, wheelLastXY);
     }
 
-    function viewportDimensions(targetDoc?: Document) {
-        const activeDoc = targetDoc || doc;
-        const rootEl =
-            (activeDoc.compatMode === "BackCompat" && activeDoc.body) || activeDoc.documentElement;
+    function viewportDimensions() {
+        const rootEl = (doc.compatMode === "BackCompat" && doc.body) || doc.documentElement;
         const width = rootEl.clientWidth;
         const height = rootEl.clientHeight;
-        if (targetDoc) return { width, height };
         if (width === winW && height === winH) return;
         winW = width;
         winH = height;
@@ -316,7 +262,7 @@ export function createEventController(
             if (!slices.input.freeze || slices.hover.lastScrollTRG) slices.input.freeze = 1;
 
             if (slices.popup.iFrame) {
-                sendRuntimeMessage({
+                sendCommand({
                     cmd: "from_frame",
                     event: serializeEvent(e as unknown as Record<string, unknown>)
                 });
@@ -364,7 +310,7 @@ export function createEventController(
         }
 
         if (slices.popup.iFrame) {
-            sendRuntimeMessage({
+            sendCommand({
                 cmd: "from_frame",
                 event: serializeEvent(e as unknown as Record<string, unknown>)
             });
@@ -599,11 +545,7 @@ export function createEventController(
                 doc.elementsFromPoint(e.clientX, e.clientY)?.[0];
             if (!target) return;
 
-            if (
-                slices.dom.DIV?.contains(target) &&
-                target.closest(".imagus-sidebar, .vjs-control-bar") &&
-                !target.closest(".vjs-progress-control, .vjs-volume-panel")
-            ) {
+            if (slices.dom.DIV?.contains(target) && isVideoControlBarTarget(target)) {
                 return;
             }
 
@@ -636,7 +578,7 @@ export function createEventController(
                 cfg.hz.galleryGridSize = Math.round(
                     (cfg.hz.galleryGridSize ?? 150) * (e.deltaY < 0 ? 1.25 : 1 / 1.25)
                 );
-                Port.send({
+                sendCommand({
                     cmd: "savePrefs",
                     prefs: { hz: { galleryGridSize: cfg.hz.galleryGridSize } }
                 });
@@ -917,9 +859,9 @@ export function createEventController(
                 (slices.hover.TRG as HTMLElement & { IMGS_overflowParent?: HTMLElement })
                     .IMGS_overflowParent || slices.hover.TRG
             ).getBoundingClientRect() as EventViewer["popup"]["TBOX"];
-            slices.popup.TBOX!.Left = slices.popup.TBOX!.left + win.pageXOffset;
+            slices.popup.TBOX!.Left = slices.popup.TBOX!.left + win.scrollX;
             slices.popup.TBOX!.Right = slices.popup.TBOX!.Left + slices.popup.TBOX!.width;
-            slices.popup.TBOX!.Top = slices.popup.TBOX!.top + win.pageYOffset;
+            slices.popup.TBOX!.Top = slices.popup.TBOX!.top + win.scrollY;
             slices.popup.TBOX!.Bottom = slices.popup.TBOX!.Top + slices.popup.TBOX!.height;
 
             if (
@@ -1021,7 +963,7 @@ export function createEventController(
                 if (!dbox) return;
                 if (Number(slices.popup.fullZm) > 1 && e[0] !== true) {
                     const style = slices.dom.BOX!.style;
-                    if (slices.popup.fullZm === 3 && trg) {
+                    if (slices.popup.fullZm === 3 && trg && posX !== null) {
                         posX = parseFloat(style.left) - posX + (e.clientX ?? 0);
                         posY = parseFloat(style.top) - posY + (e.clientY ?? 0);
                     } else if (e[1] !== undefined) {

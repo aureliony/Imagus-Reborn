@@ -3,96 +3,88 @@
 import { $, _, color_trans, input_changes, syncSaveAlert } from "./dom-helpers.ts";
 import type { OptionDataHandler } from "./dom-helpers.ts";
 
-export interface ImporterElement extends HTMLElement {
-    data_handler?: OptionDataHandler;
-    visible?: (show?: boolean | Event) => void;
-    ondata?: (data: unknown, button: HTMLElement) => void;
-    readfile?: (file: File) => void;
-}
+let activeHandler: OptionDataHandler | null = null;
+let initialized = false;
 
 export const ImprtHandler = function (
     caption: string,
     data_handler: OptionDataHandler,
     hide_opts?: { clear?: boolean | number; overwrite?: boolean | number }
 ): void {
-    let inputs: NodeListOf<HTMLInputElement & { nextInput?: HTMLInputElement }> | undefined;
-    const importer = $("importer") as ImporterElement | null;
+    const importer = $("importer");
     if (!importer) return;
     const textArea = importer.querySelector("textarea") as HTMLTextAreaElement;
-    if (importer.data_handler !== data_handler) {
-        importer.data_handler = data_handler;
+    const clearChk = $("impr_chk_clear") as HTMLInputElement;
+    const overwriteChk = $("impr_chk_overwrite") as HTMLInputElement;
+
+    const setVisible = (show?: boolean | Event) => {
+        importer.style.display = show === true ? "block" : "none";
+        if (show === true) textArea.focus();
+    };
+
+    if (activeHandler !== data_handler) {
+        activeHandler = data_handler;
         textArea.value = "";
         if (importer.firstElementChild) {
             importer.firstElementChild.textContent = caption + " - " + _("IMPR_IMPORT");
         }
-        inputs = importer.querySelectorAll(".op_buttons div > div > input[id]");
         const opts = hide_opts || {};
-        if (inputs[0].parentElement) {
-            inputs[0].parentElement.style.display = opts.clear ? "none" : "";
+        if (clearChk.parentElement) {
+            clearChk.parentElement.style.display = opts.clear ? "none" : "";
         }
-        if (inputs[1].parentElement) {
-            inputs[1].parentElement.style.display = opts.overwrite ? "none" : "";
+        if (overwriteChk.parentElement) {
+            overwriteChk.parentElement.style.display = opts.overwrite ? "none" : "";
         }
-        inputs[0].checked = inputs[1].checked = false;
-        inputs[1].disabled = false;
-        const lastEl = inputs[1].parentElement?.lastElementChild as HTMLElement | null;
+        clearChk.checked = overwriteChk.checked = false;
+        overwriteChk.disabled = false;
+        const lastEl = overwriteChk.parentElement?.lastElementChild as HTMLElement | null;
         if (lastEl) lastEl.style.color = "";
     }
-    const imprt_file = $("imprt_file") as HTMLInputElement;
-    if (imprt_file.onchange) {
-        importer.visible?.(true);
+
+    if (initialized) {
+        setVisible(true);
         return;
     }
-    if (!inputs) inputs = importer.querySelectorAll(".op_buttons div > div > input[id]");
-    inputs[0].nextInput = inputs[1];
-    inputs[0].onchange = function () {
-        const self = this as HTMLInputElement & { nextInput?: HTMLInputElement };
-        if (!self.nextInput) return;
-        self.nextInput.disabled = self.checked;
-        if (self.checked) self.nextInput.checked = false;
-        const lastEl = self.nextInput.parentElement?.lastElementChild as HTMLElement | null;
-        if (lastEl) lastEl.style.color = self.checked ? "silver" : "";
-    };
-    importer.visible = function (show?: boolean | Event) {
-        importer.style.display = show === true ? "block" : "none";
-        if (show === true) {
-            textArea.focus();
-        }
+    initialized = true;
+
+    const imprt_file = $("imprt_file") as HTMLInputElement;
+    clearChk.onchange = function () {
+        overwriteChk.disabled = clearChk.checked;
+        if (clearChk.checked) overwriteChk.checked = false;
+        const lastEl = overwriteChk.parentElement?.lastElementChild as HTMLElement | null;
+        if (lastEl) lastEl.style.color = clearChk.checked ? "silver" : "";
     };
     const closeBtn = importer.querySelector("b");
-    if (closeBtn) closeBtn.onclick = importer.visible;
-    importer.ondata = function (data: unknown, button: HTMLElement) {
-        const checkboxes = importer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-        const options = { clear: checkboxes[0].checked, overwrite: checkboxes[1].checked };
-        if (importer.data_handler?.(data, options) === false) color_trans(button, "red");
+    if (closeBtn) closeBtn.onclick = setVisible;
+
+    const handleData = (data: unknown, button: HTMLElement) => {
+        const options = { clear: clearChk.checked, overwrite: overwriteChk.checked };
+        if (activeHandler?.(data, options) === false) color_trans(button, "red");
         else {
-            importer.visible?.(false);
+            setVisible(false);
             input_changes["import_data"] = true;
             syncSaveAlert();
         }
     };
-    importer.readfile = function (file: File) {
-        if (file.size > 5242880) color_trans(imprt_file.parentElement, "red");
-        else {
-            const reader = new FileReader();
-            reader.onerror = function () {
-                color_trans(imprt_file.parentElement, "red");
-            };
-            reader.onload = function (e) {
-                let parsed: unknown;
-                try {
-                    parsed = JSON.parse(String(e.target?.result ?? ""));
-                } catch {
-                    alert(_("INVALIDFORMAT"));
-                    return;
-                }
-                if (imprt_file.parentElement) importer.ondata?.(parsed, imprt_file.parentElement);
-            };
-            reader.readAsText(file);
+
+    const readFile = async (file: File) => {
+        if (file.size > 5242880) {
+            color_trans(imprt_file.parentElement, "red");
+            return;
         }
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(await file.text());
+        } catch {
+            color_trans(imprt_file.parentElement, "red");
+            alert(_("INVALIDFORMAT"));
+            return;
+        }
+        if (imprt_file.parentElement) handleData(parsed, imprt_file.parentElement);
     };
+
     imprt_file.onchange = function () {
-        if (imprt_file.files?.[0]) importer.readfile?.(imprt_file.files[0]);
+        if (imprt_file.files?.[0]) void readFile(imprt_file.files[0]);
     };
     imprt_file.ondragover = function (e: DragEvent) {
         e.preventDefault();
@@ -107,7 +99,7 @@ export const ImprtHandler = function (
     };
     imprt_file.ondrop = function (e: DragEvent) {
         if (imprt_file.parentElement) imprt_file.parentElement.style.boxShadow = "";
-        if (e.dataTransfer?.files.length) importer.readfile?.(e.dataTransfer.files[0]);
+        if (e.dataTransfer?.files.length) void readFile(e.dataTransfer.files[0]);
         e.preventDefault();
     };
     const clearBtn = $("imprt_clear");
@@ -139,9 +131,8 @@ export const ImprtHandler = function (
                     textArea.setSelectionRange(0, 0);
                     textArea.focus();
                     return;
-                } else {
-                    val = JSON.parse(raw);
                 }
+                val = JSON.parse(raw);
             } catch (ex: unknown) {
                 const msg = ex instanceof Error ? ex.message : _("INVALIDFORMAT");
                 alert(msg || _("INVALIDFORMAT"));
@@ -149,17 +140,15 @@ export const ImprtHandler = function (
                 textArea.disabled = false;
                 return;
             }
-            importer.ondata?.(val, textBtn);
+            handleData(val, textBtn);
         };
     }
     document.addEventListener("mousedown", function (e: MouseEvent) {
         const target = e.target as HTMLElement | null;
-        if (!target?.closest("#importer, [data-action]")) importer.visible?.(false);
+        if (!target?.closest("#importer, [data-action]")) setVisible(false);
     });
     document.addEventListener("keydown", function (e: KeyboardEvent) {
-        if (e.key === "Escape") {
-            importer.visible?.(false);
-        }
+        if (e.key === "Escape") setVisible(false);
     });
     textArea.onkeydown = function (e: KeyboardEvent) {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -167,13 +156,11 @@ export const ImprtHandler = function (
             $("imprt_text")?.click();
         } else if (e.code === "KeyR" && e.altKey) {
             e.preventDefault();
-            const chk = $("impr_chk_overwrite") as HTMLInputElement | null;
-            if (chk) chk.checked = !chk.checked;
+            overwriteChk.checked = !overwriteChk.checked;
         } else if (e.code === "KeyC" && e.altKey) {
             e.preventDefault();
-            const chk = $("impr_chk_clear") as HTMLInputElement | null;
-            if (chk) chk.checked = !chk.checked;
+            clearChk.checked = !clearChk.checked;
         }
     };
-    importer.visible(true);
+    setVisible(true);
 };

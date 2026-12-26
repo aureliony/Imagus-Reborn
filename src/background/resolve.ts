@@ -1,28 +1,10 @@
 "use strict";
 
-import type { ServiceRuntimeState, ServiceSieveRule } from "./storage.ts";
+import type { RawSieveRule, ResolveParams } from "../types/config.ts";
+import type { ResolvedContentMessage } from "../types/messages.ts";
+import type { ServiceRuntimeState } from "./storage.ts";
 
-export interface ResolveParams {
-    rule: {
-        id: number;
-        req_res?: unknown;
-        skip_resolve?: boolean;
-        loop_param?: string;
-    };
-    url?: string[];
-    length: number;
-    _?: string;
-    base?: string;
-    [key: string | number]: unknown;
-}
-
-export interface ResolvedPayload {
-    cmd: "resolved";
-    id: unknown;
-    m: unknown;
-    noloop?: boolean;
-    params: ResolveParams;
-}
+type ResolvedPayload = Omit<ResolvedContentMessage, "id"> & { id: unknown };
 
 export function withBaseURI(base: string, relative: string, secure?: boolean): string {
     if (relative[0] === "/" && relative[1] === "/") {
@@ -69,7 +51,7 @@ export function extractResolvedMatch(
     body: string,
     patterns: Array<RegExp | string>,
     base: string,
-    rule: ServiceSieveRule,
+    rule: RawSieveRule,
     loopParam?: string
 ): { matched: boolean; value: unknown } {
     const match = (patterns[0] as RegExp).exec(body);
@@ -188,10 +170,10 @@ export function handleResolve(
                 return;
             }
 
-            const patterns = interpolateResPatterns(
-                state.cachedSieveRes[data.params.rule.id],
-                data.params
-            );
+            const patterns = interpolateResPatterns(state.cachedSieveRes[data.params.rule.id], {
+                ...data.params,
+                length: data.params.length ?? 0
+            });
             const outcome = extractResolvedMatch(
                 body,
                 patterns,
