@@ -1002,7 +1002,7 @@ export function createEventController(
                     }
                 }
                 // that's keydown event
-                if (trg && !e?.clientX) {
+                if (trg && typeof e?.clientX !== "number") {
                     e?.preventDefault?.();
                     return;
                 }
@@ -1017,7 +1017,8 @@ export function createEventController(
                 if (trg) {
                     savePointerPos(e);
                 }
-                const dbox = slices.popup.DBOX!;
+                const dbox = slices.popup.DBOX;
+                if (!dbox) return;
                 if (Number(slices.popup.fullZm) > 1 && e[0] !== true) {
                     const style = slices.dom.BOX!.style;
                     if (slices.popup.fullZm === 3 && trg) {

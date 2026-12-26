@@ -98,6 +98,7 @@ test("isVideo() returns false when uninitialized or deinited", async () => {
             timers: createTimerRegistry(),
             isDisabled: () => false,
             enableUntilPageReload: () => {},
+            isVideo: () => false,
             rotate: () => {},
             getElementsFromPoint: () => [],
             checkIMG: () => null
@@ -135,6 +136,7 @@ test("onContextMenu() does not throw when viewer.DIV is null", async () => {
             timers: createTimerRegistry(),
             isDisabled: () => false,
             enableUntilPageReload: () => {},
+            isVideo: () => false,
             rotate: () => {},
             getElementsFromPoint: () => [],
             checkIMG: () => null
@@ -261,4 +263,86 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
     loader.reset();
     slices.media.onVideojsReady?.();
     assert.equal(openedStaleVideo, false);
+});
+
+test("m_move() does not treat clientX === 0 as a keydown event and guards missing DBOX", async () => {
+    await setupContentGlobals();
+    const { createEventController } = await import("../src/content/events.ts");
+    const { createMediaCache } = await import("../src/content/cache.ts");
+    const { createTimerRegistry } = await import("../src/content/timers.ts");
+
+    const box = { style: { left: "10px", top: "20px", width: "100px", height: "100px" } };
+    const slices = {
+        dom: {
+            ROOT: { shadowRoot: { elementsFromPoint: () => [] } },
+            DIV: box,
+            BOX: box,
+            CNT: { naturalWidth: 100, naturalHeight: 100 }
+        },
+        hover: { TRG: {} },
+        input: {},
+        media: {},
+        popup: {
+            state: 4,
+            fullZm: 3,
+            x: 50,
+            y: 50,
+            DBOX: undefined,
+            wh: { ldrW: 32, ldrH: 32 }
+        }
+    };
+    const { methods } = createEventController(
+        slices,
+        { addEventListener() {}, removeEventListener() {} },
+        {
+            documentElement: { addEventListener() {}, removeEventListener() {} },
+            body: {},
+            fullscreenElement: null
+        },
+        {
+            cache: createMediaCache(),
+            timers: createTimerRegistry(),
+            isDisabled: () => false,
+            enableUntilPageReload: () => {},
+            isVideo: () => false,
+            rotate: () => {},
+            popupRotation: () => 0,
+            getWinSize: () => [1280, 720],
+            getCapHeight: () => 0,
+            setCursor: () => {},
+            setCursorHint: () => {},
+            savePointerPos: (e) => {
+                slices.popup.x = e.clientX ?? slices.popup.x;
+                slices.popup.y = e.clientY ?? slices.popup.y;
+            },
+            updateCaption: () => {},
+            getElementsFromPoint: () => [],
+            checkIMG: () => null
+        }
+    );
+
+    // Missing DBOX must not throw
+    assert.doesNotThrow(() => {
+        methods.m_move({ target: {}, clientX: 0, clientY: 100 });
+    });
+
+    // With DBOX populated, clientX === 0 must pan instead of returning early
+    slices.popup.x = 50;
+    slices.popup.y = 50;
+    slices.popup.DBOX = { wpb: 0, hpb: 0, wm: 0, hm: 0, ml: 0, mt: 0 };
+    methods.m_move({ target: {}, clientX: 0, clientY: 100 });
+    assert.equal(box.style.left, "-40px");
+
+    // Genuine keydown (no clientX) still calls preventDefault and returns early
+    let prevented = false;
+    slices.popup.x = 50;
+    box.style.left = "10px";
+    methods.m_move({
+        target: {},
+        preventDefault: () => {
+            prevented = true;
+        }
+    });
+    assert.equal(prevented, true);
+    assert.equal(box.style.left, "10px");
 });
