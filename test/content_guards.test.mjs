@@ -39,10 +39,6 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
 
     const received = [];
     const viewer = {
-        onMessage: async (msg) => {
-            received.push(msg);
-            return "https://example.com/full.jpg";
-        },
         resolving: [],
         state: 0,
         fireHide: false,
@@ -58,7 +54,14 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
             isDisabled: () => false,
             isUrlIgnored: () => false,
             getElementsFromPoint: () => [],
-            getTopWinSize: () => [1920, 1080]
+            getTopWinSize: () => [1920, 1080],
+            isEnlargeable: () => false,
+            onMessage: async (msg) => {
+                received.push(msg);
+                return "https://example.com/full.jpg";
+            },
+            prepareCaption: () => {},
+            showMsg: () => {}
         }
     );
 
@@ -201,20 +204,40 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
         LDR: mkEl(),
         CUR: mkEl(),
         TBAR: mkEl(),
-        anim: {},
-        hideCaption: noop,
-        HD_cursor: noop,
-        showHVR: noop,
-        setCursor: noop,
-        setState: noop,
-        gallery: noop,
-        reset: undefined
+        anim: {}
     };
     const loader = createMediaLoader(
         viewer,
         { removeEventListener: noop, addEventListener: noop },
         { documentElement: { classList, addEventListener: noop }, addEventListener: noop },
-        { cache: createMediaCache(), timers: createTimerRegistry(), resetWheelState: noop }
+        {
+            cache: createMediaCache(),
+            timers: createTimerRegistry(),
+            rotate: noop,
+            resetWheelState: noop,
+            getTopWinSize: () => [1920, 1080],
+            create: noop,
+            show: noop,
+            httpPrepend: (u) => u,
+            openVideojs: noop,
+            setPlayerNaturalSize: noop,
+            hideCaption: noop,
+            resetNode: noop,
+            switchToHiResInFZ: () => false,
+            hiResToggle: noop,
+            HD_cursor: noop,
+            setState: noop,
+            showHVR: noop,
+            setCursor: noop,
+            gallery: noop,
+            onMove: noop,
+            onWheel: noop,
+            onKeyupPause: noop,
+            onFzClickAct: noop,
+            onFzDragEnd: noop,
+            onPageScroll: noop,
+            onMouseLeave: noop
+        }
     );
     loader.reset();
     viewer.onVideojsReady?.();

@@ -20,20 +20,24 @@ export function createCaptionMethods(
         | "galleryState"
         | "pileflicker"
         | "domParser"
-    > & {
-        create(): void;
-        popupRotation(): number;
-        flick_caption(): void;
-        flash_caption(): void;
-        hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
-        updateCaption(e?: Event | null, width?: number, height?: number): void;
-        show(msg?: string): void;
-    },
+    >,
     _win: Window,
     doc: Document,
-    { cache, timers }: { cache: MediaCache; timers: TimerRegistry }
+    {
+        cache,
+        timers,
+        create,
+        popupRotation,
+        show
+    }: {
+        cache: MediaCache;
+        timers: TimerRegistry;
+        create(): void;
+        popupRotation(): number;
+        show(msg?: string): void;
+    }
 ) {
-    return {
+    const captionMethods = {
         createCAP: function () {
             if (viewer.CAP) return;
             const cap = doc.createElement("div") as MediaElement;
@@ -62,7 +66,7 @@ export function createCaptionMethods(
                 el = el.nextElementSibling as HTMLElement | null;
             }
             cap.IMGS_ = cap.IMGS_c = true;
-            viewer.create();
+            create();
             const capStyle = cfg.hz.capStyle;
             viewer.palette.wh_fg = capStyle ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
             viewer.palette.wh_fg_hd = capStyle ? "rgb(255, 0, 0)" : "rgb(120, 210, 255)";
@@ -98,7 +102,7 @@ export function createCaptionMethods(
 
         getCapHeight() {
             return viewer.CAP?.overhead &&
-                !viewer.popupRotation() &&
+                !popupRotation() &&
                 viewer.CAP.state !== 0 &&
                 (viewer.CAP.state === 2 ||
                     (viewer.TRG?.IMGS_caption && cfg.hz.capText) ||
@@ -110,7 +114,7 @@ export function createCaptionMethods(
 
         flash_caption: function () {
             viewer.pileflicker = 0;
-            timers.setInterval("pile_flash", viewer.flick_caption, 150);
+            timers.setInterval("pile_flash", captionMethods.flick_caption, 150);
         },
 
         flick_caption: function () {
@@ -161,9 +165,9 @@ export function createCaptionMethods(
                     captionState = cfg.hz.capWH && cfg.hz.capText ? 0 : 2;
             }
             viewer.CAP.state = captionState;
-            viewer.hideCaption();
-            viewer.updateCaption();
-            viewer.show();
+            captionMethods.hideCaption();
+            captionMethods.updateCaption();
+            show();
             return true;
         },
 
@@ -201,7 +205,11 @@ export function createCaptionMethods(
                     firstChild.style.display = "inline-block";
                     if (cfg.hz.capFlashCount) {
                         if (cfg.hz.capFlashCount > 5) cfg.hz.capFlashCount = 5;
-                        timers.setTimeout("pile_flash", viewer.flash_caption, viewer.anim.maxDelay);
+                        timers.setTimeout(
+                            "pile_flash",
+                            captionMethods.flash_caption,
+                            viewer.anim.maxDelay
+                        );
                     }
                 }
             }
@@ -234,7 +242,8 @@ export function createCaptionMethods(
                     textEl.style.display = "inline";
                 } else textEl.style.display = "none";
             }
-            cap.style.display = viewer.popupRotation() ? "none" : "block";
+            cap.style.display = popupRotation() ? "none" : "block";
         }
     };
+    return captionMethods;
 }

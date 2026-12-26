@@ -26,12 +26,15 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
             TRG: { IMGS_album: "a1" },
             cache,
             GLR: { style: {}, childElementCount: 1 },
-            DIV: { style: { setProperty() {} } },
+            DIV: { style: { setProperty() {} } }
+        };
+        const { gallery } = createGalleryMethods(viewer, {
+            cache,
+            timers,
             fzEnable() {},
             resetNode() {},
             set() {}
-        };
-        const { gallery } = createGalleryMethods(viewer, { cache, timers });
+        });
         gallery(2);
 
         assert.ok(Number.isFinite(viewer.GLR._width) && viewer.GLR._width > 0);

@@ -25,8 +25,7 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
             classList: { add() {}, remove() {} }
         },
         TRG: null,
-        ROOT: { contains: () => false },
-        create() {}
+        ROOT: { contains: () => false }
     };
     const win = {
         getComputedStyle: () => ({ opacity: "0" }),
@@ -38,7 +37,7 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
         }
     };
 
-    const hoverMark = createHoverMarkMethods(viewer, win, { timers });
+    const hoverMark = createHoverMarkMethods(viewer, win, { timers, create() {} });
     // Simulate a scroll listener previously attached while visible
     win.addEventListener("scroll", hoverMark.followHVR);
 

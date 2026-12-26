@@ -8,9 +8,9 @@ import type { TimerRegistry, ViewerState } from "../types/viewer.ts";
  * during page or container scrolls.
  */
 export function createHoverMarkMethods(
-    viewer: Pick<ViewerState, "HVR" | "TRG" | "ROOT" | "x" | "y"> & { create(): void },
+    viewer: Pick<ViewerState, "HVR" | "TRG" | "ROOT" | "x" | "y">,
     win: Window,
-    { timers }: { timers: TimerRegistry }
+    { timers, create }: { timers: TimerRegistry; create(): void }
 ) {
     // the pending frame that moves the hover mark along with a scroll, and where the pointer was
     // when the page began moving under it
@@ -19,7 +19,7 @@ export function createHoverMarkMethods(
 
     const hoverMark = {
         showHVR: function (visible = true, target?: Node | null) {
-            viewer.create();
+            create();
             if (!viewer.HVR) return;
             timers.clear("hvr_hide");
             if (!visible) {

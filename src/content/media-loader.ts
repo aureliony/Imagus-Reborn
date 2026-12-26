@@ -17,6 +17,27 @@ interface MediaLoaderDeps {
     rotate(deg?: number | boolean): void;
     resetWheelState(): void;
     getTopWinSize(): [number, number];
+    create(): void;
+    show(msg?: string | boolean | null): void;
+    httpPrepend(url: string): string;
+    openVideojs(src: string, sources: VideoSource[]): void;
+    setPlayerNaturalSize(w: number, h: number): void;
+    hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
+    resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void;
+    switchToHiResInFZ(): boolean;
+    hiResToggle(): void;
+    HD_cursor(reset?: boolean): void;
+    setState(state: number, force?: boolean): void;
+    showHVR(visible?: boolean, target?: Node | null): void;
+    setCursor(cursor?: string): void;
+    gallery(state?: number): void;
+    onMove(e: Event): void;
+    onWheel(e: Event): void;
+    onKeyupPause(e: Event): void;
+    onFzClickAct(e: Event): void;
+    onFzDragEnd(e: Event): void;
+    onPageScroll(e?: Event): void;
+    onMouseLeave(e: Event): void;
 }
 
 /**
@@ -27,7 +48,34 @@ export function createMediaLoader(
     viewer: ViewerState,
     win: Window,
     doc: Document,
-    { cache, timers, rotate, resetWheelState, getTopWinSize }: MediaLoaderDeps
+    {
+        cache,
+        timers,
+        rotate,
+        resetWheelState,
+        getTopWinSize,
+        create,
+        show,
+        httpPrepend,
+        openVideojs,
+        setPlayerNaturalSize,
+        hideCaption,
+        resetNode,
+        switchToHiResInFZ,
+        hiResToggle,
+        HD_cursor,
+        setState,
+        showHVR,
+        setCursor,
+        gallery,
+        onMove,
+        onWheel,
+        onKeyupPause,
+        onFzClickAct,
+        onFzDragEnd,
+        onPageScroll,
+        onMouseLeave
+    }: MediaLoaderDeps
 ) {
     const loader = {
         parseExtensionItem(item: unknown) {
@@ -62,17 +110,16 @@ export function createMediaLoader(
                 return;
             }
             timers.clear("onReady");
-            (viewer.create as () => void)();
+            create();
             const div = viewer.DIV;
             const trg = viewer.TRG;
             if (!div || !trg) return;
             div.classList.remove("video1", "video2");
             let videoSources: VideoSource[] = [];
-            const httpPrepend = viewer.httpPrepend as (url: string) => string;
             let resolvedSrc = "";
             if (Array.isArray(src)) {
                 if (!src.length) {
-                    (viewer.show as (msg: string) => void)("R_load");
+                    show("R_load");
                     return;
                 }
                 srcLeft = [];
@@ -104,7 +151,7 @@ export function createMediaLoader(
                 trg.IMGS_c_resolved = srcLeft;
                 resolvedSrc = srcLeft[0] ?? "";
                 if (!resolvedSrc) {
-                    (viewer.show as (m: string) => void)("R_load");
+                    show("R_load");
                     return;
                 }
             } else {
@@ -126,11 +173,8 @@ export function createMediaLoader(
                 return;
             }
             if (isVideoUrl(resolvedSrc)) {
-                if (!viewer.VIDEOJS) (viewer.show as (m: string) => void)("load");
-                (viewer.openVideojs as (s: string, srcs: VideoSource[]) => void)(
-                    resolvedSrc,
-                    videoSources
-                );
+                if (!viewer.VIDEOJS) show("load");
+                openVideojs(resolvedSrc, videoSources);
                 return;
             }
             viewer.PLAYER?.pause();
@@ -183,14 +227,14 @@ export function createMediaLoader(
                                 ]);
                                 img.src = resolvedSrc;
                                 loader.assign_src();
-                            } else (viewer.show as (m: string) => void)("R_load");
+                            } else show("R_load");
                             svg = null;
                         }
                     },
                     100
                 );
                 doc.body.appendChild(svg);
-                (viewer.show as (m: string) => void)("load");
+                show("load");
                 return;
             }
             cnt.src = resolvedSrc;
@@ -203,7 +247,7 @@ export function createMediaLoader(
                 loader.assign_src();
                 return;
             }
-            if (showLoader) (viewer.show as (m: string) => void)("load");
+            if (showLoader) show("load");
             timers.setInterval(
                 "onReady",
                 loader.content_onready,
@@ -219,7 +263,7 @@ export function createMediaLoader(
             }
             if (viewer.CNT === viewer.VIDEOJS) {
                 if (!viewer.PLAYER || !viewer.DIV) return;
-                (viewer.setPlayerNaturalSize as (w: number, h: number) => void)(
+                setPlayerNaturalSize(
                     viewer.PLAYER.videoWidth() || 640,
                     viewer.PLAYER.videoHeight() || 480
                 );
@@ -263,10 +307,10 @@ export function createMediaLoader(
                 loader.set(trg.IMGS_fallback_zoom);
                 delete trg.IMGS_fallback_zoom;
             } else {
-                (viewer.hideCaption as () => void)();
+                hideCaption();
                 delete trg.IMGS_c_resolved;
                 if (this !== viewer.PLAYER) {
-                    (viewer.show as (msg: string) => void)("R_load");
+                    show("R_load");
                 }
             }
             console.info(`${cfg.app?.name}: Load error > ${src}`, event);
@@ -378,7 +422,7 @@ export function createMediaLoader(
         not_enlargeable: function () {
             const trg = viewer.TRG;
             if (!trg) return;
-            (viewer.resetNode as (n: HTMLElement) => void)(trg);
+            resetNode(trg);
             trg.IMGS_c = true;
             loader.reset();
             if (!cfg.hz.markOnHovered) return;
@@ -398,8 +442,7 @@ export function createMediaLoader(
             const img = viewer.IMG;
             const cnt = viewer.CNT;
             const div = viewer.DIV;
-            if (!trg || !img || !cnt || !div || (viewer.switchToHiResInFZ as () => boolean)())
-                return;
+            if (!trg || !img || !cnt || !div || switchToHiResInFZ()) return;
             if (!trg.IMGS_SVG) {
                 if (
                     trg !== viewer.HLP &&
@@ -407,8 +450,8 @@ export function createMediaLoader(
                     !loader.isEnlargeable(trg, img as HTMLImageElement)
                 ) {
                     if (trg.IMGS_HD_stack && !trg.IMGS_HD) {
-                        (viewer.show as (m: string) => void)("load");
-                        (viewer.hiResToggle as () => void)();
+                        show("load");
+                        hiResToggle();
                         return;
                     }
                     if (!trg.IMGS_fallback_zoom) {
@@ -476,8 +519,8 @@ export function createMediaLoader(
             delete trg.IMGS_c_resolved;
             trg.IMGS_c = cnt === viewer.VIDEOJS ? viewer.VIDEOJS?.IMGS_src : cnt.src;
             if (!trg.IMGS_SVG && img.src) cache.markSeen(img.src);
-            (viewer.show as (m: boolean) => void)(true);
-            (viewer.HD_cursor as (r: boolean) => void)(trg.IMGS_HD !== false);
+            show(true);
+            HD_cursor(trg.IMGS_HD !== false);
             if (cfg.hz.history) loader.history();
             if (!viewer.fullZm && viewer.anim.maxDelay && trg.IMGS_album)
                 timers.setTimeout(
@@ -492,12 +535,12 @@ export function createMediaLoader(
         },
 
         hide: function (e: { relatedTarget?: EventTarget | null }) {
-            (viewer.HD_cursor as (r: boolean) => void)(true);
+            HD_cursor(true);
             viewer.fireHide = false;
             if (viewer.iFrame) {
                 sendRuntimeMessage({ cmd: "from_frame", hide: true });
                 return;
-            } else win.removeEventListener("mousemove", viewer.m_move as EventListener, true);
+            } else win.removeEventListener("mousemove", onMove, true);
             if (viewer.state < 3 || viewer.LDR_msg || viewer.state === null) {
                 if (viewer.state >= 2) loader.reset();
                 return;
@@ -507,7 +550,7 @@ export function createMediaLoader(
                 loader.reset();
                 return;
             }
-            (viewer.setState as (s: number) => void)(2);
+            setState(2);
             viewer.LDR?.classList.remove("show");
             viewer.CUR?.classList.remove("show");
             viewer.DIV?.classList.remove("show");
@@ -521,12 +564,11 @@ export function createMediaLoader(
         reset: function (preventImmediateHover?: boolean, target?: Node | null, buble = true) {
             if (!viewer.DIV) return;
             if (viewer.iFrame && buble) sendRuntimeMessage({ cmd: "from_frame", reset: true });
-            if (viewer.state > 0)
-                win.removeEventListener("mousemove", viewer.m_move as EventListener, true);
+            if (viewer.state > 0) win.removeEventListener("mousemove", onMove, true);
             viewer.node = null;
             viewer.LDR_msg = null;
             viewer.onVideojsReady = null;
-            win.removeEventListener("wheel", viewer.onWheel as EventListener, true);
+            win.removeEventListener("wheel", onWheel, true);
             if (doc.fullscreenElement) doc.exitFullscreen();
 
             resetWheelState();
@@ -547,10 +589,7 @@ export function createMediaLoader(
             if (viewer.VIDEOJS) viewer.VIDEOJS.IMGS_src = undefined;
             if (viewer.anim.left || viewer.anim.top)
                 viewer.DIV.style.left = viewer.DIV.style.top = "auto";
-            (viewer.hideCaption as (o: Record<string, boolean>) => void)({
-                resetBadge: true,
-                resetTime: true
-            });
+            hideCaption({ resetBadge: true, resetTime: true });
             for (const picture of [viewer.IMG, viewer.VID]) {
                 if (!picture?.scale) continue;
                 delete picture.scale;
@@ -568,27 +607,27 @@ export function createMediaLoader(
             doc.documentElement.classList.remove("imagus-fz");
             viewer.fzDefaultSuspended = false;
             viewer.pauseIsDown = 0;
-            win.removeEventListener("keyup", viewer.keyup_pause as EventListener, true);
-            (viewer.HD_cursor as (r: boolean) => void)(true);
+            win.removeEventListener("keyup", onKeyupPause, true);
+            HD_cursor(true);
             if (viewer.fullZm) {
                 viewer.fullZm = false;
                 viewer.hideTime = null;
-                win.removeEventListener("click", viewer.fzClickAct as EventListener, true);
-                win.removeEventListener("mouseup", viewer.fzDragEnd as EventListener, true);
-                doc.addEventListener("wheel", viewer.onPageScroll as EventListener, {
+                win.removeEventListener("click", onFzClickAct, true);
+                win.removeEventListener("mouseup", onFzDragEnd, true);
+                doc.addEventListener("wheel", onPageScroll as EventListener, {
                     capture: true,
                     passive: true
                 });
-                doc.documentElement.addEventListener("mouseleave", viewer.m_leave as EventListener);
+                doc.documentElement.addEventListener("mouseleave", onMouseLeave);
             }
             if (preventImmediateHover) {
                 viewer.lastScrollTRG = viewer.TRG;
-                (viewer.onPageScroll as () => void)();
+                onPageScroll();
             }
-            (viewer.showHVR as (v: boolean, t?: Node | null) => void)(false, target);
-            (viewer.setCursor as () => void)();
-            (viewer.gallery as (s: number) => void)(0);
-            (viewer.setState as (s: number) => void)(1);
+            showHVR(false, target);
+            setCursor();
+            gallery(0);
+            setState(1);
 
             if (!viewer.iFrame) {
                 sendRuntimeMessage({ cmd: "to_frame", reset: true });

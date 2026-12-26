@@ -26,6 +26,17 @@ interface IframeBridgeDeps {
     cache: MediaCache;
     onMouseDown(e: MouseEvent & { fromIframe?: boolean }): void;
     onContextMenu(e: MouseEvent & { fromIframe?: boolean }): void;
+    create(): void;
+    reset(): void;
+    resetNode(node: HTMLElement | null): void;
+    hide(e: Record<string, unknown>): void;
+    show(msg: string): void;
+    showMsg(msg: string): void;
+    album(idx: string): void;
+    set(src: string | string[]): void;
+    runShortcutAction(action: string, e: Record<string, unknown>): void;
+    key_action(e: Record<string, unknown>): void;
+    keyup_modifierTap(e: Record<string, unknown>): void;
 }
 
 /**
@@ -35,20 +46,23 @@ export function createIframeBridge(
     viewer: Pick<
         ViewerState,
         "fullZm" | "fireHide" | "TRG" | "HLP" | "DIV" | "x" | "y" | "x0" | "y0" | "TBOX"
-    > & {
-        create(): void;
-        reset(): void;
-        resetNode(node: HTMLElement | null): void;
-        hide(e: Record<string, unknown>): void;
-        show(msg: string): void;
-        showMsg(msg: string): void;
-        album(idx: string): void;
-        set(src: string | string[]): void;
-        runShortcutAction(action: string, e: Record<string, unknown>): void;
-        key_action(e: Record<string, unknown>): void;
-        keyup_modifierTap(e: Record<string, unknown>): void;
-    },
-    { cache, onMouseDown, onContextMenu }: IframeBridgeDeps
+    >,
+    {
+        cache,
+        onMouseDown,
+        onContextMenu,
+        create,
+        reset,
+        resetNode,
+        hide,
+        show,
+        showMsg,
+        album,
+        set,
+        runShortcutAction,
+        key_action,
+        keyup_modifierTap
+    }: IframeBridgeDeps
 ) {
     return {
         onIframeMessage: function (d: IframeMessagePayload) {
@@ -61,37 +75,37 @@ export function createIframeBridge(
                     stopImmediatePropagation: () => {}
                 };
                 if (d.shortcutAction) {
-                    viewer.runShortcutAction(d.shortcutAction, event);
+                    runShortcutAction(d.shortcutAction, event);
                 } else if (event.type === "keydown" || d.action === "key_action") {
-                    viewer.key_action(event);
+                    key_action(event);
                 } else if (event.type === "mousedown") {
                     onMouseDown(event as unknown as MouseEvent & { fromIframe?: boolean });
                 } else if (event.type === "contextmenu") {
                     onContextMenu(event as unknown as MouseEvent & { fromIframe?: boolean });
                 } else if (event.type === "keyup") {
-                    viewer.keyup_modifierTap(event);
+                    keyup_modifierTap(event);
                 }
                 return;
             }
 
             if (d.message) {
-                viewer.showMsg(d.message);
+                showMsg(d.message);
                 return;
             }
 
             if (viewer.fullZm) return;
 
             if (d.reset) {
-                viewer.reset();
+                reset();
                 return;
             }
 
-            viewer.create();
+            create();
             viewer.fireHide = true;
             viewer.TRG = viewer.HLP;
-            viewer.resetNode(viewer.TRG);
+            resetNode(viewer.TRG);
             if (d.hide && viewer.DIV) {
-                viewer.hide({
+                hide({
                     target: viewer.TRG,
                     clientX: viewer.DIV.offsetWidth / 2 + (cfg.hz.margin ?? 0),
                     clientY: viewer.DIV.offsetHeight / 2 + (cfg.hz.margin ?? 0)
@@ -119,7 +133,7 @@ export function createIframeBridge(
             }
 
             if (typeof d.msg === "string") {
-                viewer.show(d.msg);
+                show(d.msg);
                 return;
             }
 
@@ -135,8 +149,8 @@ export function createIframeBridge(
                 viewer.TRG.IMGS_thumb = d.thumb[0];
                 viewer.TRG.IMGS_thumb_ok = d.thumb[1];
             }
-            if (albumIdx) viewer.album(albumIdx);
-            else viewer.set(d.src);
+            if (albumIdx) album(albumIdx);
+            else set(d.src);
         }
     };
 }

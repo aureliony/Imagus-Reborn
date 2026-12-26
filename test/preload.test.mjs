@@ -17,15 +17,16 @@ test("_preload picks HD URL when hiRes is true, decodes &amp;, and skips non-str
     }
 
     const viewer = {
-        state: 1,
-        httpPrepend: (u) => "https:" + u
+        state: 1
     };
     const { _preload } = createPreloadMethods(
         viewer,
         {},
         {
             timers: createTimerRegistry(),
-            ImageCtor: FakeImage
+            ImageCtor: FakeImage,
+            httpPrepend: (u) => "https:" + u,
+            find: () => null
         }
     );
 
@@ -72,9 +73,7 @@ test("preload() observes DOM additions via MutationObserver and disconnects on p
         querySelectorAll: () => []
     };
     const viewer = {
-        state: 1,
-        httpPrepend: (url) => "https:" + url,
-        find: (node) => node.href
+        state: 1
     };
     const timers = createTimerRegistry({
         setTimeout: () => 1,
@@ -86,7 +85,13 @@ test("preload() observes DOM additions via MutationObserver and disconnects on p
     const { preload } = createPreloadMethods(
         viewer,
         { body },
-        { timers, ImageCtor: FakeImage, ObserverCtor: FakeMutationObserver }
+        {
+            timers,
+            ImageCtor: FakeImage,
+            ObserverCtor: FakeMutationObserver,
+            httpPrepend: (url) => "https:" + url,
+            find: (node) => node.href
+        }
     );
 
     preload();

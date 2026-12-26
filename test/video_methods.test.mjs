@@ -115,16 +115,16 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
             DIV: { curdeg: 0 },
             setPlayerSize(w, h) {
                 sizes.push([w, h]);
-            },
+            }
+        };
+        const methods = createVideoMethods(viewer, {
+            injectCss: () => {},
+            injectJs: async () => {},
             content_onready() {},
             content_onerror() {},
             updateCaption() {},
             onWinResize() {},
             show() {}
-        };
-        const methods = createVideoMethods(viewer, {
-            injectCss: () => {},
-            injectJs: async () => {}
         });
         await methods.openVideojs("https://example.com/v.m3u8");
 

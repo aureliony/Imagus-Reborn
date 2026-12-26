@@ -26,11 +26,16 @@ export function computeFullZoomBox({
 }
 
 export function createSetResizeMode(
-    viewer: Pick<ViewerState, "resizeMode" | "fullZm"> & {
+    viewer: Pick<ViewerState, "resizeMode" | "fullZm">,
+    {
+        transitionOnce,
+        resize,
+        fzEnable
+    }: {
+        transitionOnce(): void;
         resize(mode?: string | false, xyImg?: Array<number | boolean | null>): void;
         fzEnable(e?: Event | null, mode?: string | null, noAnimation?: boolean): void;
-    },
-    { transitionOnce }: { transitionOnce(): void }
+    }
 ) {
     function setResizeMode(mode: string, e?: Event | null) {
         viewer.resizeMode = cfg.hz.resizeMode = mode;
@@ -40,21 +45,15 @@ export function createSetResizeMode(
 
         if (viewer.fullZm) {
             transitionOnce();
-            viewer.resize(viewer.resizeMode);
+            resize(viewer.resizeMode);
         } else {
-            viewer.fzEnable(e, viewer.resizeMode);
+            fzEnable(e, viewer.resizeMode);
         }
     }
 
     return setResizeMode;
 }
 
-/**
- * @param {object} viewer
- * @param {Window} win
- * @param {Document} doc
- * @param {{ cache: ReturnType<import("./cache.ts").createMediaCache>, transitionOnce: Function, getMdownstart: Function, setMdownstart: Function, viewportDimensions: Function, getWinSize: Function }} deps
- */
 export function createFullzoomMethods(
     viewer: Pick<
         ViewerState,
@@ -77,15 +76,39 @@ export function createFullzoomMethods(
         | "fzDefaultSuspended"
         | "resizeMode"
         | "lastEvent"
-    > & {
+    >,
+    win: Window,
+    doc: Document,
+    {
+        cache,
+        transitionOnce,
+        getMdownstart,
+        setMdownstart,
+        viewportDimensions,
+        getWinSize,
+        switchToHiResInFZ,
+        m_move,
+        onPageScroll,
+        setCursorHint,
+        setCursor,
+        show,
+        reset,
+        gallery,
+        isVideo,
+        popupRotation,
+        getCapHeight
+    }: {
+        cache: MediaCache;
+        transitionOnce(): void;
+        getMdownstart(): number | boolean | null | undefined;
+        setMdownstart(v: number | boolean | null): void;
+        viewportDimensions(): void;
+        getWinSize(): [number, number];
         switchToHiResInFZ(): boolean;
         m_move(
             xyImg?: Array<number | boolean | null> | MouseEvent,
             incrementalZoom?: boolean
         ): void;
-        resize(mode?: string | number | false, xyImg?: Array<number | boolean | null>): void;
-        fzClickAct(e: MouseEvent): void;
-        fzDragEnd(): void;
         onPageScroll(): void;
         setCursorHint(): void;
         setCursor(cursor?: string): void;
@@ -95,23 +118,6 @@ export function createFullzoomMethods(
         isVideo(): boolean;
         popupRotation(): number;
         getCapHeight(): number;
-    },
-    win: Window,
-    doc: Document,
-    {
-        cache,
-        transitionOnce,
-        getMdownstart,
-        setMdownstart,
-        viewportDimensions,
-        getWinSize
-    }: {
-        cache: MediaCache;
-        transitionOnce(): void;
-        getMdownstart(): number | boolean | null | undefined;
-        setMdownstart(v: number | boolean | null): void;
-        viewportDimensions(): void;
-        getWinSize(): [number, number];
     }
 ) {
     const fullzoom = {
@@ -130,7 +136,7 @@ export function createFullzoomMethods(
             noAnimation?: boolean
         ) {
             if (!e && viewer.fullZm) return;
-            doc.removeEventListener("wheel", viewer.onPageScroll, true);
+            doc.removeEventListener("wheel", onPageScroll, true);
             // entering full-zoom animates, except when "Always view in full-zoom" does it automatically
             if (
                 !viewer.fullZm &&
@@ -144,7 +150,7 @@ export function createFullzoomMethods(
             if (viewer.iFrame) return;
             const div = viewer.DIV;
             if (!div) return;
-            viewer.switchToHiResInFZ();
+            switchToHiResInFZ();
             div.style.transition = "";
             div.style.animation = "";
             if (viewer.anim.maxDelay) {
@@ -160,19 +166,19 @@ export function createFullzoomMethods(
                 }
                 viewer.resizeMode = mode || cfg.hz.resizeModeType || RESIZE_MODE.ORIG;
                 if (viewer.state === 3) {
-                    viewer.m_move();
+                    m_move();
                 } else if (viewer.fullZm !== 2) {
-                    viewer.resize(viewer.resizeMode || false);
+                    fullzoom.resize(viewer.resizeMode || false);
                 } else {
-                    viewer.resize(viewer.resizeMode || false, [0, 0]);
+                    fullzoom.resize(viewer.resizeMode || false, [0, 0]);
                 }
             }
-            if (!viewer.iFrame) win.addEventListener("mousemove", viewer.m_move, true);
-            win.addEventListener("click", viewer.fzClickAct, true);
+            if (!viewer.iFrame) win.addEventListener("mousemove", m_move, true);
+            win.addEventListener("click", fullzoom.fzClickAct, true);
             div.classList.remove(`fz${viewer.fullZm === 1 ? 2 : 1}`);
             div.classList.add("fz", `fz${viewer.fullZm}`);
             doc.documentElement.classList.add("imagus-fz");
-            viewer.setCursorHint();
+            setCursorHint();
             if (!viewer.iFrame) {
                 sendRuntimeMessage({ cmd: "to_frame", fullZm: viewer.fullZm });
             }
@@ -185,11 +191,11 @@ export function createFullzoomMethods(
             // "Always view in full-zoom" stays off until the pop-up closes, even when the page
             // replaces the element under the pointer and the pop-up reloads for the new one
             viewer.fzDefaultSuspended = true;
-            doc.addEventListener("wheel", viewer.onPageScroll, { capture: true, passive: true });
+            doc.addEventListener("wheel", onPageScroll, { capture: true, passive: true });
             if (viewer.iFrame) return;
             if (doc.fullscreenElement === viewer.ROOT) doc.exitFullscreen();
-            win.removeEventListener("click", viewer.fzClickAct, true);
-            win.removeEventListener("mouseup", viewer.fzDragEnd, true);
+            win.removeEventListener("click", fullzoom.fzClickAct, true);
+            win.removeEventListener("mouseup", fullzoom.fzDragEnd, true);
             const div = viewer.DIV;
             if (div) {
                 div.classList.remove("fz", "fz1", "fz2", "dragging");
@@ -198,17 +204,17 @@ export function createFullzoomMethods(
             }
             doc.documentElement.classList.remove("imagus-fz");
             transitionOnce();
-            viewer.setCursor();
-            viewer.show();
+            setCursor();
+            show();
             sendRuntimeMessage({ cmd: "to_frame", fullZm: false });
         },
 
         fzDragEnd: function () {
             viewer.fullZm = Number(viewer.fullZm) > 1 ? 2 : 1;
-            win.removeEventListener("mouseup", viewer.fzDragEnd, true);
-            viewer.setCursor();
+            win.removeEventListener("mouseup", fullzoom.fzDragEnd, true);
+            setCursor();
             viewer.DIV?.classList.remove("dragging");
-            viewer.setCursorHint();
+            setCursorHint();
         },
 
         fzClickAct: function (e: MouseEvent) {
@@ -235,7 +241,7 @@ export function createFullzoomMethods(
                 return;
             }
 
-            if (viewer.isVideo() && targetEl?.closest?.(".vjs-control-bar")) {
+            if (isVideo() && targetEl?.closest?.(".vjs-control-bar")) {
                 // leave Video.js controls to their own click handlers
                 return;
             }
@@ -270,9 +276,9 @@ export function createFullzoomMethods(
                 viewer.DIV?.contains(target) &&
                 (viewer.GLR?.childElementCount ?? 0) > 0
             ) {
-                viewer.gallery();
+                gallery();
             } else {
-                viewer.reset(true);
+                reset(true);
             }
 
             if (
@@ -294,11 +300,11 @@ export function createFullzoomMethods(
                 cnt.naturalWidth,
                 cnt.naturalHeight
             ];
-            const rot = viewer.popupRotation() % 180;
+            const rot = popupRotation() % 180;
             viewportDimensions();
             if (rot) size.reverse();
             const winWI = winW - dbox["wpb"] - dbox["wm"];
-            const winHI = winH - dbox["hpb"] - dbox["hm"] - viewer.getCapHeight();
+            const winHI = winH - dbox["hpb"] - dbox["hm"] - getCapHeight();
             if (mode === RESIZE_MODE.ZOOMLOCK) {
                 size[0] *= cfg.hz.lockedZoom || 1;
                 size[1] *= cfg.hz.lockedZoom || 1;
@@ -376,7 +382,7 @@ export function createFullzoomMethods(
             }
             const nextXy: Array<number | boolean | null> = xyImg ?? [true, null];
             nextXy.push(Math.floor(size[rot ? 1 : 0]), Math.ceil(size[rot ? 0 : 1]));
-            viewer.m_move(nextXy, incrementalZoom);
+            m_move(nextXy, incrementalZoom);
         }
     };
     return fullzoom;

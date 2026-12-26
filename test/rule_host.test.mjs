@@ -13,7 +13,9 @@ function makeViewer() {
         IMG: { tag: "IMG" },
         VID: { tag: "VIDEO" },
         EXTENSION: undefined,
-        cache: createMediaCache(),
+        cache: createMediaCache()
+    };
+    const actions = {
         find: (x) => {
             calls.push(["find", x]);
             return "original-find";
@@ -27,12 +29,12 @@ function makeViewer() {
         onMessage: (...a) => calls.push(["onMessage", ...a]),
         _preload: (...a) => calls.push(["_preload", ...a])
     };
-    return { viewer, calls };
+    return { viewer, actions, calls };
 }
 
 test("createRuleHost proxies verified sieve contract properties and methods", () => {
-    const { viewer, calls } = makeViewer();
-    const { host } = createRuleHost(viewer);
+    const { viewer, actions, calls } = makeViewer();
+    const { host } = createRuleHost(viewer, actions);
 
     const el = { id: "thumb" };
     host.node = el;
@@ -54,8 +56,8 @@ test("createRuleHost proxies verified sieve contract properties and methods", ()
 });
 
 test("createRuleHost isolates arbitrary and dynamic scratch fields including gallery array", () => {
-    const { viewer } = makeViewer();
-    const { host, clearScratch } = createRuleHost(viewer);
+    const { viewer, actions } = makeViewer();
+    const { host, clearScratch } = createRuleHost(viewer, actions);
 
     host._4chan_page_ = 2;
     host["_1_org_42"] = "data";
@@ -75,8 +77,8 @@ test("createRuleHost isolates arbitrary and dynamic scratch fields including gal
 });
 
 test("createRuleHost supports monkey-patching find and restoring via resetExtension()", () => {
-    const { viewer, calls } = makeViewer();
-    const { host, resetExtension } = createRuleHost(viewer);
+    const { viewer, actions, calls } = makeViewer();
+    const { host, resetExtension } = createRuleHost(viewer, actions);
 
     assert.equal(host.find("a"), "original-find");
     assert.deepEqual(calls, [["find", "a"]]);

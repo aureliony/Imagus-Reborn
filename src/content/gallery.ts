@@ -8,9 +8,23 @@ export function createGalleryMethods(
     viewer: Pick<
         ViewerState,
         "TRG" | "DIV" | "CAP" | "GLR" | "IMG" | "PLAYER" | "fullZm" | "state" | "galleryState"
-    > & {
+    >,
+    {
+        cache,
+        timers,
+        parseExtensionItem,
+        resetNode,
+        hideCaption,
+        prepareCaption,
+        set,
+        _preload,
+        fzEnable,
+        httpPrepend,
+        show
+    }: {
+        cache: MediaCache;
+        timers: TimerRegistry;
         parseExtensionItem(item: AlbumEntry): AlbumEntry | undefined;
-        gallery(state?: number): void;
         resetNode(node: HTMLElement | null, keepAlbum?: boolean): void;
         hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
         prepareCaption(trg: HTMLElement, caption?: string): void;
@@ -18,13 +32,10 @@ export function createGalleryMethods(
         _preload(src: unknown): void;
         fzEnable(): void;
         httpPrepend(url: string): string;
-        album(idx: string | number | boolean, manual?: boolean): void;
         show(msg: string): void;
-        hiResToggle(e?: KeyboardEvent): void;
-    },
-    { cache, timers }: { cache: MediaCache; timers: TimerRegistry }
+    }
 ) {
-    return {
+    const galleryMethods = {
         album: function (idx: string | number | boolean, manual?: boolean) {
             let stateVal: number;
             let index: number;
@@ -84,17 +95,17 @@ export function createGalleryMethods(
             if (stateVal === targetIdx && manual && viewer.state > 3) return;
             album[0] = targetIdx;
             const entry = album[targetIdx] as AlbumEntry;
-            album[targetIdx] = viewer.parseExtensionItem(entry) || entry;
+            album[targetIdx] = parseExtensionItem(entry) || entry;
             const current = album[targetIdx] as AlbumEntry;
 
-            viewer.gallery(1);
-            viewer.resetNode(viewer.TRG, true);
-            viewer.hideCaption({ resetTime: true });
+            galleryMethods.gallery(1);
+            resetNode(viewer.TRG, true);
+            hideCaption({ resetTime: true });
             if (viewer.CAP?.firstChild) {
                 viewer.CAP.firstChild.textContent = targetIdx + " / " + (album.length - 1);
             }
-            viewer.prepareCaption(viewer.TRG, current[1]);
-            viewer.set(current[0]);
+            prepareCaption(viewer.TRG, current[1]);
+            set(current[0]);
 
             stateVal =
                 (stateVal <= targetIdx && !(stateVal === 1 && targetIdx === album.length - 1)) ||
@@ -106,7 +117,7 @@ export function createGalleryMethods(
             while (index++ <= until) {
                 const next = album[targetIdx + index * stateVal] as AlbumEntry | undefined;
                 if (!next || targetIdx + index * stateVal < 1) return;
-                viewer._preload(next[0]);
+                _preload(next[0]);
             }
         },
 
@@ -124,12 +135,12 @@ export function createGalleryMethods(
                 glr.textContent = "";
             } else if (viewer.galleryState === 1) {
                 if (state === undefined) {
-                    viewer.album(0);
+                    galleryMethods.album(0);
                 }
             } else {
-                viewer.fzEnable();
+                fzEnable();
                 viewer.PLAYER?.pause();
-                viewer.resetNode(viewer.TRG, true);
+                resetNode(viewer.TRG, true);
 
                 if (!glr.childElementCount) {
                     const nodes = [];
@@ -140,7 +151,7 @@ export function createGalleryMethods(
                         const preview = entry[2];
                         if (Array.isArray(src)) src = src[0];
                         if (!src) continue;
-                        if (src[0] === "#") src = viewer.httpPrepend(src.slice(1));
+                        if (src[0] === "#") src = httpPrepend(src.slice(1));
                         const video = isVideoUrl(src) || entry[1]?.includes(` type="videojs"`);
 
                         nodes.push({
@@ -185,7 +196,7 @@ export function createGalleryMethods(
                 viewer.DIV.style.setProperty("--gallery-grid-size", `${gridSize}px`);
                 glr._height = Math.floor(Math.min(rows * cellSize, window.innerHeight / 1.2)) + 16;
                 glr._width = Math.floor(Math.min(cols * cellSize, window.innerWidth / 1.2)) + 16;
-                viewer.set(
+                set(
                     `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${glr._width}" height="${glr._height}"></svg>`
                 );
             }
@@ -199,16 +210,16 @@ export function createGalleryMethods(
                 return;
             }
             const idx = target.dataset.idx;
-            viewer.album("" + idx);
+            galleryMethods.album("" + idx);
         },
 
         hiResToggle: function (event?: KeyboardEvent) {
             if (viewer.TRG?.IMGS_HD_stack) {
-                viewer.hideCaption();
+                hideCaption();
                 viewer.TRG.IMGS_HD = !viewer.TRG.IMGS_HD;
                 const stack = viewer.TRG.IMGS_c || viewer.TRG.IMGS_c_resolved;
                 delete viewer.TRG.IMGS_c;
-                viewer.set(viewer.TRG.IMGS_HD_stack);
+                set(viewer.TRG.IMGS_HD_stack);
                 viewer.TRG.IMGS_HD_stack = stack;
             }
             if (event?.shiftKey) {
@@ -223,9 +234,10 @@ export function createGalleryMethods(
             if (viewer.IMG.naturalWidth < 800 && viewer.IMG.naturalHeight < 800) return false;
             const ratio = viewer.IMG.naturalWidth / viewer.IMG.naturalHeight;
             if ((ratio < 1 ? 1 / ratio : ratio) < (cfg.hz.hiResOnFZ ?? 0)) return false;
-            viewer.show("load");
-            viewer.hiResToggle();
+            show("load");
+            galleryMethods.hiResToggle();
             return true;
         }
     };
+    return galleryMethods;
 }

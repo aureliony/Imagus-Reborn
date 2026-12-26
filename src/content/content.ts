@@ -924,40 +924,107 @@ globalThis.getMainWorldVar = getMainWorldVar;
         viewer.PLAYER &&
         stepMediaFrameHelper(viewer.PLAYER, Boolean(viewer.PLAYER._isAudio), direction);
 
+    let domShell: ReturnType<typeof createDomShell>;
+    let events: ReturnType<typeof createEventController>;
+    let caption: ReturnType<typeof createCaptionMethods>;
+    let mediaLoader: ReturnType<typeof createMediaLoader>;
+    let cursor: ReturnType<typeof createCursorMethods>;
+    let hoverMark: ReturnType<typeof createHoverMarkMethods>;
+    let preload: ReturnType<typeof createPreloadMethods>;
+    let iframeBridge: ReturnType<typeof createIframeBridge>;
+    let gallery: ReturnType<typeof createGalleryMethods>;
+    let video: ReturnType<typeof createVideoMethods>;
+    let fullzoom: ReturnType<typeof createFullzoomMethods>;
+    let resolver: ReturnType<typeof createResolverMethods>;
+    let shortcuts: ReturnType<typeof createShortcutMethods>;
+
     ({ flip, rotate, copyImg, copyUrls, openTab, download } = createMediaActionHelpers(
         viewer,
         win,
         doc,
-        { _, cache: mediaCache, timers }
-    ));
-    const domShell = createDomShell(
-        viewer as unknown as Parameters<typeof createDomShell>[0],
-        win,
-        doc,
         {
             _,
+            cache: mediaCache,
             timers,
-            rotate,
-            copyImg,
-            copyUrls,
-            openTab,
-            download
+            popupRotation: () => video.popupRotation(),
+            setPlayerNaturalSize: () => video.setPlayerNaturalSize(),
+            show: () => viewer.show(),
+            showMsg: (msg) => domShell.showMsg(msg),
+            m_move: (xyImg) => events.methods.m_move(xyImg as never),
+            isVideo: () => events.methods.isVideo(),
+            reset: () => mediaLoader.reset()
         }
-    );
+    ));
+
+    domShell = createDomShell(viewer, win, doc, {
+        _,
+        timers,
+        rotate,
+        copyImg,
+        copyUrls,
+        openTab,
+        download,
+        gallery: () => gallery.gallery(),
+        runShortcutAction: (action) => shortcuts.runShortcutAction(action),
+        toggleFullscreen: () => fullzoom.toggleFullscreen(),
+        content_onerror: (event) => mediaLoader.content_onerror.call(viewer.IMG ?? {}, event),
+        content_onload: (event) =>
+            viewer.IMG && mediaLoader.content_onload.call(viewer.IMG as HTMLImageElement, event),
+        isVideo: () => events.methods.isVideo(),
+        setCursorHint: (show) => cursor.setCursorHint(show as never),
+        resize: (mode) => fullzoom.resize(mode as never),
+        createCAP: () => caption.createCAP(),
+        galleryClick: (event) => gallery.galleryClick(event),
+        reset: () => mediaLoader.reset()
+    });
     const { injectCss, injectJs, transitionOnce } = domShell;
-    const events = createEventController(viewer, win, doc, {
+
+    events = createEventController(viewer, win, doc, {
         cache: mediaCache,
         timers,
         isDisabled,
         enableUntilPageReload,
         rotate,
         getElementsFromPoint,
-        checkIMG
+        checkIMG,
+        _preload: (src) => preload._preload(src),
+        album: (idx, manual) => gallery.album(idx, manual),
+        create: () => domShell.create(),
+        find: (trg, x, y, srcOnly) => resolver.find(trg as never, x, y, srcOnly),
+        fzDragEnd: () => fullzoom.fzDragEnd(),
+        gallery: (state) => gallery.gallery(state),
+        getCapHeight: () => caption.getCapHeight(),
+        hide: (e) => mediaLoader.hide(e as never),
+        hideCaption: (opts) => caption.hideCaption(opts),
+        isVideo: () => events.methods.isVideo(),
+        key_action: (e) => shortcuts.key_action(e as never),
+        keyup_freeze: () => shortcuts.keyup_freeze(),
+        popupRotation: () => video.popupRotation(),
+        reset: (e, keepAlbum, toFrame) =>
+            mediaLoader.reset(e as boolean | undefined, keepAlbum as never, toFrame),
+        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+        resize: (mode, xy) => fullzoom.resize(mode as never, xy ?? undefined),
+        resolve: (url, rule, trg, nowait) =>
+            resolver.resolve(url, rule as never, trg as never, nowait),
+        runShortcutAction: (action, e) => shortcuts.runShortcutAction(action, e as never),
+        set: (src) => mediaLoader.set(src),
+        setCursor: (c) => cursor.setCursor(c),
+        setCursorHint: (show, target, hint) =>
+            cursor.setCursorHint(show as never, target as never, hint),
+        show: (msg) => viewer.show(msg),
+        showHVR: (visible, target) => hoverMark.showHVR(visible, target as never),
+        tbarClick: (e) => domShell.tbarClick(e),
+        updateCaption: (e, width, height) => caption.updateCaption(e, width, height)
     });
     const { releaseFreeze, onMouseDown, onContextMenu, viewportDimensions, resetWheelState } =
         events;
 
-    setResizeMode = createSetResizeMode(viewer, { transitionOnce });
+    setResizeMode = createSetResizeMode(viewer, {
+        transitionOnce,
+        resize: (mode, xyImg) => fullzoom.resize(mode, xyImg),
+        fzEnable: (e, mode, noAnimation) => fullzoom.fzEnable(e as never, mode, noAnimation)
+    });
+
     shortcutActions = createShortcutActions(viewer, win, {
         cache: mediaCache,
         seekMediaBy: (seconds, e) => seekMediaBy(seconds, e as Event | undefined),
@@ -975,77 +1042,224 @@ globalThis.getMainWorldVar = getMainWorldVar;
             void download(msg ?? undefined);
         },
         imageSendTo,
-        setResizeMode: (mode, e) => setResizeMode(mode, e as Event | null | undefined)
+        setResizeMode: (mode, e) => setResizeMode(mode, e as Event | null | undefined),
+        album: (idx, manual) => gallery.album(idx, manual),
+        cycleCaptionState: () => caption.cycleCaptionState(),
+        fzDisable: () => fullzoom.fzDisable(),
+        fzEnable: (e) => fullzoom.fzEnable(e as never),
+        gallery: () => gallery.gallery(),
+        hiResToggle: (e) => gallery.hiResToggle(e as never),
+        history: (auto) => mediaLoader.history(auto),
+        isFullscreenVideo: () => events.methods.isFullscreenVideo(),
+        keyup_pause: (e) => shortcuts.keyup_pause(e as never),
+        m_over: (e) => events.methods.m_over(e as never),
+        preload: () => preload.preload(),
+        reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
+        resize: (mode) => fullzoom.resize(mode),
+        show: () => viewer.show(),
+        toggleCaptionWrap: () => caption.toggleCaptionWrap(),
+        toggleFullscreen: () => fullzoom.toggleFullscreen()
     });
 
-    const ruleHost = createRuleHost(viewer);
-    const caption = createCaptionMethods(viewer, win, doc, { cache: mediaCache, timers });
-    const mediaLoader = createMediaLoader(viewer, win, doc, {
+    const ruleHost = createRuleHost(viewer, {
+        find: (...args) =>
+            resolver.find(args[0] as never, args[1] as never, args[2] as never, args[3] as never),
+        album: (...args) => gallery.album(args[0] as never, args[1] as never),
+        show: (...args) => viewer.show(args[0] as never),
+        set: (...args) => mediaLoader.set(args[0]),
+        createCAP: () => caption.createCAP(),
+        prepareCaption: (...args) => caption.prepareCaption(args[0] as HTMLElement, args[1]),
+        updateCaption: (...args) =>
+            caption.updateCaption(args[0] as never, args[1] as never, args[2] as never),
+        onMessage: (...args) => viewer.onMessage(args[0]),
+        _preload: (...args) => preload._preload(args[0])
+    });
+
+    caption = createCaptionMethods(viewer, win, doc, {
+        cache: mediaCache,
+        timers,
+        create: () => domShell.create(),
+        popupRotation: () => video.popupRotation(),
+        show: (msg) => viewer.show(msg)
+    });
+
+    mediaLoader = createMediaLoader(viewer, win, doc, {
         cache: mediaCache,
         timers,
         rotate,
         resetWheelState,
-        getTopWinSize: events.getTopWinSize
+        getTopWinSize: events.getTopWinSize,
+        create: () => domShell.create(),
+        show: (msg) => viewer.show(msg),
+        httpPrepend: (url) => resolver.httpPrepend(url),
+        openVideojs: (src, sources) => {
+            void video.openVideojs(src, sources);
+        },
+        setPlayerNaturalSize: (w, h) => video.setPlayerNaturalSize(w, h),
+        hideCaption: (opts) => caption.hideCaption(opts),
+        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
+        hiResToggle: () => gallery.hiResToggle(),
+        HD_cursor: (reset) => cursor.HD_cursor(reset),
+        setState: (state, force) => viewer.setState(state, force),
+        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
+        setCursor: (c) => cursor.setCursor(c),
+        gallery: (state) => gallery.gallery(state),
+        onMove: (e) => events.methods.m_move(e as never),
+        onWheel: (e) => events.methods.onWheel(e as WheelEvent),
+        onKeyupPause: (e) => shortcuts.keyup_pause(e as never),
+        onFzClickAct: (e) => fullzoom.fzClickAct(e as MouseEvent),
+        onFzDragEnd: () => fullzoom.fzDragEnd(),
+        onPageScroll: (e) => events.methods.onPageScroll(e),
+        onMouseLeave: (e) => events.methods.m_leave(e as MouseEvent)
     });
-    const cursor = createCursorMethods(viewer, win, doc, {
+
+    cursor = createCursorMethods(viewer, win, doc, {
         isDisabled,
         getElementFromPoint,
-        getWinSize: events.getWinSize
+        getWinSize: events.getWinSize,
+        create: () => domShell.create(),
+        shouldScroll: (e, target) => events.methods.shouldScroll(e as never, target)
     });
-    const hoverMark = createHoverMarkMethods(viewer, win, { timers });
-    const preload = createPreloadMethods(viewer, doc, { timers });
-    const iframeBridge = createIframeBridge(viewer, {
+
+    hoverMark = createHoverMarkMethods(viewer, win, {
+        timers,
+        create: () => domShell.create()
+    });
+
+    preload = createPreloadMethods(viewer, doc, {
+        timers,
+        httpPrepend: (url) => resolver.httpPrepend(url),
+        find: (node) => resolver.find(node as never)
+    });
+
+    iframeBridge = createIframeBridge(viewer, {
         cache: mediaCache,
         onMouseDown,
-        onContextMenu
+        onContextMenu,
+        create: () => domShell.create(),
+        reset: () => mediaLoader.reset(),
+        resetNode: (node) => resolver.resetNode(node),
+        hide: (e) => mediaLoader.hide(e as never),
+        show: (msg) => viewer.show(msg),
+        showMsg: (msg) => domShell.showMsg(msg),
+        album: (idx) => gallery.album(idx),
+        set: (src) => mediaLoader.set(src),
+        runShortcutAction: (action, e) => shortcuts.runShortcutAction(action, e as never),
+        key_action: (e) => shortcuts.key_action(e as never),
+        keyup_modifierTap: (e) => shortcuts.keyup_modifierTap(e as never)
     });
-    const gallery = createGalleryMethods(viewer, { cache: mediaCache, timers });
-    const video = createVideoMethods(
-        viewer as unknown as Parameters<typeof createVideoMethods>[0],
-        {
-            injectCss,
-            injectJs
-        }
-    );
-    const fullzoom = createFullzoomMethods(viewer, win, doc, {
+
+    gallery = createGalleryMethods(viewer, {
+        cache: mediaCache,
+        timers,
+        parseExtensionItem: (item) => mediaLoader.parseExtensionItem(item) as never,
+        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+        hideCaption: (opts) => caption.hideCaption(opts),
+        prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
+        set: (src) => mediaLoader.set(src),
+        _preload: (src) => preload._preload(src),
+        fzEnable: () => fullzoom.fzEnable(),
+        httpPrepend: (url) => resolver.httpPrepend(url),
+        show: (msg) => viewer.show(msg)
+    });
+
+    video = createVideoMethods(viewer, {
+        injectCss,
+        injectJs,
+        onWinResize: () => events.methods.onWinResize(),
+        show: (flag) => viewer.show(flag),
+        content_onready: () => mediaLoader.content_onready(),
+        content_onerror: (e) =>
+            viewer.PLAYER && mediaLoader.content_onerror.call(viewer.PLAYER as never, e),
+        updateCaption: (e) => caption.updateCaption(e)
+    });
+
+    fullzoom = createFullzoomMethods(viewer, win, doc, {
         cache: mediaCache,
         transitionOnce,
         getMdownstart: events.getMdownstart,
         setMdownstart: events.setMdownstart,
         viewportDimensions,
-        getWinSize: events.getWinSize
+        getWinSize: events.getWinSize,
+        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
+        m_move: (xyImg, incrementalZoom) => events.methods.m_move(xyImg as never, incrementalZoom),
+        onPageScroll: () => events.methods.onPageScroll(),
+        setCursorHint: () => cursor.setCursorHint(),
+        setCursor: (c) => cursor.setCursor(c),
+        show: () => viewer.show(),
+        reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
+        gallery: () => gallery.gallery(),
+        isVideo: () => events.methods.isVideo(),
+        popupRotation: () => video.popupRotation(),
+        getCapHeight: () => caption.getCapHeight()
     });
-    const resolver = createResolverMethods(viewer, win, doc, {
+
+    resolver = createResolverMethods(viewer, win, doc, {
         cache: mediaCache,
         timers,
         ruleHost: ruleHost.host,
         isDisabled,
         isUrlIgnored,
         getElementsFromPoint,
-        getTopWinSize: events.getTopWinSize
-    });
-    const shortcuts = createShortcutMethods(viewer, win, {
-        isDisabled,
-        enableUntilPageReload,
-        shortcutActions
+        getTopWinSize: events.getTopWinSize,
+        isEnlargeable: (img, src, isContainer) =>
+            mediaLoader.isEnlargeable(img as never, src as never, isContainer),
+        onMessage: (msg) => viewer.onMessage(msg),
+        prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
+        showMsg: (msg) => domShell.showMsg(msg)
     });
 
-    Object.assign(
-        viewer,
-        domShell,
-        events.methods,
-        caption,
-        mediaLoader,
-        cursor,
-        hoverMark,
-        preload,
-        iframeBridge,
-        gallery,
-        video,
-        fullzoom,
-        resolver,
-        shortcuts
-    );
+    shortcuts = createShortcutMethods(viewer, win, {
+        isDisabled,
+        enableUntilPageReload,
+        shortcutActions,
+        setCursorHint: (e) => cursor.setCursorHint(e),
+        m_move: (e) => events.methods.m_move(e as never),
+        m_over: (e) => events.methods.m_over(e as never),
+        mover: (e) => events.methods.mover(e as never),
+        load: (src) => events.methods.load(src),
+        isVideo: () => events.methods.isVideo()
+    });
+
+    // Wire viewer's own lifecycle methods to the named subsystem handles (zero Object.assign).
+    viewer.create = () => domShell.create();
+    viewer.reset = (preventImmediateHover, target, buble) =>
+        mediaLoader.reset(preventImmediateHover as boolean | undefined, target as never, buble);
+    viewer.showMsg = (msg) => domShell.showMsg(msg);
+    viewer.showHVR = (visible, target) => hoverMark.showHVR(visible, target);
+    viewer.HD_cursor = (reset) => cursor.HD_cursor(reset);
+    viewer.setCursor = (c) => cursor.setCursor(c);
+    viewer.setCursorHint = (e, target, state) =>
+        cursor.setCursorHint(e as never, target as never, state);
+    viewer.parseExtensionItem = (item) => mediaLoader.parseExtensionItem(item) as never;
+    viewer.prepareCaption = (trg, text) => caption.prepareCaption(trg, text);
+    viewer.updateCaption = (e, width, height) => caption.updateCaption(e, width, height);
+    viewer.getCapHeight = () => caption.getCapHeight();
+    viewer.popupRotation = () => video.popupRotation();
+    viewer.album = (idx, manual) => gallery.album(idx, manual);
+    viewer.set = (src) => mediaLoader.set(src);
+    viewer._preload = (src) => preload._preload(src);
+    viewer.preload = (e) => preload.preload(e);
+    viewer.find = (trg, x, y, srcOnly) => resolver.find(trg as never, x, y, srcOnly);
+    viewer.resetNode = (node, keepAlbum) => resolver.resetNode(node, keepAlbum);
+    viewer.resetAllNodes = () => resolver.resetAllNodes();
+    viewer.resize = (mode, xyImg) => fullzoom.resize(mode as never, xyImg ?? undefined);
+    viewer.m_move = (e, incrementalZoom) => events.methods.m_move(e as never, incrementalZoom);
+    viewer.m_over = (e) => events.methods.m_over(e as never);
+    viewer.m_leave = (e) => events.methods.m_leave(e as MouseEvent);
+    viewer.onWheel = (e) => events.methods.onWheel(e as WheelEvent);
+    viewer.onPageScroll = (e) => events.methods.onPageScroll(e);
+    viewer.onVisibilityChange = (e) => events.methods.onVisibilityChange(e);
+    viewer.onBlur = () => events.methods.onBlur();
+    viewer.onWinResize = () => events.methods.onWinResize();
+    viewer.key_action = (e) => shortcuts.key_action(e as never);
+    viewer.fzEnable = (e, mode, noAnimation) => fullzoom.fzEnable(e as never, mode, noAnimation);
+    viewer.fzDisable = () => fullzoom.fzDisable();
+    viewer.loadKeymap = () => shortcuts.loadKeymap();
+    viewer.onIframeMessage = (d) => iframeBridge.onIframeMessage(d as never);
+    viewer.attrObserver = (target, isStyle, oldValue) =>
+        resolver.attrObserver(target, isStyle, oldValue);
 
     window.addEventListener("mousemove", viewer.onInitMouseMove, true);
 })(window, document);

@@ -10,17 +10,18 @@ import type { TimerRegistry, ViewerState } from "../types/viewer.ts";
 const PRELOAD_SELECTOR = 'img[src], :not(img)[style*="background-image"], a[href]';
 
 export function createPreloadMethods(
-    viewer: Pick<ViewerState, "state" | "preloading" | "resolve_delay"> & {
-        httpPrepend(url: string): string;
-        find(node: HTMLElement): unknown;
-    },
+    viewer: Pick<ViewerState, "state" | "preloading" | "resolve_delay">,
     doc: Document,
     {
         timers,
+        httpPrepend,
+        find,
         ImageCtor = Image,
         ObserverCtor = typeof MutationObserver !== "undefined" ? MutationObserver : undefined
     }: {
         timers: TimerRegistry;
+        httpPrepend(url: string): string;
+        find(node: HTMLElement): unknown;
         ImageCtor?: typeof Image;
         ObserverCtor?: typeof MutationObserver;
     }
@@ -65,7 +66,7 @@ export function createPreloadMethods(
                 node.IMGS_thumb
             )
                 continue;
-            if ((src = viewer.find(node))) {
+            if ((src = find(node))) {
                 node.IMGS_c_resolved = src;
                 if (Array.isArray(src)) {
                     const img = new ImageCtor();
@@ -114,7 +115,7 @@ export function createPreloadMethods(
                 }
                 if (isHDUrl) url = url.slice(1);
                 if (url.indexOf("&amp;") !== -1) url = url.replace(/&amp;/g, "&");
-                new ImageCtor().src = url[1] === "/" ? viewer.httpPrepend(url) : url;
+                new ImageCtor().src = url[1] === "/" ? httpPrepend(url) : url;
                 return;
             }
         },

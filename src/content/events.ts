@@ -75,35 +75,10 @@ type EventViewer = Pick<
     freeze?: boolean | number;
     lastScrollTRG: EventTarget | boolean | null;
     TBOX: (DOMRect & { Left?: number; Right?: number; Top?: number; Bottom?: number }) | null;
-    keyup_freeze?: () => void;
     keyup_freeze_on?: boolean;
     lastScrollTime?: number;
     md_x: number;
     md_y: number;
-    _preload(src: unknown): void;
-    album(idx: string | number | boolean, manual?: boolean): void;
-    create(): void;
-    find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
-    fzDragEnd(e?: Event): void;
-    gallery(state?: number): void;
-    getCapHeight(): number;
-    hide(e?: Event | EventMouseLike | boolean): void;
-    hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
-    isVideo(): boolean;
-    key_action(e: KeyboardEvent | MouseEvent): void;
-    popupRotation(): number;
-    reset(e?: Event | boolean | null, keepAlbum?: boolean, toFrame?: boolean): void;
-    resetNode(node: HTMLElement | null, keepAlbum?: boolean): void;
-    resize(mode?: string | number | boolean, xy?: number[] | null): void;
-    resolve(url: string, rule: unknown, trg: HTMLElement, nowait?: boolean): unknown;
-    runShortcutAction(action: string, e?: Event): void;
-    set(src: unknown): void;
-    setCursor(cursor?: string): void;
-    setCursorHint(show?: boolean | EventMouseLike, target?: unknown, hint?: string): void;
-    show(msg?: string | boolean): void;
-    showHVR(show?: boolean, target?: unknown): void;
-    tbarClick(e: Event): void;
-    updateCaption(e?: Event | null, width?: number, height?: number): void;
 };
 
 interface EventWin extends Window {
@@ -118,6 +93,31 @@ interface EventDeps {
     rotate(deg?: number | boolean): void;
     getElementsFromPoint(x: number, y: number): Element[];
     checkIMG(el: Element): unknown;
+    _preload(src: unknown): void;
+    album(idx: string | number | boolean, manual?: boolean): void;
+    create(): void;
+    find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
+    fzDragEnd(e?: Event): void;
+    gallery(state?: number): void;
+    getCapHeight(): number;
+    hide(e?: Event | EventMouseLike | boolean): void;
+    hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
+    isVideo(): boolean;
+    key_action(e: KeyboardEvent | MouseEvent): void;
+    keyup_freeze(): void;
+    popupRotation(): number;
+    reset(e?: Event | boolean | null, keepAlbum?: boolean, toFrame?: boolean): void;
+    resetNode(node: HTMLElement | null, keepAlbum?: boolean): void;
+    resize(mode?: string | number | boolean, xy?: number[] | null): void;
+    resolve(url: string, rule: unknown, trg: HTMLElement, nowait?: boolean): unknown;
+    runShortcutAction(action: string, e?: Event): void;
+    set(src: unknown): void;
+    setCursor(cursor?: string): void;
+    setCursorHint(show?: boolean | EventMouseLike, target?: unknown, hint?: string): void;
+    show(msg?: string | boolean): void;
+    showHVR(show?: boolean, target?: unknown): void;
+    tbarClick(e: Event): void;
+    updateCaption(e?: Event | null, width?: number, height?: number): void;
 }
 
 /**
@@ -135,7 +135,32 @@ export function createEventController(
         enableUntilPageReload,
         rotate,
         getElementsFromPoint,
-        checkIMG
+        checkIMG,
+        _preload,
+        album,
+        create,
+        find,
+        fzDragEnd,
+        gallery,
+        getCapHeight,
+        hide,
+        hideCaption,
+        isVideo,
+        key_action,
+        keyup_freeze,
+        popupRotation,
+        reset,
+        resetNode,
+        resize,
+        resolve,
+        runShortcutAction,
+        set,
+        setCursor,
+        setCursorHint,
+        show,
+        showHVR,
+        tbarClick,
+        updateCaption
     }: EventDeps
 ) {
     let mdownstart: number | boolean | null = null;
@@ -182,7 +207,7 @@ export function createEventController(
         const delta = wheelDeltaAccum;
         wheelDeltaAccum = 0;
         if (delta === 0 || !viewer.fullZm) return;
-        viewer.resize(delta, wheelLastXY);
+        resize(delta, wheelLastXY);
     }
 
     function viewportDimensions(targetDoc?: Document) {
@@ -210,19 +235,19 @@ export function createEventController(
             if ([1, 3, 4].includes(me.button)) {
                 if (me.button === 1 && target && viewer.TBAR?.contains(target)) {
                     // middle click on the toolbar
-                    viewer.tbarClick(me);
+                    tbarClick(me);
                 } else {
-                    viewer.key_action(me);
+                    key_action(me);
                 }
                 return;
             }
             if (target !== viewer.ROOT || viewer.fullZm || me.button !== 0) return;
             if (me.ctrlKey || me.shiftKey || me.altKey) return;
             if (viewer.md_x !== me.clientX || viewer.md_y !== me.clientY) return;
-            viewer.reset(true);
+            reset(true);
             return;
         }
-        if (viewer.keyup_freeze_on) viewer.keyup_freeze?.();
+        if (viewer.keyup_freeze_on) keyup_freeze();
     }
 
     function onMouseDown(e: MouseEvent & { fromIframe?: boolean }) {
@@ -241,7 +266,7 @@ export function createEventController(
             return;
         }
         if (e.button === 0) {
-            if (viewer.isVideo() && target?.closest?.(".vjs-control-bar")) return;
+            if (isVideo() && target?.closest?.(".vjs-control-bar")) return;
 
             if (viewer.fullZm) {
                 if (e.fromIframe) return;
@@ -249,10 +274,10 @@ export function createEventController(
                     mdownstart = true;
                     pdsp(e);
                     viewer.fullZm = 3;
-                    viewer.setCursor("grabbing");
+                    setCursor("grabbing");
                     viewer.DIV?.classList.add("dragging");
                     if (viewer.CUR) viewer.CUR.classList.remove("show");
-                    win.addEventListener("mouseup", viewer.fzDragEnd, true);
+                    win.addEventListener("mouseup", fzDragEnd, true);
                 }
                 return;
             }
@@ -303,7 +328,7 @@ export function createEventController(
                 };
             }
         } else if (viewer.keyup_freeze_on) {
-            viewer.keyup_freeze?.();
+            keyup_freeze();
             viewer.freeze = viewer.freeze ? 1 : 0;
         }
         mdownstart = e.timeStamp;
@@ -377,7 +402,7 @@ export function createEventController(
                 (!elapsed && !viewer.fullZm && cfg.hz.fzOnPress === 1));
 
         if (shouldFullZoom) {
-            viewer.runShortcutAction(
+            runShortcutAction(
                 viewer.fullZm || e.shiftKey ? "view.fullZoomOtherMode" : "view.fullZoom"
             );
             pdsp(e);
@@ -426,7 +451,7 @@ export function createEventController(
                 viewer.TRG = viewer.nodeToReset = target as HTMLElement;
                 viewer.fireHide = true;
                 savePointerPos(e as unknown as EventMouseLike);
-                viewer.set(Array.isArray(imgSrc) ? imgSrc[0] : imgSrc);
+                set(Array.isArray(imgSrc) ? imgSrc[0] : imgSrc);
                 pdsp(e);
             }
         }
@@ -435,7 +460,7 @@ export function createEventController(
     const methods = {
         onVisibilityChange: function (e: Event) {
             if (doc.hidden) {
-                viewer.setCursorHint(false);
+                setCursorHint(false);
                 if (!viewer.fullZm && viewer.fireHide)
                     methods.m_over({ relatedTarget: viewer.TRG });
             } else if (!viewer.fullZm) {
@@ -506,7 +531,7 @@ export function createEventController(
                     win.innerHeight - posY < gap ||
                     (target && !viewer.DIV?.contains(target)));
             if (
-                viewer.isVideo() &&
+                isVideo() &&
                 (e?.ctrlKey ||
                     (!viewer.TRG?.IMGS_album && !cfg.hz.scrollVideoWithCtrl && isScroll) ||
                     (target?.closest?.(".vjs-progress-control, .vjs-volume-panel") &&
@@ -569,9 +594,9 @@ export function createEventController(
                 if (target.closest(".vjs-volume-panel")) {
                     if (cfg.hz.mediaVolOrient === "vertical" && !cfg.hz.invertWheel)
                         wheelDown = !wheelDown;
-                    viewer.runShortcutAction(wheelDown ? "media.volumeUp" : "media.volumeDown");
+                    runShortcutAction(wheelDown ? "media.volumeUp" : "media.volumeDown");
                 } else if (viewer.state === 4) {
-                    viewer.runShortcutAction(wheelDown ? "media.forward" : "media.back");
+                    runShortcutAction(wheelDown ? "media.forward" : "media.back");
                 }
                 return;
             } else if (viewer.galleryState === 2 && viewer.GLR?.contains(target) && e.ctrlKey) {
@@ -583,7 +608,7 @@ export function createEventController(
                     cmd: "savePrefs",
                     prefs: { hz: { galleryGridSize: cfg.hz.galleryGridSize } }
                 });
-                viewer.gallery(2);
+                gallery(2);
                 return;
             } else if (viewer.galleryState === 2 && viewer.GLR?.contains(target) && !e.altKey) {
                 // scroll over gallery
@@ -608,7 +633,7 @@ export function createEventController(
                             albumDeltaAccum = 0;
                         }, 200);
                         if (Math.abs(albumDeltaAccum) >= 80) {
-                            viewer.album(albumDeltaAccum > 0 ? 1 : -1, true);
+                            album(albumDeltaAccum > 0 ? 1 : -1, true);
                             albumDeltaAccum = 0;
                         }
                     } else {
@@ -616,7 +641,7 @@ export function createEventController(
                             if (!e.deltaX && !e.wheelDeltaX) return;
                             delay = (e.deltaX || -(e.wheelDeltaX ?? 0)) > 0;
                         } else delay = (e.deltaY || -(e.wheelDelta ?? 0)) > 0;
-                        viewer.album(delay ? 1 : -1, true);
+                        album(delay ? 1 : -1, true);
                     }
                 }
                 pdsp(e);
@@ -633,18 +658,18 @@ export function createEventController(
                             wheelRAF = requestAnimationFrame(applyAccumulatedZoom);
                         }
                     } else {
-                        viewer.resize((e.deltaY || -(e.wheelDelta ?? 0)) > 0 ? "-" : "+", xy_img);
+                        resize((e.deltaY || -(e.wheelDelta ?? 0)) > 0 ? "-" : "+", xy_img);
                     }
                 }
                 pdsp(e);
                 return;
             }
             viewer.lastScrollTRG = viewer.TRG;
-            viewer.reset();
+            reset();
         },
 
         m_leave: function (e?: MouseEvent) {
-            viewer.setCursorHint(false);
+            setCursorHint(false);
             if (!e || viewer.fullZm || !viewer.fireHide || e.relatedTarget || viewer.iFrame) return;
             if (viewer.x === e.clientX && viewer.y === e.clientY) return;
             methods.m_over({ relatedTarget: viewer.TRG, clientX: e.clientX, clientY: e.clientY });
@@ -680,13 +705,13 @@ export function createEventController(
                     e.clientY === viewer.y
                 )
                     return;
-                viewer.hideCaption({ resetBadge: true, resetTime: true });
+                hideCaption({ resetBadge: true, resetTime: true });
                 timers.clear("preview");
                 timers.clear("onReady");
                 timers.clear("resolver");
                 if (e.relatedTarget) {
-                    viewer.showHVR(false, e.relatedTarget);
-                    viewer.setCursorHint(false);
+                    showHVR(false, e.relatedTarget);
+                    setCursorHint(false);
                     const markedElement = (viewer.TRG ?? e.relatedTarget) as HTMLElement;
                     const ls = viewer.lastTRGStyle;
                     if (ls.outline !== null && ls.outline !== undefined) {
@@ -699,7 +724,7 @@ export function createEventController(
                     }
                 }
                 if (viewer.nodeToReset) {
-                    viewer.resetNode(viewer.nodeToReset);
+                    resetNode(viewer.nodeToReset);
                     viewer.nodeToReset = null;
                 }
                 if (viewer.TRG) {
@@ -715,15 +740,15 @@ export function createEventController(
                 }
                 if (viewer.hideTime === 0 && viewer.state < 3) viewer.hideTime = Date.now();
                 if (!e.target) {
-                    viewer.hide(e);
+                    hide(e);
                     return;
                 }
             }
 
             trg = e.target as HTMLElement & { IMGS_m_over?: boolean };
             if (trg.IMGS_c === true || trg.IMGS_m_over) {
-                if (viewer.fireHide) viewer.hide(e);
-                viewer.showHVR(false);
+                if (viewer.fireHide) hide(e);
+                showHVR(false);
                 return;
             }
 
@@ -732,7 +757,7 @@ export function createEventController(
                 trg.clientHeight > topWinH * 0.8 &&
                 !trg.shadowRoot
             ) {
-                if (viewer.fireHide) viewer.hide(e);
+                if (viewer.fireHide) hide(e);
                 return;
             }
             if (trg.IMGS_c && typeof trg.IMGS_c !== "boolean") {
@@ -742,19 +767,14 @@ export function createEventController(
                 if (trg.IMGS_c_resolved) src = trg.IMGS_c_resolved;
                 else viewer.TRG = trg;
             }
-            if (
-                cachedSrc ||
-                src ||
-                (src = viewer.find(trg, e.clientX, e.clientY)) ||
-                src === null
-            ) {
+            if (cachedSrc || src || (src = find(trg, e.clientX, e.clientY)) || src === null) {
                 if (src === 1) src = false;
                 timers.clear("preview");
                 if (!cfg.hz.waitHide) timers.clear("anim_end");
                 if (!viewer.iFrame)
                     win.addEventListener("mousemove", methods.m_move as EventListener, true);
                 if (!cachedSrc && typeof src === "string" && !trg.IMGS_c_resolved) {
-                    if (cfg.hz.preload === 2 && !cache.hasLoaded(src)) viewer._preload(src);
+                    if (cfg.hz.preload === 2 && !cache.hasLoaded(src)) _preload(src);
                     trg.IMGS_c_resolved = src;
                 }
                 viewer.TRG = trg;
@@ -773,7 +793,7 @@ export function createEventController(
                     return;
                 }
                 if (viewer.fireHide && viewer.state > 2 && (cfg.hz.waitHide || !isDisabled())) {
-                    viewer.hide(e);
+                    hide(e);
                     if (!viewer.anim.maxDelay && !viewer.iFrame)
                         win.addEventListener("mousemove", methods.m_move as EventListener, true);
                     if (viewer.hideTime) viewer.hideTime = 0;
@@ -783,13 +803,13 @@ export function createEventController(
                     if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
                         viewer.lastTRGStyle.cursor = trg.style.cursor;
                         if (cfg.hz.cursorHintsOnHovered) {
-                            viewer.setCursorHint(e, null, "zoom");
+                            setCursorHint(e, null, "zoom");
                         } else {
                             trg.style.cursor = "zoom-in";
                         }
                     }
                     if (cfg.hz.markOnHovered === "styled" || cfg.hz.markOnHovered === "both") {
-                        viewer.showHVR(true);
+                        showHVR(true);
                     }
                 }
                 if (isFrozen) {
@@ -815,8 +835,8 @@ export function createEventController(
             } else {
                 trg.IMGS_c = true;
                 viewer.TRG = null;
-                if (viewer.fireHide) viewer.hide(e);
-                viewer.showHVR(false);
+                if (viewer.fireHide) hide(e);
+                showHVR(false);
             }
         },
 
@@ -843,29 +863,28 @@ export function createEventController(
                 if (viewer.DIV) viewer.DIV.style.cursor = "";
                 viewer.TRG.style.cursor = viewer.lastTRGStyle.cursor;
                 viewer.lastTRGStyle.cursor = null;
-                viewer.setCursorHint();
+                setCursorHint();
             }
             const srcObj =
                 src && typeof src === "object" ? (src as { URL?: string; params?: unknown }) : null;
             if (src === null || srcObj?.params || src === false) {
                 if (
                     src === false ||
-                    (srcObj?.URL &&
-                        (src = viewer.resolve(srcObj.URL, srcObj.params, viewer.TRG)) === 1)
+                    (srcObj?.URL && (src = resolve(srcObj.URL, srcObj.params, viewer.TRG)) === 1)
                 ) {
-                    viewer.create();
-                    viewer.show("R_js");
+                    create();
+                    show("R_js");
                     return;
                 }
                 if (src === false) {
-                    viewer.reset();
+                    reset();
                     return;
                 }
                 if (src === null) {
                     if (viewer.state < 4 || !viewer.TRG.IMGS_c) {
                         if (viewer.state > 3) viewer.IMG?.removeAttribute("src");
-                        viewer.create();
-                        viewer.show("res");
+                        create();
+                        show("res");
                     }
                     return;
                 }
@@ -873,10 +892,10 @@ export function createEventController(
             if (viewer.TRG.IMGS_album) {
                 const idx =
                     viewer.TRG.IMGS_album_idx ?? cache.getAlbum(viewer.TRG.IMGS_album)?.[0] ?? 1;
-                viewer.album(String(idx));
+                album(String(idx));
                 return;
             }
-            viewer.set(src);
+            set(src);
         },
 
         m_move: function (e?: EventMouseLike, incrementalZoom?: boolean) {
@@ -903,13 +922,13 @@ export function createEventController(
                         e?.clientY ?? viewer.y
                     )?.[0] || trg;
                 if (cfg.hz.cursorHints) {
-                    viewer.setCursorHint(e, target);
+                    setCursorHint(e, target);
                 } else {
                     if (methods.shouldScroll(e as unknown as Event, target)) {
-                        viewer.setCursor();
+                        setCursor();
                     } else if (trg) {
                         if (viewer.fullZm !== 3) {
-                            viewer.setCursor("zoom-in");
+                            setCursor("zoom-in");
                         }
                     }
                 }
@@ -924,7 +943,7 @@ export function createEventController(
                 let width;
                 let height;
                 if (!e) e = {};
-                const rot = viewer.state === 4 && viewer.popupRotation() % 180;
+                const rot = viewer.state === 4 && popupRotation() % 180;
                 if (mdownstart === true) mdownstart = false;
                 if (trg) {
                     savePointerPos(e);
@@ -977,7 +996,7 @@ export function createEventController(
                             : (winH - height) / 2) -
                         shift -
                         (dbox["mt"] ?? 0) +
-                        viewer.getCapHeight() / 2;
+                        getCapHeight() / 2;
                 }
                 if (e[2] !== undefined) {
                     width = Math.floor(e[2]);
@@ -1003,7 +1022,7 @@ export function createEventController(
                     }
                     viewer.BOX!.style.width = width + "px";
                     viewer.BOX!.style.height = height + "px";
-                    viewer.updateCaption(null, width, height);
+                    updateCaption(null, width, height);
                 }
                 if (posX !== null) {
                     viewer.BOX!.style.left = Math.floor(posX) + "px";
@@ -1011,7 +1030,7 @@ export function createEventController(
                 }
                 return;
             }
-            viewer.setCursorHint(e);
+            setCursorHint(e);
             if (!e) return;
             savePointerPos(e);
             if (
@@ -1055,7 +1074,7 @@ export function createEventController(
         },
 
         m_move_show: function () {
-            if (viewer.state > 2) viewer.show();
+            if (viewer.state > 2) show();
             timers.clear("m_move");
         },
 
@@ -1063,10 +1082,10 @@ export function createEventController(
             viewportDimensions();
             if (viewer.state < 3) return;
             if (!viewer.fullZm) {
-                viewer.show();
+                show();
             } else if (viewer.fullZm === 1) {
                 if (viewer.resizeMode) {
-                    viewer.resize(viewer.resizeMode);
+                    resize(viewer.resizeMode);
                 } else {
                     methods.m_move();
                 }
@@ -1074,7 +1093,7 @@ export function createEventController(
         },
 
         onBlur: function () {
-            viewer.setCursorHint(false);
+            setCursorHint(false);
         }
     };
 

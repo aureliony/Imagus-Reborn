@@ -32,7 +32,12 @@ type MediaActionViewer = Pick<
     | "EXTENSION"
     | "fullZm"
     | "galleryState"
-> & {
+>;
+
+interface MediaActionDeps {
+    _: (msg: string) => string;
+    cache: MediaCache;
+    timers: TimerRegistry;
     popupRotation(): number;
     setPlayerNaturalSize(): void;
     show(): void;
@@ -40,7 +45,7 @@ type MediaActionViewer = Pick<
     m_move(xyImg?: Array<number | boolean | null>): void;
     isVideo(): boolean;
     reset(): void;
-};
+}
 
 async function canvasToPng(
     el: HTMLImageElement | HTMLVideoElement,
@@ -171,7 +176,18 @@ export function createMediaActionHelpers(
     viewer: MediaActionViewer,
     win: Window,
     doc: Document,
-    { _, cache, timers }: { _: (msg: string) => string; cache: MediaCache; timers: TimerRegistry }
+    {
+        _,
+        cache,
+        timers,
+        popupRotation,
+        setPlayerNaturalSize,
+        show,
+        showMsg,
+        m_move,
+        isVideo,
+        reset
+    }: MediaActionDeps
 ) {
     const flip = function (ori?: boolean) {
         const el = viewer.CNT === viewer.VIDEOJS ? viewer.VID : viewer.CNT;
@@ -196,7 +212,7 @@ export function createMediaActionHelpers(
         const delta = typeof deg === "number" ? deg : deg ? 90 : -90;
         div.curdeg = ((((div.curdeg ?? 0) + delta) % 360) + 360) % 360;
         // a video turns inside its player instead, so the player's controls stay upright
-        const popupDegrees = viewer.popupRotation();
+        const popupDegrees = popupRotation();
         if (viewer.CAP && viewer.CAP.textContent && viewer.CAP.state !== 0) {
             viewer.CAP.style.display = popupDegrees ? "none" : "block";
         }
@@ -205,39 +221,34 @@ export function createMediaActionHelpers(
         if (viewer.VIDEOJS)
             viewer.VIDEOJS.dataset.rotate = String(viewer.CNT === viewer.VIDEOJS ? div.curdeg : 0);
         if (delta === 0) return;
-        const isVideo = viewer.CNT === viewer.VIDEOJS;
-        if (isVideo) viewer.setPlayerNaturalSize();
+        const isVideoPopup = viewer.CNT === viewer.VIDEOJS;
+        if (isVideoPopup) setPlayerNaturalSize();
         if (!viewer.fullZm) {
-            viewer.show();
-        } else if (isVideo && delta % 180) {
+            show();
+        } else if (isVideoPopup && delta % 180) {
             // a quarter turn reshapes a video's player, which keeps its zoom by swapping its size
-            viewer.m_move([
-                true,
-                null,
-                parseInt(div.style.height, 10),
-                parseInt(div.style.width, 10)
-            ]);
+            m_move([true, null, parseInt(div.style.height, 10), parseInt(div.style.width, 10)]);
         } else {
-            viewer.m_move();
+            m_move();
         }
     };
 
     const copyImg = async function () {
         try {
-            viewer.showMsg(_("COPY_IMG_START"));
+            showMsg(_("COPY_IMG_START"));
             let blob: Blob;
-            if (viewer.isVideo()) {
+            if (isVideo()) {
                 blob = await vidToPngBlob(viewer.VID as HTMLVideoElement, doc);
             } else {
                 blob = await imgToPngBlob(viewer.IMG as HTMLImageElement, doc);
             }
 
             await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
-            viewer.showMsg(_("COPY_IMG_DONE"));
+            showMsg(_("COPY_IMG_DONE"));
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             console.error("Failed to copy image: ", err);
-            viewer.showMsg(_("COPY_IMG_FAIL") + `: ${msg}`);
+            showMsg(_("COPY_IMG_FAIL") + `: ${msg}`);
         }
     };
 
@@ -245,7 +256,7 @@ export function createMediaActionHelpers(
         timers.clear("copy");
         if (typeof text !== "string" || !text) return;
         copyTextToClipboard(text, doc);
-        viewer.showMsg(_(String(msg)));
+        showMsg(_(String(msg)));
     };
 
     const copyUrls = function (e?: Event | null, caption?: boolean) {
@@ -271,8 +282,7 @@ export function createMediaActionHelpers(
 
     const getSrc = function (): string | undefined {
         const raw =
-            viewer.EXTENSION?.IFRAME?.src ||
-            (viewer.isVideo() ? viewer.PLAYER?.src() : viewer.CNT?.src);
+            viewer.EXTENSION?.IFRAME?.src || (isVideo() ? viewer.PLAYER?.src() : viewer.CNT?.src);
         return typeof raw === "string" ? raw : undefined;
     };
 
@@ -317,7 +327,7 @@ export function createMediaActionHelpers(
         }
         if (src) {
             src = src.replace(rgxHash, "");
-            if (viewer.isVideo() && viewer.PLAYER) {
+            if (isVideo() && viewer.PLAYER) {
                 src += "#imagus_time=" + Math.floor(viewer.PLAYER.currentTime());
             }
             const btn = e && "button" in e ? e.button : undefined;
@@ -355,12 +365,12 @@ export function createMediaActionHelpers(
                 Port.send({ cmd: "open", url: src, active: true });
             }
 
-            if (how !== "bg") viewer.reset();
+            if (how !== "bg") reset();
         }
     };
 
     async function download(msg?: DownloadMessage) {
-        if (!msg) viewer.showMsg(_("DOWNLOAD_START"));
+        if (!msg) showMsg(_("DOWNLOAD_START"));
         let src = msg?.url || getSrc();
 
         if (viewer.galleryState === 2) {
@@ -399,7 +409,7 @@ export function createMediaActionHelpers(
                 Port.send(msg);
             } catch (e) {
                 const errMsg = e instanceof Error ? e.message : String(e);
-                viewer.showMsg(_("DOWNLOAD_FAILED") + ": " + errMsg);
+                showMsg(_("DOWNLOAD_FAILED") + ": " + errMsg);
             }
         } else {
             const album = cache.getAlbum(viewer.TRG?.IMGS_album) || [];
@@ -448,7 +458,7 @@ export function createMediaActionHelpers(
                 viewer.CNT &&
                 "audio" in viewer.CNT &&
                 Boolean((viewer.CNT as { audio?: unknown }).audio);
-            const type = viewer.isVideo() ? "video" : hasAudio ? "audio" : "img";
+            const type = isVideo() ? "video" : hasAudio ? "audio" : "img";
             Port.send({
                 cmd: "download",
                 url: src,

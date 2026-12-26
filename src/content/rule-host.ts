@@ -17,7 +17,8 @@ export function createRuleHost(
     viewer: Pick<
         ViewerState,
         "node" | "TRG" | "CNT" | "DIV" | "IMG" | "VID" | "EXTENSION" | "cache"
-    > & {
+    >,
+    actions: {
         find(...args: unknown[]): unknown;
         album(...args: unknown[]): unknown;
         show(...args: unknown[]): unknown;
@@ -64,15 +65,15 @@ export function createRuleHost(
             viewer.EXTENSION = v;
         },
         stack: viewer.cache.asLegacyStack(),
-        find: (...args: unknown[]) => viewer.find(...args),
-        album: (...args: unknown[]) => viewer.album(...args),
-        show: (...args: unknown[]) => viewer.show(...args),
-        set: (...args: unknown[]) => viewer.set(...args),
-        createCAP: (...args: unknown[]) => viewer.createCAP(...args),
-        prepareCaption: (...args: unknown[]) => viewer.prepareCaption(...args),
-        updateCaption: (...args: unknown[]) => viewer.updateCaption(...args),
-        onMessage: (...args: unknown[]) => viewer.onMessage(...args),
-        _preload: (...args: unknown[]) => viewer._preload(...args)
+        find: (...args: unknown[]) => actions.find(...args),
+        album: (...args: unknown[]) => actions.album(...args),
+        show: (...args: unknown[]) => actions.show(...args),
+        set: (...args: unknown[]) => actions.set(...args),
+        createCAP: (...args: unknown[]) => actions.createCAP(...args),
+        prepareCaption: (...args: unknown[]) => actions.prepareCaption(...args),
+        updateCaption: (...args: unknown[]) => actions.updateCaption(...args),
+        onMessage: (...args: unknown[]) => actions.onMessage(...args),
+        _preload: (...args: unknown[]) => actions._preload(...args)
     };
 
     const host = new Proxy(api, {

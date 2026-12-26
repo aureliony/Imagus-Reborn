@@ -8,6 +8,8 @@ interface CursorDeps {
     isDisabled(): boolean;
     getElementFromPoint(x: number, y: number): Element | null;
     getWinSize(): [number, number];
+    create(): void;
+    shouldScroll(e: Event | null, target: Element | null): number;
 }
 
 /**
@@ -28,13 +30,10 @@ export function createCursorMethods(
         | "galleryState"
         | "lastTRGStyle"
         | "lastEvent"
-    > & {
-        create(): void;
-        shouldScroll(e: Event | null, target: Element | null): number;
-    },
+    >,
     win: Window,
     doc: Document,
-    { isDisabled, getElementFromPoint, getWinSize }: CursorDeps
+    { isDisabled, getElementFromPoint, getWinSize, create, shouldScroll }: CursorDeps
 ) {
     return {
         HD_cursor: function (reset?: boolean) {
@@ -71,7 +70,7 @@ export function createCursorMethods(
                 if (viewer.CUR) viewer.CUR.textContent = "";
                 return;
             }
-            viewer.create();
+            create();
             if (!viewer.CUR) return;
 
             const [winW, winH] = getWinSize();
@@ -124,7 +123,7 @@ export function createCursorMethods(
                     if (!viewer.CUR.classList.contains("key")) viewer.CUR.classList.add("show");
                 }
             } else {
-                const scroll = viewer.shouldScroll(activeEv, target);
+                const scroll = shouldScroll(activeEv, target);
                 if (scroll === 0 && !viewer.fullZm) {
                     viewer.CUR.classList.remove("show");
                     return;

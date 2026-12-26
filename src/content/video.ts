@@ -1,7 +1,7 @@
 "use strict";
 
 import { cfg } from "../common/app.ts";
-import type { VideoJsPlayer, VideoSource, VideoSourceInput } from "../types/viewer.ts";
+import type { VideoJsPlayer, VideoSource } from "../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
     return (
@@ -230,24 +230,26 @@ export function registerManualQualityButton(
 interface VideoViewer {
     onVideojsReady: (() => void) | null;
     CNT: HTMLElement | null;
-    VIDEOJS: HTMLElement & {
-        IMGS_src?: string;
-        player?: VideoJsLikePlayer;
-        videoSize?: [number, number];
-        naturalWidth: number;
-        naturalHeight: number;
-    };
-    PLAYER: VideoJsLikePlayer;
+    VIDEOJS:
+        | (HTMLElement & {
+              IMGS_src?: string;
+              player?: VideoJsPlayer | VideoJsLikePlayer;
+              videoSize?: [number, number];
+              naturalWidth: number;
+              naturalHeight: number;
+          })
+        | null;
+    PLAYER: VideoJsPlayer | VideoJsLikePlayer | null;
     manualQualityBtn?: {
-        setSources: (sources: VideoSourceInput[], url: string | null) => void;
-        hide: () => void;
+        setSources: (sources: VideoSource[], url: string | null) => void;
+        hide?: () => void;
     };
     videojsLoading: boolean;
-    VID: HTMLVideoElement;
-    DIV: HTMLElement & { curdeg: number };
+    VID: HTMLElement | null;
+    DIV: (HTMLElement & { curdeg?: number }) | null;
     TRG:
         | (HTMLElement & {
-              IMGS_MEDIA?: HTMLVideoElement;
+              IMGS_MEDIA?: boolean | { src?: string } | HTMLVideoElement;
               muted?: boolean;
               volume?: number;
               duration?: number;
@@ -255,13 +257,6 @@ interface VideoViewer {
               pause?: () => void;
           })
         | null;
-    setPlayerSize: (width?: number, height?: number) => void;
-    setPlayerNaturalSize: (width?: number, height?: number) => void;
-    onWinResize: () => void;
-    show: (flag?: boolean) => void;
-    content_onready: (e?: Event) => void;
-    content_onerror: (e?: Event) => void;
-    updateCaption: (e?: Event) => void;
 }
 
 interface VideoJsLikePlayer {
@@ -271,7 +266,7 @@ interface VideoJsLikePlayer {
         rate: number;
         muted: boolean;
     } | null;
-    _manualSources?: VideoSourceInput[];
+    _manualSources?: VideoSource[];
     _isAudio?: boolean;
     cache_: { inactivityTimeout?: number };
     src: (arg: { src: string; type?: string }) => void;
@@ -322,17 +317,28 @@ export function createVideoMethods(
     viewer: VideoViewer,
     {
         injectCss,
-        injectJs
+        injectJs,
+        onWinResize,
+        show,
+        content_onready,
+        content_onerror,
+        updateCaption
     }: {
         injectCss: (file?: string, text?: string, inHead?: boolean) => Promise<void>;
         injectJs: (file: string) => Promise<void>;
+        onWinResize: () => void;
+        show: (flag?: boolean) => void;
+        content_onready: (e?: Event) => void;
+        content_onerror: (e?: Event) => void;
+        updateCaption: (e?: Event) => void;
     }
 ) {
-    return {
-        openVideojs: async function (src: string, sources: VideoSourceInput[] = []) {
+    const videoMethods = {
+        openVideojs: async function (src: string, sources: VideoSource[] = []) {
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
             viewer.onVideojsReady = () => {
                 viewer.onVideojsReady = null;
+                if (!viewer.VIDEOJS || !viewer.PLAYER) return;
                 viewer.CNT = viewer.VIDEOJS;
                 viewer.VIDEOJS.IMGS_src = src;
                 const cleanUrl = src.split("#")[0];
@@ -355,7 +361,7 @@ export function createVideoMethods(
             }
             viewer.videojsLoading = true;
 
-            viewer.VID.style.display = "";
+            if (viewer.VID) viewer.VID.style.display = "";
             injectCss("lib/videojs_mod.css");
             try {
                 await injectJs("lib/videojs_mod.js");
@@ -402,12 +408,14 @@ export function createVideoMethods(
             // videojs.log.level('all');
             videojs.log.history.disable();
             videojs(viewer.VID, playerOptions, () => {
-                viewer.VIDEOJS = viewer.VID.parentElement as VideoViewer["VIDEOJS"];
-                viewer.PLAYER = (videojs.getPlayer(viewer.VID) ||
-                    viewer.VIDEOJS.player) as unknown as VideoJsLikePlayer;
-                viewer.setPlayerSize(400, 300);
-                const qLevels = viewer.PLAYER.qualityLevels();
-                const mqSelector = viewer.PLAYER.maxQualitySelector({
+                const videojsEl = viewer.VID?.parentElement as VideoViewer["VIDEOJS"];
+                const player = (videojs.getPlayer(viewer.VID!) ||
+                    videojsEl?.player) as unknown as VideoJsLikePlayer;
+                viewer.VIDEOJS = videojsEl;
+                viewer.PLAYER = player;
+                videoMethods.setPlayerSize(400, 300);
+                const qLevels = player.qualityLevels();
+                const mqSelector = player.maxQualitySelector({
                     autoLabel: "Auto ",
                     disableAuto: true,
                     displayMode: 1,
@@ -421,12 +429,12 @@ export function createVideoMethods(
                     videojs,
                     qLevels,
                     (source: VideoSource) => {
-                        viewer.VIDEOJS.IMGS_src = source.raw;
+                        if (videojsEl) videojsEl.IMGS_src = source.raw;
                     }
                 );
                 if (qualityBtnName) {
-                    const insertIdx = Math.max(0, viewer.PLAYER.controlBar.children().length - 1);
-                    viewer.manualQualityBtn = viewer.PLAYER.controlBar.addChild(
+                    const insertIdx = Math.max(0, player.controlBar.children().length - 1);
+                    viewer.manualQualityBtn = player.controlBar.addChild(
                         qualityBtnName,
                         {},
                         insertIdx
@@ -434,43 +442,47 @@ export function createVideoMethods(
                 }
 
                 const setSize = (width: number, height: number) => {
-                    if (!viewer.PLAYER.isFullscreen() && width && height) {
-                        viewer.setPlayerSize(width, height);
+                    if (!player.isFullscreen() && width && height) {
+                        videoMethods.setPlayerSize(width, height);
                     }
                 };
 
-                viewer.PLAYER.on("loadstart", () => {
-                    viewer.show(true);
-                    if (!viewer.PLAYER._qualitySwitch) {
-                        viewer.PLAYER.muted(false);
+                player.on("loadstart", () => {
+                    show(true);
+                    if (!player._qualitySwitch) {
+                        player.muted(false);
                     }
                 });
 
-                viewer.PLAYER.on("loadedmetadata", (e: Event) => {
+                player.on("loadedmetadata", (e: Event) => {
                     // select original audio
-                    for (let aud of viewer.PLAYER.audioTracks()?.tracks_ || []) {
+                    for (let aud of player.audioTracks()?.tracks_ || []) {
                         if (aud?.id?.toLowerCase().includes("original")) {
                             aud.enabled = true;
                             break;
                         }
                     }
 
-                    const sw = viewer.PLAYER._qualitySwitch;
+                    const sw = player._qualitySwitch;
                     if (sw) {
-                        viewer.PLAYER._qualitySwitch = null;
-                        viewer.PLAYER.muted(sw.muted);
-                        viewer.PLAYER.playbackRate(sw.rate);
-                        if (sw.time > 0) viewer.PLAYER.currentTime(sw.time);
-                        if (sw.paused) viewer.PLAYER.pause();
-                        else viewer.PLAYER.play()?.catch?.(() => {});
+                        player._qualitySwitch = null;
+                        player.muted(sw.muted);
+                        player.playbackRate(sw.rate);
+                        if (sw.time > 0) player.currentTime(sw.time);
+                        if (sw.paused) player.pause();
+                        else player.play()?.catch?.(() => {});
                     } else {
                         if (cfg.hz.mediaLoop === "default") {
-                            viewer.PLAYER.loop(viewer.PLAYER.duration() < 60);
+                            player.loop(player.duration() < 60);
                         }
 
+                        const imgsMedia =
+                            viewer.TRG?.IMGS_MEDIA && typeof viewer.TRG.IMGS_MEDIA === "object"
+                                ? (viewer.TRG.IMGS_MEDIA as HTMLVideoElement)
+                                : null;
                         const vid =
-                            viewer.TRG?.IMGS_MEDIA?.nodeName === "VIDEO"
-                                ? viewer.TRG.IMGS_MEDIA
+                            imgsMedia?.nodeName === "VIDEO"
+                                ? imgsMedia
                                 : viewer.TRG?.nodeName === "VIDEO"
                                   ? viewer.TRG
                                   : null;
@@ -482,65 +494,57 @@ export function createVideoMethods(
                             const totalTime = vid.duration || 0;
                             let curTime = vid.currentTime || 0;
                             curTime = curTime < totalTime * 0.9 ? curTime : 0;
-                            viewer.PLAYER.currentTime(curTime);
+                            player.currentTime(curTime);
                         }
                     }
 
-                    viewer.content_onready(e);
-                    viewer.updateCaption(e);
+                    content_onready(e);
+                    updateCaption(e);
 
-                    viewer.PLAYER._isAudio = viewer.PLAYER.videoHeight() === 0;
-                    viewer.PLAYER.audioPosterMode(viewer.PLAYER._isAudio);
-                    viewer.PLAYER.poster(
-                        !viewer.PLAYER._isAudio
+                    player._isAudio = player.videoHeight() === 0;
+                    player.audioPosterMode(player._isAudio);
+                    player.poster(
+                        !player._isAudio
                             ? ""
                             : `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`
                     );
-                    const controlsTimeout = viewer.PLAYER._isAudio
-                        ? 0
-                        : (cfg.hz.hideControlsDelay ?? 0);
-                    viewer.PLAYER.controls(
-                        viewer.PLAYER._isAudio || (cfg.hz.hideControlsDelay ?? 0) >= 0
-                    );
-                    viewer.PLAYER.options({
+                    const controlsTimeout = player._isAudio ? 0 : (cfg.hz.hideControlsDelay ?? 0);
+                    player.controls(player._isAudio || (cfg.hz.hideControlsDelay ?? 0) >= 0);
+                    player.options({
                         inactivityTimeout: controlsTimeout
                     });
-                    viewer.PLAYER.cache_.inactivityTimeout = controlsTimeout;
-                    viewer.PLAYER.userActive(false);
+                    player.cache_.inactivityTimeout = controlsTimeout;
+                    player.userActive(false);
                 });
 
-                viewer.PLAYER.on("error", viewer.content_onerror);
+                player.on("error", content_onerror);
 
                 qLevels.on("change", () => {
-                    if (qLevels.length > 0) viewer.manualQualityBtn?.hide();
+                    if (qLevels.length > 0) viewer.manualQualityBtn?.hide?.();
                     const level = qLevels[qLevels.selectedIndex];
                     if (level) setSize(level.width, level.height);
                 });
 
-                viewer.PLAYER.on("playing", () => {
-                    viewer.PLAYER.controls(
-                        viewer.PLAYER._isAudio || (cfg.hz.hideControlsDelay ?? 0) >= 0
-                    );
-                    viewer.PLAYER.options({
-                        inactivityTimeout: viewer.PLAYER._isAudio
-                            ? 0
-                            : (cfg.hz.hideControlsDelay ?? 0)
+                player.on("playing", () => {
+                    player.controls(player._isAudio || (cfg.hz.hideControlsDelay ?? 0) >= 0);
+                    player.options({
+                        inactivityTimeout: player._isAudio ? 0 : (cfg.hz.hideControlsDelay ?? 0)
                     });
-                    viewer.PLAYER.userActive(true);
+                    player.userActive(true);
                 });
 
-                viewer.PLAYER.on("pause", () => {
-                    viewer.PLAYER.controls(true);
+                player.on("pause", () => {
+                    player.controls(true);
                 });
 
-                viewer.PLAYER.on("resize", () => {
-                    const vWidth = viewer.PLAYER.videoWidth();
-                    const vHeight = viewer.PLAYER.videoHeight();
-                    viewer.PLAYER.width(vWidth);
-                    viewer.PLAYER.height(vHeight);
+                player.on("resize", () => {
+                    const vWidth = player.videoWidth();
+                    const vHeight = player.videoHeight();
+                    player.width(vWidth);
+                    player.height(vHeight);
                     setSize(vWidth, vHeight);
                 });
-                viewer.PLAYER.on("fullscreenchange", () => {
+                player.on("fullscreenchange", () => {
                     if (mqSelector.selectedIndexPrevious === undefined) {
                         mqSelector.selectedIndexPrevious = mqSelector.selectedIndex;
                         mqSelector.options.disableAuto = false;
@@ -550,9 +554,9 @@ export function createVideoMethods(
                         delete mqSelector.selectedIndexPrevious;
                     }
                 });
-                viewer.PLAYER.on("timeupdate", viewer.updateCaption);
+                player.on("timeupdate", updateCaption);
 
-                viewer.PLAYER.volume((cfg.hz.mediaVolume ?? 100) / 100);
+                player.volume((cfg.hz.mediaVolume ?? 100) / 100);
 
                 viewer.videojsLoading = false;
                 viewer.onVideojsReady?.();
@@ -560,29 +564,33 @@ export function createVideoMethods(
         },
 
         setPlayerSize: function (width?: number, height?: number) {
-            viewer.setPlayerNaturalSize(
+            if (!viewer.PLAYER) return;
+            videoMethods.setPlayerNaturalSize(
                 width || viewer.PLAYER.videoWidth(),
                 height || viewer.PLAYER.videoHeight()
             );
-            viewer.onWinResize();
+            onWinResize();
         },
 
         // Gives the player the video's size for layout, turned with the video, so the pop-up takes
         // the shape of the picture as shown.  Without a size, it reuses the last one.
         setPlayerNaturalSize: function (width?: number, height?: number) {
-            if (width && height) viewer.VIDEOJS.videoSize = [width, height];
-            const [videoWidth, videoHeight] = viewer.VIDEOJS.videoSize ?? [
-                viewer.VIDEOJS.naturalWidth,
-                viewer.VIDEOJS.naturalHeight
+            const videojsEl = viewer.VIDEOJS;
+            if (!videojsEl) return;
+            if (width && height) videojsEl.videoSize = [width, height];
+            const [videoWidth, videoHeight] = videojsEl.videoSize ?? [
+                videojsEl.naturalWidth,
+                videojsEl.naturalHeight
             ];
-            const isQuarterTurn = viewer.DIV.curdeg % 180 !== 0;
-            viewer.VIDEOJS.naturalWidth = isQuarterTurn ? videoHeight : videoWidth;
-            viewer.VIDEOJS.naturalHeight = isQuarterTurn ? videoWidth : videoHeight;
+            const isQuarterTurn = (viewer.DIV?.curdeg ?? 0) % 180 !== 0;
+            videojsEl.naturalWidth = isQuarterTurn ? videoHeight : videoWidth;
+            videojsEl.naturalHeight = isQuarterTurn ? videoWidth : videoHeight;
         },
 
         // How far the pop-up itself is turned: a video turns inside its player instead.
         popupRotation: function () {
-            return viewer.VIDEOJS && viewer.CNT === viewer.VIDEOJS ? 0 : viewer.DIV.curdeg;
+            return viewer.VIDEOJS && viewer.CNT === viewer.VIDEOJS ? 0 : (viewer.DIV?.curdeg ?? 0);
         }
     };
+    return videoMethods;
 }

@@ -45,12 +45,7 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
         TRG: { IMGS_SVG: true },
         IMG: { src: "https://example.com/missing.svg" },
         CNT: { naturalWidth: 400, naturalHeight: 300 },
-        DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 },
-        popupRotation: () => 0,
-        getCapHeight: () => 0,
-        m_move: (args) => {
-            moved = args;
-        }
+        DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 }
     };
     const methods = createFullzoomMethods(
         viewer,
@@ -62,7 +57,12 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
             getMdownstart: () => null,
             setMdownstart: () => {},
             viewportDimensions: () => {},
-            getWinSize: () => [1280, 720]
+            getWinSize: () => [1280, 720],
+            popupRotation: () => 0,
+            getCapHeight: () => 0,
+            m_move: (args) => {
+                moved = args;
+            }
         }
     );
     assert.doesNotThrow(() => methods.resize(RESIZE_MODE.ZOOMLOCK));
