@@ -36,22 +36,24 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
     const { RESIZE_MODE } = await import("../src/content/utils.ts");
 
     let moved;
-    const viewer = {
-        state: 4,
-        fullZm: 1,
-        resizeMode: RESIZE_MODE.ZOOMLOCK,
-        TRG: { IMGS_SVG: true },
-        IMG: { src: "https://example.com/missing.svg" },
-        CNT: { naturalWidth: 400, naturalHeight: 300 },
-        DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 },
-        popupRotation: () => 0,
-        getCapHeight: () => 0,
-        m_move: (args) => {
-            moved = args;
+    const slices = {
+        dom: {
+            IMG: { src: "https://example.com/missing.svg" },
+            CNT: { naturalWidth: 400, naturalHeight: 300 }
+        },
+        hover: {
+            TRG: { IMGS_SVG: true }
+        },
+        media: {},
+        popup: {
+            state: 4,
+            fullZm: 1,
+            resizeMode: RESIZE_MODE.ZOOMLOCK,
+            DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 }
         }
     };
     const methods = createFullzoomMethods(
-        viewer,
+        slices,
         {},
         {},
         {
@@ -59,7 +61,12 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
             getMdownstart: () => null,
             setMdownstart: () => {},
             viewportDimensions: () => {},
-            getWinSize: () => [1280, 720]
+            getWinSize: () => [1280, 720],
+            popupRotation: () => 0,
+            getCapHeight: () => 0,
+            m_move: (args) => {
+                moved = args;
+            }
         }
     );
     assert.doesNotThrow(() => methods.resize(RESIZE_MODE.ZOOMLOCK));

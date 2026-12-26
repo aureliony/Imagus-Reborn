@@ -109,22 +109,19 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
         const { setCfg } = await import("../src/common/app.ts");
         setCfg(globalThis.cfg);
 
-        const sizes = [];
-        const viewer = {
-            VID: { style: {}, parentElement: {} },
-            DIV: { curdeg: 0 },
-            setPlayerSize(w, h) {
-                sizes.push([w, h]);
-            },
+        const slices = {
+            dom: { VID: { style: {}, parentElement: {} }, DIV: { curdeg: 0 } },
+            hover: {},
+            media: {}
+        };
+        const methods = createVideoMethods(slices, {
+            injectCss: () => {},
+            injectJs: async () => {},
             content_onready() {},
             content_onerror() {},
             updateCaption() {},
             onWinResize() {},
             show() {}
-        };
-        const methods = createVideoMethods(viewer, {
-            injectCss: () => {},
-            injectJs: async () => {}
         });
         await methods.openVideojs("https://example.com/v.m3u8");
 

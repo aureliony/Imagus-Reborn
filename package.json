@@ -12,7 +12,8 @@
         "lint": "oxlint .",
         "lint:fix": "oxlint --fix .",
         "format": "oxfmt --write .",
-        "format:check": "oxfmt --check ."
+        "format:check": "oxfmt --check .",
+        "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm test"
     },
     "dependencies": {
         "@videojs/http-streaming": "3.17.6",

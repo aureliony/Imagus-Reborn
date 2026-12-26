@@ -23,20 +23,29 @@ test("updateCaption reads natural dimensions for SVG media", async () => {
         lastChild: textEl
     };
     const cnt = { naturalWidth: 320, naturalHeight: 240, offsetHeight: 240 };
-    const viewer = {
-        CAP: cap,
-        CNT: cnt,
-        IFR: {},
-        IMG: { src: "https://example.com/missing.svg" },
-        TRG: { IMGS_SVG: true },
-        VIDEOJS: {},
-        cache: createMediaCache(),
-        palette: { wh_fg: "white", wh_fg_hd: "cyan" },
-        galleryState: 0,
-        popupRotation: () => 0
+    const slices = {
+        dom: {
+            CAP: cap,
+            CNT: cnt,
+            IMG: { src: "https://example.com/missing.svg" },
+            VIDEOJS: {}
+        },
+        hover: {
+            TRG: { IMGS_SVG: true }
+        },
+        media: {},
+        popup: {
+            palette: { wh_fg: "white", wh_fg_hd: "cyan" },
+            galleryState: 0
+        }
     };
 
-    const methods = createCaptionMethods(viewer, {}, {}, { cache, timers });
+    const methods = createCaptionMethods(
+        slices,
+        {},
+        {},
+        { cache, timers, create: () => {}, popupRotation: () => 0, show: () => {} }
+    );
     assert.doesNotThrow(() => methods.updateCaption());
     assert.equal(sizeEl.textContent, "320×240");
 });
@@ -49,31 +58,37 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     const { createCaptionMethods } = await import("../src/content/caption.ts");
     const { createMediaCache } = await import("../src/content/cache.ts");
     const { createTimerRegistry } = await import("../src/content/timers.ts");
-    const deps = { cache: createMediaCache(), timers: createTimerRegistry() };
+    const nullDeps = {
+        cache: createMediaCache(),
+        timers: createTimerRegistry(),
+        create: () => {},
+        popupRotation: () => 0,
+        show: () => {}
+    };
 
-    const nullPVI = { CAP: null, CAP_TIME: null };
-    const nullMethods = createCaptionMethods(nullPVI, {}, {}, deps);
+    const nullSlices = { dom: { CAP: null, CAP_TIME: null }, hover: {}, media: {}, popup: {} };
+    const nullMethods = createCaptionMethods(nullSlices, {}, {}, nullDeps);
     assert.doesNotThrow(() => nullMethods.hideCaption({ resetBadge: true, resetTime: true }));
     assert.doesNotThrow(() => nullMethods.toggleCaptionWrap());
     assert.equal(nullMethods.cycleCaptionState(), false);
 
-    let updated = 0;
     let shown = 0;
     const badge = { style: { display: "inline-block" } };
     const cap = { state: 1, style: { display: "block", whiteSpace: "nowrap" }, children: [badge] };
     const capTime = { style: { display: "inline-block" } };
-    const viewer = {
-        CAP: cap,
-        CAP_TIME: capTime,
-        updateCaption: () => {
-            updated++;
-        },
+    const slices = {
+        dom: { CAP: cap, CAP_TIME: capTime },
+        hover: {},
+        media: {},
+        popup: {}
+    };
+    const deps = {
+        ...nullDeps,
         show: () => {
             shown++;
         }
     };
-    const methods = createCaptionMethods(viewer, {}, {}, deps);
-    viewer.hideCaption = methods.hideCaption;
+    const methods = createCaptionMethods(slices, {}, {}, deps);
 
     methods.hideCaption({ resetBadge: true, resetTime: true });
     assert.equal(cap.style.display, "none");
@@ -89,6 +104,5 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     assert.equal(cap.state, 0);
     assert.equal(methods.cycleCaptionState(), true);
     assert.equal(cap.state, 1);
-    assert.equal(updated, 2);
     assert.equal(shown, 2);
 });

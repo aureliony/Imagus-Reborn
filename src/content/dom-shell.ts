@@ -1,6 +1,6 @@
 "use strict";
 
-import { buildNodes, Port, cfg, sendRuntimeMessage } from "../common/app.ts";
+import { buildNodes, Port, cfg, sendCommand, sendRuntimeMessage } from "../common/app.ts";
 import { pdsp } from "./utils.ts";
 
 /**
@@ -18,30 +18,6 @@ interface DomShellDeps {
     copyUrls(e?: Event | null, caption?: boolean): void;
     openTab(e?: Event | null, how?: string): void;
     download(): void;
-}
-
-export interface DomShellViewer {
-    ROOT: HTMLElement;
-    DIV: HTMLElement & { curdeg: number; opacity?: string; cursor_hide?: () => void };
-    VID: HTMLVideoElement;
-    IMG: HTMLImageElement & { IMGS_?: boolean; IMGS_c?: boolean | string | string[] };
-    CNT: HTMLElement;
-    LDR: HTMLImageElement;
-    CUR: HTMLElement;
-    HVR: HTMLElement;
-    GLR: HTMLElement;
-    MSG: HTMLElement;
-    TBAR: HTMLElement;
-    HLP: HTMLAnchorElement;
-    PREVIEW: HTMLElement;
-    POSTVIEW: HTMLElement;
-    VIDEOJS: HTMLElement;
-    DBOX: Record<string, number>;
-    anim: { maxDelay: number; css?: string; [key: string]: number | string | undefined };
-    wh: { curW: number; curH: number; ldrW: number; ldrH: number };
-    state: number;
-    iFrame?: boolean;
-    resizeMode?: string;
     gallery(): void;
     runShortcutAction(action: string): void;
     toggleFullscreen(): void;
@@ -53,19 +29,65 @@ export interface DomShellViewer {
     createCAP(): void;
     galleryClick: EventListener;
     reset(): void;
-    [key: string]: unknown;
+}
+
+export interface DomShellViewer {
+    dom: {
+        ROOT: HTMLElement | null;
+        DIV: (HTMLElement & { curdeg?: number; opacity?: string; cursor_hide?: () => void }) | null;
+        VID: HTMLElement | null;
+        IMG: (HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean | string | string[] }) | null;
+        CNT: HTMLElement | null;
+        LDR: HTMLElement | null;
+        CUR: HTMLElement | null;
+        HVR: HTMLElement | null;
+        GLR: HTMLElement | null;
+        MSG: HTMLElement | null;
+        TBAR: HTMLElement | null;
+        HLP: HTMLElement | null;
+        PREVIEW: HTMLElement | null;
+        POSTVIEW: HTMLElement | null;
+        VIDEOJS: HTMLElement | null;
+    };
+    popup: {
+        DBOX: Record<string, number | undefined> | undefined;
+        anim: { maxDelay: number; css?: string; [key: string]: number | string | undefined };
+        wh: { curW: number; curH: number; ldrW: number; ldrH: number };
+        state: number;
+        iFrame?: boolean;
+        resizeMode?: string;
+    };
 }
 
 export function createDomShell(
-    viewer: DomShellViewer,
+    slices: DomShellViewer,
     win: Window,
     doc: Document,
-    { _, timers, rotate, copyImg, copyUrls, openTab, download }: DomShellDeps
+    {
+        _,
+        timers,
+        rotate,
+        copyImg,
+        copyUrls,
+        openTab,
+        download,
+        gallery,
+        runShortcutAction,
+        toggleFullscreen,
+        content_onerror,
+        content_onload,
+        isVideo,
+        setCursorHint,
+        resize,
+        createCAP,
+        galleryClick,
+        reset
+    }: DomShellDeps
 ) {
     async function injectCss(file?: string, text?: string, inHead?: boolean) {
         let css = "";
         if (file) {
-            const loaded = await sendRuntimeMessage({ cmd: "get_file", file });
+            const loaded = await sendCommand({ cmd: "get_file", file });
             css = typeof loaded === "string" ? loaded : "";
         }
         if (text) {
@@ -77,29 +99,27 @@ export function createDomShell(
         if (inHead) {
             doc.head.appendChild(style);
         } else {
-            viewer.ROOT?.shadowRoot?.appendChild(style);
+            slices.dom.ROOT?.shadowRoot?.appendChild(style);
         }
     }
 
     async function injectJs(file: string) {
-        const code = await sendRuntimeMessage({ cmd: "get_file", file });
+        const code = await sendCommand({ cmd: "get_file", file });
         if (typeof code !== "string" || !code) return;
         Function(code)();
     }
 
     function transitionOnce() {
-        if (!viewer.DIV) return;
-        viewer.DIV.classList.add("transition-all");
-        timers.setTimeout(
-            "transitionOnce",
-            () => viewer.DIV.classList.remove("transition-all"),
-            100
-        );
+        const div = slices.dom.DIV;
+        if (!div) return;
+        div.classList.add("transition-all");
+        timers.setTimeout("transitionOnce", () => div.classList.remove("transition-all"), 100);
     }
 
     function computeStyles() {
-        const div = viewer.DIV!;
-        viewer.DBOX = {};
+        const div = slices.dom.DIV;
+        if (!div) return;
+        slices.popup.DBOX = {};
         div.style.border = "";
         div.style.boxShadow = "";
 
@@ -126,17 +146,17 @@ export function createDomShell(
         let metricKey: string;
         for (const shortKey in boxPropMap) {
             const metricValue = parseInt(style[boxPropMap[shortKey]], 10);
-            if (shortKey[0] === "m") viewer.DBOX[shortKey] = metricValue;
+            if (shortKey[0] === "m") slices.popup.DBOX[shortKey] = metricValue;
             if (shortKey[1] === "t" || shortKey[1] === "b") {
                 metricKey = shortKey[1] + (shortKey[0] === "p" ? "p" : "bm");
-                viewer.DBOX[metricKey] = (viewer.DBOX[metricKey] || 0) + metricValue;
+                slices.popup.DBOX[metricKey] = (slices.popup.DBOX[metricKey] || 0) + metricValue;
             }
             metricKey =
                 (shortKey[1] === "l" || shortKey[1] === "r" ? "w" : "h") +
                 (shortKey[0] === "m" ? "m" : "pb");
-            viewer.DBOX[metricKey] = (viewer.DBOX[metricKey] || 0) + metricValue;
+            slices.popup.DBOX[metricKey] = (slices.popup.DBOX[metricKey] || 0) + metricValue;
         }
-        viewer.anim = {
+        slices.popup.anim = {
             maxDelay: 0
         };
         const prop = "transition";
@@ -146,25 +166,25 @@ export function createDomShell(
                 style[prop + "Property"].split(sep),
                 style[prop + "Duration"].replace(/initial/g, "0s").split(sep)
             ];
-            viewer.anim.css = style[prop] || div.style[prop];
+            slices.popup.anim.css = style[prop] || div.style[prop];
             ["opacity", "left", "top", "width", "height"].forEach(function (el) {
                 const idx = parts[0].indexOf(el),
                     val = parseFloat(parts[1][idx]) * 1e3;
                 if (val > 0 && idx > -1) {
-                    viewer.anim[el] = val;
-                    if (val > viewer.anim.maxDelay) viewer.anim.maxDelay = val;
+                    slices.popup.anim[el] = val;
+                    if (val > slices.popup.anim.maxDelay) slices.popup.anim.maxDelay = val;
                     if (el === "opacity" && style.opacity)
                         div.opacity = "" + Math.max(0.01, Number(style.opacity));
                 }
             });
         }
 
-        let elemStyle = win.getComputedStyle(viewer.CUR!);
-        viewer.wh.curW = parseInt(elemStyle.width, 10) || viewer.wh.curW;
-        viewer.wh.curH = parseInt(elemStyle.height, 10) || viewer.wh.curH;
-        elemStyle = win.getComputedStyle(viewer.LDR!);
-        viewer.wh.ldrW = parseInt(elemStyle.width, 10) || viewer.wh.ldrW;
-        viewer.wh.ldrH = parseInt(elemStyle.height, 10) || viewer.wh.ldrH;
+        let elemStyle = win.getComputedStyle(slices.dom.CUR!);
+        slices.popup.wh.curW = parseInt(elemStyle.width, 10) || slices.popup.wh.curW;
+        slices.popup.wh.curH = parseInt(elemStyle.height, 10) || slices.popup.wh.curH;
+        elemStyle = win.getComputedStyle(slices.dom.LDR!);
+        slices.popup.wh.ldrW = parseInt(elemStyle.width, 10) || slices.popup.wh.ldrW;
+        slices.popup.wh.ldrH = parseInt(elemStyle.height, 10) || slices.popup.wh.ldrH;
     }
 
     function tbarClick(event: Event) {
@@ -179,16 +199,16 @@ export function createDomShell(
 
         switch (action) {
             case "hide":
-                viewer.TBAR.style.display = "none";
+                if (slices.dom.TBAR) slices.dom.TBAR.style.display = "none";
                 break;
             case "gallery":
-                viewer.gallery();
+                gallery();
                 break;
             case "download":
                 download();
                 break;
             case "goto":
-                viewer.runShortcutAction("album.jump");
+                runShortcutAction("album.jump");
                 break;
             case "preferences":
                 Port.send({ cmd: "options" });
@@ -197,7 +217,7 @@ export function createDomShell(
                 rotate(true);
                 break;
             case "fullscreen":
-                viewer.toggleFullscreen();
+                toggleFullscreen();
                 break;
             case "open":
                 openTab(event);
@@ -218,110 +238,130 @@ export function createDomShell(
     }
 
     function create() {
-        if (viewer.DIV || viewer.state < 0) return;
+        if (slices.dom.DIV || slices.popup.state < 0) return;
 
-        viewer.ROOT = doc.createElement("div");
-        viewer.ROOT.classList.add("imagus");
-        viewer.ROOT.attachShadow({ mode: "open" });
-        viewer.ROOT.style.display = "none";
-        doc.documentElement.appendChild(viewer.ROOT);
+        const root = doc.createElement("div");
+        slices.dom.ROOT = root;
+        root.classList.add("imagus");
+        const docEl = root.attachShadow({ mode: "open" });
+        root.style.display = "none";
+        doc.documentElement.appendChild(root);
 
-        viewer.HLP = doc.createElement("a");
-        viewer.DIV = doc.createElement("div") as DomShellViewer["DIV"];
-        viewer.VID = doc.createElement("video");
-        viewer.IMG = doc.createElement("img") as DomShellViewer["IMG"];
-        viewer.CNT = viewer.IMG;
-        viewer.LDR = viewer.IMG.cloneNode(false) as HTMLImageElement;
-        viewer.CUR = doc.createElement("div");
-        viewer.HVR = doc.createElement("div");
-        viewer.GLR = doc.createElement("div");
-        viewer.MSG = doc.createElement("div");
-        viewer.PREVIEW = doc.createElement("div");
-        viewer.POSTVIEW = doc.createElement("div");
-        viewer.DIV.IMGS_ =
-            viewer.DIV.IMGS_c =
-            viewer.VID.IMGS_ =
-            viewer.VID.IMGS_c =
-            viewer.IMG.IMGS_ =
-            viewer.IMG.IMGS_c =
+        const hlp = doc.createElement("a");
+        const div = doc.createElement("div") as HTMLElement & {
+            curdeg: number;
+            opacity?: string;
+            cursor_hide?: () => void;
+        };
+        const vid = doc.createElement("video");
+        const img = doc.createElement("img") as HTMLImageElement & {
+            IMGS_?: boolean;
+            IMGS_c?: boolean | string | string[];
+        };
+        const ldr = img.cloneNode(false) as HTMLImageElement;
+        const cur = doc.createElement("div");
+        const hvr = doc.createElement("div");
+        const glr = doc.createElement("div");
+        const msg = doc.createElement("div");
+        const preview = doc.createElement("div");
+        const postview = doc.createElement("div");
+        slices.dom.HLP = hlp;
+        slices.dom.DIV = div;
+        slices.dom.VID = vid;
+        slices.dom.IMG = img;
+        slices.dom.CNT = img;
+        slices.dom.LDR = ldr;
+        slices.dom.CUR = cur;
+        slices.dom.HVR = hvr;
+        slices.dom.GLR = glr;
+        slices.dom.MSG = msg;
+        slices.dom.PREVIEW = preview;
+        slices.dom.POSTVIEW = postview;
+        (div as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_ =
+            (div as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_c =
+            (vid as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_ =
+            (vid as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_c =
+            img.IMGS_ =
+            img.IMGS_c =
                 true;
 
-        viewer.DIV.id = "imagus-popup";
-        if (!cfg.hz.displayMessages) viewer.DIV.classList.add("no-messages");
-        if (!cfg.hz.useAnimations) viewer.DIV.classList.add("no-animations");
-        viewer.DIV.curdeg = 0;
+        div.id = "imagus-popup";
+        if (!cfg.hz.displayMessages) div.classList.add("no-messages");
+        if (!cfg.hz.useAnimations) div.classList.add("no-animations");
+        div.curdeg = 0;
 
-        viewer.LDR.alt = "";
-        viewer.LDR.id = "imagus-loader";
-        viewer.LDR.draggable = false;
-        viewer.LDR.src =
+        ldr.alt = "";
+        ldr.id = "imagus-loader";
+        ldr.draggable = false;
+        ldr.src =
             "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOng9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWluWU1pbiBub25lIj48Zz48cGF0aCBpZD0icCIgZD0iTTMzIDQyYTEgMSAwIDAgMSA1NS0yMCAzNiAzNiAwIDAgMC01NSAyMCIvPjx1c2UgeDpocmVmPSIjcCIgdHJhbnNmb3JtPSJyb3RhdGUoNzIgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgxNDQgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgyMTYgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgyODggNTAgNTApIi8+PGFuaW1hdGVUcmFuc2Zvcm0gYXR0cmlidXRlTmFtZT0idHJhbnNmb3JtIiB0eXBlPSJyb3RhdGUiIHZhbHVlcz0iMzYwIDUwIDUwOzAgNTAgNTAiIGR1cj0iMS44cyIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiLz48L2c+PC9zdmc+";
 
-        viewer.CUR.id = "imagus-cursor";
+        cur.id = "imagus-cursor";
 
-        viewer.IMG.alt = "";
-        viewer.IMG.id = "imagus-img";
-        viewer.IMG.addEventListener("error", viewer.content_onerror);
-        viewer.IMG.addEventListener("load", viewer.content_onload);
-        viewer.PREVIEW.id = "imagus-preview";
-        viewer.POSTVIEW.id = "imagus-postview";
-        viewer.DIV.appendChild(viewer.POSTVIEW);
-        viewer.DIV.appendChild(viewer.PREVIEW);
-        viewer.DIV.appendChild(viewer.IMG);
+        img.alt = "";
+        img.id = "imagus-img";
+        img.addEventListener("error", content_onerror);
+        img.addEventListener("load", content_onload);
+        preview.id = "imagus-preview";
+        postview.id = "imagus-postview";
+        div.appendChild(postview);
+        div.appendChild(preview);
+        div.appendChild(img);
 
-        viewer.VID.style.display = "none";
-        viewer.VID.id = "imagus-videojs";
-        viewer.VID.classList.add("video-js");
-        viewer.DIV.appendChild(viewer.VID);
+        vid.style.display = "none";
+        vid.id = "imagus-videojs";
+        vid.classList.add("video-js");
+        div.appendChild(vid);
 
         const idleDelay = cfg.hz.hideIdleCursor ?? -1;
         if (idleDelay >= 50) {
-            viewer.DIV.cursor_hide = function () {
-                viewer.CNT.style.cursor = "none";
-                viewer.setCursorHint(false);
+            div.cursor_hide = function () {
+                if (slices.dom.CNT) slices.dom.CNT.style.cursor = "none";
+                setCursorHint(false);
                 timers.clear("cursor_hide");
             };
-            viewer.DIV.addEventListener("mousemove", function (event: MouseEvent) {
+            div.addEventListener("mousemove", function (event: MouseEvent) {
                 if (
                     !(event.target instanceof Node) ||
-                    !viewer.CNT.contains(event.target) ||
-                    (viewer.isVideo() && viewer.VIDEOJS.clientHeight - 35 < (event.offsetY || 0))
+                    !slices.dom.CNT?.contains(event.target) ||
+                    (isVideo() &&
+                        slices.dom.VIDEOJS &&
+                        slices.dom.VIDEOJS.clientHeight - 35 < (event.offsetY || 0))
                 ) {
                     timers.clear("cursor_hide");
                     return;
                 }
-                viewer.CNT.style.cursor = "";
-                timers.setTimeout("cursor_hide", viewer.DIV.cursor_hide!, idleDelay);
+                if (slices.dom.CNT) slices.dom.CNT.style.cursor = "";
+                timers.setTimeout("cursor_hide", div.cursor_hide!, idleDelay);
             });
-            viewer.DIV.addEventListener(
+            div.addEventListener(
                 "mouseout",
                 function (event: MouseEvent) {
-                    if (event.target !== viewer.CNT) return;
+                    if (event.target !== slices.dom.CNT) return;
                     timers.clear("cursor_hide");
-                    viewer.CNT.style.cursor = "";
+                    if (slices.dom.CNT) slices.dom.CNT.style.cursor = "";
                 },
                 false
             );
-        } else if (idleDelay >= 0) viewer.IMG.style.cursor = "none";
+        } else if (idleDelay >= 0) img.style.cursor = "none";
 
-        viewer.DIV.addEventListener("dragstart", (event: Event) => pdsp(event, false), true);
-        viewer.ROOT.addEventListener("fullscreenchange", () => {
-            viewer.DIV.classList.toggle("fs", doc.fullscreenElement === viewer.ROOT);
+        div.addEventListener("dragstart", (event: Event) => pdsp(event, false), true);
+        root.addEventListener("fullscreenchange", () => {
+            div.classList.toggle("fs", doc.fullscreenElement === root);
             computeStyles();
-            viewer.resize(viewer.resizeMode || false);
+            resize(slices.popup.resizeMode || false);
         });
 
-        const docEl = viewer.ROOT.shadowRoot!;
-        docEl.appendChild(viewer.LDR);
-        docEl.appendChild(viewer.DIV);
-        docEl.appendChild(viewer.CUR);
+        docEl.appendChild(ldr);
+        docEl.appendChild(div);
+        docEl.appendChild(cur);
 
         injectCss("content/styles.css")
             .then(() => {
                 injectCss("", cfg.hz.customCss);
                 computeStyles();
-                viewer.createCAP();
-                viewer.ROOT.style.display = "";
+                createCAP();
+                root.style.display = "";
             })
             .catch((err) => console.error(err));
 
@@ -329,20 +369,20 @@ export function createDomShell(
             const iframe = doc.createElement("iframe");
             iframe.style.cssText =
                 "z-index: -1; width: 100%; height: 100%; position: absolute; left: 0; top: 0; border: 0";
-            viewer.DIV.insertBefore(iframe, viewer.DIV.firstElementChild);
+            div.insertBefore(iframe, div.firstElementChild);
         }
 
         // mark over the hovered object
-        viewer.HVR.id = "imagus-hover";
-        viewer.HVR.style.cssText = `display: none;`;
-        docEl.appendChild(viewer.HVR);
+        hvr.id = "imagus-hover";
+        hvr.style.cssText = `display: none;`;
+        docEl.appendChild(hvr);
 
         // gallery container
-        viewer.GLR.id = "imagus-gallery";
-        viewer.GLR.style.display = "none";
-        viewer.DIV.appendChild(viewer.GLR);
-        viewer.GLR.addEventListener("mousedown", pdsp, true);
-        viewer.GLR.addEventListener("click", viewer.galleryClick, true);
+        glr.id = "imagus-gallery";
+        glr.style.display = "none";
+        div.appendChild(glr);
+        glr.addEventListener("mousedown", pdsp, true);
+        glr.addEventListener("click", galleryClick, true);
 
         // create popup toolbar
         const BUTTONS = {
@@ -425,34 +465,35 @@ export function createDomShell(
             .split("")
             .map((btnKey: string) => buttonsMap[btnKey] || null)
             .filter((btn): btn is import("../types/config.ts").BuildNodeSpec => Boolean(btn));
-        buildNodes(viewer.DIV, [
+        buildNodes(div, [
             {
                 tag: "div",
                 attrs: { id: "imagus-toolbar", "data-mode": cfg.hz.toolbar },
                 nodes: btns
             }
         ]);
-        viewer.TBAR = viewer.DIV.querySelector("#imagus-toolbar")!;
-        viewer.TBAR.addEventListener("click", tbarClick);
-        viewer.TBAR.addEventListener("mousedown", tbarClick);
+        const tbar = div.querySelector<HTMLElement>("#imagus-toolbar")!;
+        slices.dom.TBAR = tbar;
+        tbar.addEventListener("click", tbarClick);
+        tbar.addEventListener("mousedown", tbarClick);
 
         // append message container
-        viewer.MSG.id = "imagus-message-area";
-        docEl.appendChild(viewer.MSG);
+        msg.id = "imagus-message-area";
+        docEl.appendChild(msg);
 
-        if (!viewer.iFrame) viewer.reset();
+        if (!slices.popup.iFrame) reset();
     }
 
     function showMsg(text: string) {
-        if (viewer.iFrame) {
+        if (slices.popup.iFrame) {
             sendRuntimeMessage({ cmd: "from_frame", message: text });
             return;
         }
-        if (!viewer.MSG) return;
+        if (!slices.dom.MSG) return;
         const msg = doc.createElement("p");
         msg.classList.add("imagus-message");
         msg.textContent = text;
-        viewer.MSG.appendChild(msg);
+        slices.dom.MSG.appendChild(msg);
         setTimeout(() => msg.remove(), 10_000);
     }
 

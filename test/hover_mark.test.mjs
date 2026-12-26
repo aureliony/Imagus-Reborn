@@ -19,14 +19,16 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
         clearInterval() {}
     });
 
-    const viewer = {
-        HVR: {
-            style: { opacity: "1", left: "10px", top: "20px" },
-            classList: { add() {}, remove() {} }
+    const slices = {
+        dom: {
+            HVR: {
+                style: { opacity: "1", left: "10px", top: "20px" },
+                classList: { add() {}, remove() {} }
+            },
+            ROOT: { contains: () => false }
         },
-        TRG: null,
-        ROOT: { contains: () => false },
-        create() {}
+        hover: { TRG: null },
+        popup: {}
     };
     const win = {
         getComputedStyle: () => ({ opacity: "0" }),
@@ -38,17 +40,17 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
         }
     };
 
-    const hoverMark = createHoverMarkMethods(viewer, win, { timers });
+    const hoverMark = createHoverMarkMethods(slices, win, { timers, create() {} });
     // Simulate a scroll listener previously attached while visible
     win.addEventListener("scroll", hoverMark.followHVR);
 
     hoverMark.showHVR(false);
     for (const fn of scheduled) fn();
-    assert.equal(viewer.HVR.style.opacity, "0");
+    assert.equal(slices.dom.HVR.style.opacity, "0");
 
     // Firing scroll after hiding must detach/stop updating the hover mark
     for (const fn of Array.from(scrollListeners)) fn();
-    assert.equal(viewer.HVR.style.left, "10px");
-    assert.equal(viewer.HVR.style.top, "20px");
+    assert.equal(slices.dom.HVR.style.left, "10px");
+    assert.equal(slices.dom.HVR.style.top, "20px");
     assert.equal(scrollListeners.size, 0);
 });

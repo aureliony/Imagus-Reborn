@@ -1,6 +1,11 @@
 "use strict";
 
 import type { AppConfig, BuildNodeSpec, KeyboardLikeEvent } from "../types/config.ts";
+import type {
+    BackgroundCommand,
+    BackgroundRequest,
+    BackgroundResponseMap
+} from "../types/messages.ts";
 
 // Function-compiled sieve rules resolve these bindings in the isolated global scope.
 export let cfg: AppConfig;
@@ -131,6 +136,16 @@ export function sendRuntimeMessage(
     }
 }
 
+export function sendCommand<K extends BackgroundCommand>(
+    message: Extract<BackgroundRequest, { cmd: K }>,
+    callback?: (response: BackgroundResponseMap[K]) => void
+): Promise<BackgroundResponseMap[K] | undefined> | void {
+    return sendRuntimeMessage(
+        message,
+        callback as ((response: unknown) => void) | undefined
+    ) as Promise<BackgroundResponseMap[K] | undefined> | void;
+}
+
 const useUserScriptPort = !isExtensionPage && (platform === "firefox" || !chrome.runtime.onMessage);
 
 // Port handling
@@ -209,7 +224,7 @@ if (useUserScriptPort) {
 }
 
 export async function readCfg() {
-    const resp = (await Port.send({
+    const resp = await sendCommand({
         cmd: "cfg_get",
         keys: [
             "hz",
@@ -222,10 +237,10 @@ export async function readCfg() {
             "sieveUpdateLast",
             "sieveRepository"
         ]
-    })) as { cfg?: AppConfig } | undefined;
+    });
 
     if (!resp?.cfg) return;
-    setCfg(resp.cfg);
+    setCfg(resp.cfg as AppConfig);
 }
 
 export const shortcut: {

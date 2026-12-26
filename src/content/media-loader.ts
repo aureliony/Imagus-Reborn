@@ -8,7 +8,7 @@ import type {
     MediaCache,
     TimerRegistry,
     VideoSource,
-    ViewerState
+    ViewerSlices
 } from "../types/viewer.ts";
 
 interface MediaLoaderDeps {
@@ -17,6 +17,27 @@ interface MediaLoaderDeps {
     rotate(deg?: number | boolean): void;
     resetWheelState(): void;
     getTopWinSize(): [number, number];
+    create(): void;
+    show(msg?: string | boolean | null): void;
+    httpPrepend(url: string): string;
+    openVideojs(src: string, sources: VideoSource[]): void;
+    setPlayerNaturalSize(w: number, h: number): void;
+    hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
+    resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void;
+    switchToHiResInFZ(): boolean;
+    hiResToggle(): void;
+    HD_cursor(reset?: boolean): void;
+    setState(state: number, force?: boolean): void;
+    showHVR(visible?: boolean, target?: Node | null): void;
+    setCursor(cursor?: string): void;
+    gallery(state?: number): void;
+    onMove(e: Event): void;
+    onWheel(e: Event): void;
+    onKeyupPause(e: Event): void;
+    onFzClickAct(e: Event): void;
+    onFzDragEnd(e: Event): void;
+    onPageScroll(e?: Event): void;
+    onMouseLeave(e: Event): void;
 }
 
 /**
@@ -24,10 +45,37 @@ interface MediaLoaderDeps {
  * enlargeability checks, history recording, hiding, and popup reset.
  */
 export function createMediaLoader(
-    viewer: ViewerState,
+    slices: ViewerSlices,
     win: Window,
     doc: Document,
-    { cache, timers, rotate, resetWheelState, getTopWinSize }: MediaLoaderDeps
+    {
+        cache,
+        timers,
+        rotate,
+        resetWheelState,
+        getTopWinSize,
+        create,
+        show,
+        httpPrepend,
+        openVideojs,
+        setPlayerNaturalSize,
+        hideCaption,
+        resetNode,
+        switchToHiResInFZ,
+        hiResToggle,
+        HD_cursor,
+        setState,
+        showHVR,
+        setCursor,
+        gallery,
+        onMove,
+        onWheel,
+        onKeyupPause,
+        onFzClickAct,
+        onFzDragEnd,
+        onPageScroll,
+        onMouseLeave
+    }: MediaLoaderDeps
 ) {
     const loader = {
         parseExtensionItem(item: unknown) {
@@ -43,8 +91,8 @@ export function createMediaLoader(
             let srcLeft: string[];
             let srcHD: string[];
             if (!src) return;
-            if (viewer.iFrame) {
-                const trgEl = viewer.TRG;
+            if (slices.popup.iFrame) {
+                const trgEl = slices.hover.TRG;
                 sendRuntimeMessage({
                     cmd: "from_frame",
                     src: src,
@@ -53,26 +101,25 @@ export function createMediaLoader(
                         ? { id: trgEl.IMGS_album, list: cache.getAlbum(trgEl.IMGS_album) }
                         : null,
                     caption: trgEl?.IMGS_caption,
-                    x: viewer.x,
-                    y: viewer.y,
-                    x0: viewer.x0,
-                    y0: viewer.y0,
-                    tbox: viewer.TBOX
+                    x: slices.popup.x,
+                    y: slices.popup.y,
+                    x0: slices.popup.x0,
+                    y0: slices.popup.y0,
+                    tbox: slices.popup.TBOX
                 });
                 return;
             }
             timers.clear("onReady");
-            (viewer.create as () => void)();
-            const div = viewer.DIV;
-            const trg = viewer.TRG;
+            create();
+            const div = slices.dom.DIV;
+            const trg = slices.hover.TRG;
             if (!div || !trg) return;
             div.classList.remove("video1", "video2");
             let videoSources: VideoSource[] = [];
-            const httpPrepend = viewer.httpPrepend as (url: string) => string;
             let resolvedSrc = "";
             if (Array.isArray(src)) {
                 if (!src.length) {
-                    (viewer.show as (msg: string) => void)("R_load");
+                    show("R_load");
                     return;
                 }
                 srcLeft = [];
@@ -104,7 +151,7 @@ export function createMediaLoader(
                 trg.IMGS_c_resolved = srcLeft;
                 resolvedSrc = srcLeft[0] ?? "";
                 if (!resolvedSrc) {
-                    (viewer.show as (m: string) => void)("R_load");
+                    show("R_load");
                     return;
                 }
             } else {
@@ -121,33 +168,30 @@ export function createMediaLoader(
             if (resolvedSrc.includes("&amp;")) resolvedSrc = resolvedSrc.replace(/&amp;/g, "&");
             if (rgxIsSVG.test(resolvedSrc)) trg.IMGS_SVG = true;
             else delete trg.IMGS_SVG;
-            if (viewer.CNT && resolvedSrc === viewer.CNT.src) {
+            if (slices.dom.CNT && resolvedSrc === slices.dom.CNT.src) {
                 loader.checkContentRediness(resolvedSrc, false);
                 return;
             }
             if (isVideoUrl(resolvedSrc)) {
-                if (!viewer.VIDEOJS) (viewer.show as (m: string) => void)("load");
-                (viewer.openVideojs as (s: string, srcs: VideoSource[]) => void)(
-                    resolvedSrc,
-                    videoSources
-                );
+                if (!slices.dom.VIDEOJS) show("load");
+                openVideojs(resolvedSrc, videoSources);
                 return;
             }
-            viewer.PLAYER?.pause();
-            viewer.onVideojsReady = null;
-            if (viewer.CNT !== viewer.IMG) {
-                viewer.CNT = viewer.IMG;
+            slices.media.PLAYER?.pause();
+            slices.media.onVideojsReady = null;
+            if (slices.dom.CNT !== slices.dom.IMG) {
+                slices.dom.CNT = slices.dom.IMG;
             }
-            const cnt = viewer.CNT;
-            const img = viewer.IMG;
+            const cnt = slices.dom.CNT;
+            const img = slices.dom.IMG;
             if (!cnt || !img) return;
-            viewer.PREVIEW?.classList.remove("show");
+            slices.dom.PREVIEW?.classList.remove("show");
             cnt.loaded = trg.IMGS_SVG || cache.isFullyLoaded(resolvedSrc);
             if (!trg.IMGS_SVG && !cache.hasLoaded(resolvedSrc) && cfg.hz.preload === 1)
                 new Image().src = resolvedSrc;
-            if (cnt.src && viewer.POSTVIEW) {
-                viewer.POSTVIEW.style.backgroundImage = `url("${encodeURI(cnt.src)}")`;
-                viewer.POSTVIEW.classList.add("show");
+            if (cnt.src && slices.dom.POSTVIEW) {
+                slices.dom.POSTVIEW.style.backgroundImage = `url("${encodeURI(cnt.src)}")`;
+                slices.dom.POSTVIEW.classList.add("show");
             }
             cnt.removeAttribute("src");
             cnt.src = resolvedSrc;
@@ -155,37 +199,37 @@ export function createMediaLoader(
         },
 
         checkContentRediness: function (_src: string, showLoader?: boolean) {
-            if (!viewer.CNT) return;
-            if (viewer.CNT.naturalWidth) {
+            if (!slices.dom.CNT) return;
+            if (slices.dom.CNT.naturalWidth) {
                 loader.assign_src();
                 return;
             }
-            if (showLoader) (viewer.show as (m: string) => void)("load");
+            if (showLoader) show("load");
             timers.setInterval(
                 "onReady",
                 loader.content_onready,
-                viewer.CNT === viewer.IMG ? 100 : 300
+                slices.dom.CNT === slices.dom.IMG ? 100 : 300
             );
         },
 
         content_onready: function () {
-            if (!viewer.CNT || !viewer.fireHide) {
+            if (!slices.dom.CNT || !slices.popup.fireHide) {
                 timers.clear("onReady");
-                if (!viewer.fireHide) loader.reset();
+                if (!slices.popup.fireHide) loader.reset();
                 return;
             }
-            if (viewer.CNT === viewer.VIDEOJS) {
-                if (!viewer.PLAYER || !viewer.DIV) return;
-                (viewer.setPlayerNaturalSize as (w: number, h: number) => void)(
-                    viewer.PLAYER.videoWidth() || 640,
-                    viewer.PLAYER.videoHeight() || 480
+            if (slices.dom.CNT === slices.dom.VIDEOJS) {
+                if (!slices.media.PLAYER || !slices.dom.DIV) return;
+                setPlayerNaturalSize(
+                    slices.media.PLAYER.videoWidth() || 640,
+                    slices.media.PLAYER.videoHeight() || 480
                 );
-                viewer.DIV.classList.add(
-                    viewer.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1"
+                slices.dom.DIV.classList.add(
+                    slices.media.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1"
                 );
-            } else if (!viewer.IMG?.naturalWidth) return;
+            } else if (!slices.dom.IMG?.naturalWidth) return;
             timers.clear("onReady");
-            viewer.POSTVIEW?.classList.remove("show");
+            slices.dom.POSTVIEW?.classList.remove("show");
             // an album step can switch between an image and a video, which turn differently
             rotate(0);
             loader.assign_src();
@@ -196,10 +240,11 @@ export function createMediaLoader(
             event?: Event | string
         ) {
             timers.clear("onReady");
-            if (!viewer.TRG || (this !== viewer.CNT && this !== viewer.PLAYER)) return;
-            viewer.POSTVIEW?.classList.remove("show");
+            if (!slices.hover.TRG || (this !== slices.dom.CNT && this !== slices.media.PLAYER))
+                return;
+            slices.dom.POSTVIEW?.classList.remove("show");
             let nextSrc: unknown;
-            const trg = viewer.TRG;
+            const trg = slices.hover.TRG;
             const srcResArr = trg.IMGS_c_resolved;
             const src = typeof this.src === "function" ? this.src() : this.src;
             if (!src) return;
@@ -220,10 +265,10 @@ export function createMediaLoader(
                 loader.set(trg.IMGS_fallback_zoom);
                 delete trg.IMGS_fallback_zoom;
             } else {
-                (viewer.hideCaption as () => void)();
+                hideCaption();
                 delete trg.IMGS_c_resolved;
-                if (this !== viewer.PLAYER) {
-                    (viewer.show as (msg: string) => void)("R_load");
+                if (this !== slices.media.PLAYER) {
+                    show("R_load");
                 }
             }
             console.info(`${cfg.app?.name}: Load error > ${src}`, event);
@@ -231,29 +276,30 @@ export function createMediaLoader(
 
         content_onload: function (this: HTMLImageElement & { loaded?: boolean }, e?: Event) {
             this.loaded = true;
-            if (viewer.TRG) delete viewer.TRG.IMGS_c_resolved;
+            if (slices.hover.TRG) delete slices.hover.TRG.IMGS_c_resolved;
             if (
                 cache.hasLoaded(this.src) &&
-                !(viewer.TRG?.IMGS_SVG || (e as { IMGS_SVG?: boolean } | undefined)?.IMGS_SVG)
+                !(slices.hover.TRG?.IMGS_SVG || (e as { IMGS_SVG?: boolean } | undefined)?.IMGS_SVG)
             )
                 cache.markLoaded(this.src);
-            viewer.PREVIEW?.classList.remove("show");
-            viewer.POSTVIEW?.classList.remove("show");
+            slices.dom.PREVIEW?.classList.remove("show");
+            slices.dom.POSTVIEW?.classList.remove("show");
         },
 
         history: function (manual?: boolean) {
             let url: unknown;
             let depth: number;
             let node: (HTMLElement & { href?: string | { baseVal?: string } }) | null;
-            if (!viewer.CNT || !viewer.TRG || chrome?.extension?.inIncognitoContext) return;
+            if (!slices.dom.CNT || !slices.hover.TRG || chrome?.extension?.inIncognitoContext)
+                return;
             if (manual) {
                 cfg.hz.history = !cfg.hz.history;
                 return;
             }
             const isManual = manual !== undefined;
-            if (!isManual && viewer.TRG.IMGS_nohistory) return;
-            if (viewer.TRG.IMGS_album) {
-                const album = cache.getAlbum(viewer.TRG.IMGS_album) as
+            if (!isManual && slices.hover.TRG.IMGS_nohistory) return;
+            if (slices.hover.TRG.IMGS_album) {
+                const album = cache.getAlbum(slices.hover.TRG.IMGS_album) as
                     | (AlbumList & { in_history?: boolean })
                     | undefined;
                 if (album) {
@@ -262,7 +308,7 @@ export function createMediaLoader(
                     album.in_history = !album.in_history;
                 }
             }
-            node = viewer.TRG;
+            node = slices.hover.TRG;
             depth = 0;
             do {
                 if (node.localName !== "a") continue;
@@ -286,7 +332,7 @@ export function createMediaLoader(
             isOverflow?: boolean
         ) {
             if (!img) return true;
-            if (viewer.CNT && viewer.CNT !== viewer.IMG) return true;
+            if (slices.dom.CNT && slices.dom.CNT !== slices.dom.IMG) return true;
             const orig = oImg || (img as HTMLImageElement);
             const width = img.clientWidth;
             const height = img.clientHeight;
@@ -333,39 +379,41 @@ export function createMediaLoader(
         },
 
         not_enlargeable: function () {
-            const trg = viewer.TRG;
+            const trg = slices.hover.TRG;
             if (!trg) return;
-            (viewer.resetNode as (n: HTMLElement) => void)(trg);
+            resetNode(trg);
             trg.IMGS_c = true;
             loader.reset();
             if (!cfg.hz.markOnHovered) return;
             if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
-                viewer.lastTRGStyle.cursor = trg.style.cursor;
+                slices.hover.lastTRGStyle.cursor = trg.style.cursor;
                 trg.style.cursor = "not-allowed";
                 return;
             }
-            if (viewer.lastTRGStyle.outline === null || viewer.lastTRGStyle.outline === undefined)
-                viewer.lastTRGStyle.outline = trg.style.outline;
-            viewer.lastScrollTRG = trg;
+            if (
+                slices.hover.lastTRGStyle.outline === null ||
+                slices.hover.lastTRGStyle.outline === undefined
+            )
+                slices.hover.lastTRGStyle.outline = trg.style.outline;
+            slices.hover.lastScrollTRG = trg;
             trg.style.outline = "1px solid purple";
         },
 
         assign_src: function () {
-            const trg = viewer.TRG;
-            const img = viewer.IMG;
-            const cnt = viewer.CNT;
-            const div = viewer.DIV;
-            if (!trg || !img || !cnt || !div || (viewer.switchToHiResInFZ as () => boolean)())
-                return;
+            const trg = slices.hover.TRG;
+            const img = slices.dom.IMG;
+            const cnt = slices.dom.CNT;
+            const div = slices.dom.DIV;
+            if (!trg || !img || !cnt || !div || switchToHiResInFZ()) return;
             if (!trg.IMGS_SVG) {
                 if (
-                    trg !== viewer.HLP &&
+                    trg !== slices.dom.HLP &&
                     trg.IMGS_thumb &&
                     !loader.isEnlargeable(trg, img as HTMLImageElement)
                 ) {
                     if (trg.IMGS_HD_stack && !trg.IMGS_HD) {
-                        (viewer.show as (m: string) => void)("load");
-                        (viewer.hiResToggle as () => void)();
+                        show("load");
+                        hiResToggle();
                         return;
                     }
                     if (!trg.IMGS_fallback_zoom) {
@@ -390,7 +438,7 @@ export function createMediaLoader(
                         } else {
                             delete trg.IMGS_thumb;
                             delete trg.IMGS_thumb_ok;
-                            viewer.PREVIEW?.classList.remove("show");
+                            slices.dom.PREVIEW?.classList.remove("show");
                         }
                     } else if (typeof trg.IMGS_thumb !== "string") {
                         const trgSrc =
@@ -421,9 +469,9 @@ export function createMediaLoader(
                                 thumbOkWidth < img.naturalWidth &&
                                 thumbHeight < img.naturalHeight;
                         }
-                        if (thumbOkWidth && trg.IMGS_thumb_ok && viewer.PREVIEW) {
-                            viewer.PREVIEW.style.backgroundImage = `url("${encodeURI(trg.IMGS_thumb)}")`;
-                            viewer.PREVIEW.classList.add("show");
+                        if (thumbOkWidth && trg.IMGS_thumb_ok && slices.dom.PREVIEW) {
+                            slices.dom.PREVIEW.style.backgroundImage = `url("${encodeURI(trg.IMGS_thumb)}")`;
+                            slices.dom.PREVIEW.classList.add("show");
                         }
                         delete trg.IMGS_thumb;
                         delete trg.IMGS_thumb_ok;
@@ -431,17 +479,17 @@ export function createMediaLoader(
                 }
             }
             delete trg.IMGS_c_resolved;
-            trg.IMGS_c = cnt === viewer.VIDEOJS ? viewer.VIDEOJS?.IMGS_src : cnt.src;
+            trg.IMGS_c = cnt === slices.dom.VIDEOJS ? slices.dom.VIDEOJS?.IMGS_src : cnt.src;
             if (!trg.IMGS_SVG && img.src) cache.markSeen(img.src);
-            (viewer.show as (m: boolean) => void)(true);
-            (viewer.HD_cursor as (r: boolean) => void)(trg.IMGS_HD !== false);
+            show(true);
+            HD_cursor(trg.IMGS_HD !== false);
             if (cfg.hz.history) loader.history();
-            if (!viewer.fullZm && viewer.anim.maxDelay && trg.IMGS_album)
+            if (!slices.popup.fullZm && slices.popup.anim.maxDelay && trg.IMGS_album)
                 timers.setTimeout(
                     "no_anim_in_album",
                     function () {
-                        if (viewer.DIV && viewer.anim.css) {
-                            viewer.DIV.style.transition = viewer.anim.css;
+                        if (slices.dom.DIV && slices.popup.anim.css) {
+                            slices.dom.DIV.style.transition = slices.popup.anim.css;
                         }
                     },
                     100
@@ -449,105 +497,103 @@ export function createMediaLoader(
         },
 
         hide: function (e: { relatedTarget?: EventTarget | null }) {
-            (viewer.HD_cursor as (r: boolean) => void)(true);
-            viewer.fireHide = false;
-            if (viewer.iFrame) {
+            HD_cursor(true);
+            slices.popup.fireHide = false;
+            if (slices.popup.iFrame) {
                 sendRuntimeMessage({ cmd: "from_frame", hide: true });
                 return;
-            } else win.removeEventListener("mousemove", viewer.m_move as EventListener, true);
-            if (viewer.state < 3 || viewer.LDR_msg || viewer.state === null) {
-                if (viewer.state >= 2) loader.reset();
+            } else win.removeEventListener("mousemove", onMove, true);
+            if (slices.popup.state < 3 || slices.popup.LDR_msg || slices.popup.state === null) {
+                if (slices.popup.state >= 2) loader.reset();
                 return;
             }
-            if (viewer.fullZm) {
-                if (!cfg.hz.waitHide) viewer.hideTime = Date.now();
+            if (slices.popup.fullZm) {
+                if (!cfg.hz.waitHide) slices.popup.hideTime = Date.now();
                 loader.reset();
                 return;
             }
-            (viewer.setState as (s: number) => void)(2);
-            viewer.LDR?.classList.remove("show");
-            viewer.CUR?.classList.remove("show");
-            viewer.DIV?.classList.remove("show");
+            setState(2);
+            slices.dom.LDR?.classList.remove("show");
+            slices.dom.CUR?.classList.remove("show");
+            slices.dom.DIV?.classList.remove("show");
             timers.setTimeout(
                 "anim_end",
                 () => loader.reset(false, e?.relatedTarget as Node | null | undefined),
-                viewer.anim.maxDelay
+                slices.popup.anim.maxDelay
             );
         },
 
         reset: function (preventImmediateHover?: boolean, target?: Node | null, buble = true) {
-            if (!viewer.DIV) return;
-            if (viewer.iFrame && buble) sendRuntimeMessage({ cmd: "from_frame", reset: true });
-            if (viewer.state > 0)
-                win.removeEventListener("mousemove", viewer.m_move as EventListener, true);
-            viewer.node = null;
-            viewer.LDR_msg = null;
-            viewer.onVideojsReady = null;
-            win.removeEventListener("wheel", viewer.onWheel as EventListener, true);
+            if (!slices.dom.DIV) return;
+            if (slices.popup.iFrame && buble)
+                sendRuntimeMessage({ cmd: "from_frame", reset: true });
+            if (slices.popup.state > 0) win.removeEventListener("mousemove", onMove, true);
+            slices.hover.node = null;
+            slices.popup.LDR_msg = null;
+            slices.media.onVideojsReady = null;
+            win.removeEventListener("wheel", onWheel, true);
             if (doc.fullscreenElement) doc.exitFullscreen();
 
             resetWheelState();
 
-            viewer.LDR?.classList.remove("show");
-            viewer.CUR?.classList.remove("show");
-            viewer.DIV.classList.remove("show");
-            viewer.DIV.classList.remove("video1", "video2", "album");
-            if (viewer.CNT && viewer.CNT === viewer.IMG) viewer.CNT.removeAttribute("src");
-            if (viewer.TBAR) viewer.TBAR.style.display = "";
-            viewer.PLAYER?.pause();
-            viewer.PLAYER?.poster("");
-            if (viewer.PLAYER) {
-                viewer.PLAYER._qualitySwitch = null;
-                viewer.PLAYER._manualSources = [];
+            slices.dom.LDR?.classList.remove("show");
+            slices.dom.CUR?.classList.remove("show");
+            slices.dom.DIV.classList.remove("show");
+            slices.dom.DIV.classList.remove("video1", "video2", "album");
+            if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
+                slices.dom.CNT.removeAttribute("src");
+            if (slices.dom.TBAR) slices.dom.TBAR.style.display = "";
+            slices.media.PLAYER?.pause();
+            slices.media.PLAYER?.poster("");
+            if (slices.media.PLAYER) {
+                slices.media.PLAYER._qualitySwitch = null;
+                slices.media.PLAYER._manualSources = [];
             }
-            viewer.manualQualityBtn?.setSources([], null);
-            if (viewer.VIDEOJS) viewer.VIDEOJS.IMGS_src = undefined;
-            if (viewer.anim.left || viewer.anim.top)
-                viewer.DIV.style.left = viewer.DIV.style.top = "auto";
-            (viewer.hideCaption as (o: Record<string, boolean>) => void)({
-                resetBadge: true,
-                resetTime: true
-            });
-            for (const picture of [viewer.IMG, viewer.VID]) {
+            slices.media.manualQualityBtn?.setSources([], null);
+            if (slices.dom.VIDEOJS) slices.dom.VIDEOJS.IMGS_src = undefined;
+            if (slices.popup.anim.left || slices.popup.anim.top)
+                slices.dom.DIV.style.left = slices.dom.DIV.style.top = "auto";
+            hideCaption({ resetBadge: true, resetTime: true });
+            for (const picture of [slices.dom.IMG, slices.dom.VID]) {
                 if (!picture?.scale) continue;
                 delete picture.scale;
                 picture.style.transform = "";
             }
-            if (viewer.VIDEOJS) viewer.VIDEOJS.dataset.rotate = "";
-            if (viewer.CNT) viewer.CNT.filename = undefined;
-            if (viewer.VID) viewer.VID.filename = undefined;
-            if (viewer.IMG) viewer.IMG.filename = undefined;
+            if (slices.dom.VIDEOJS) slices.dom.VIDEOJS.dataset.rotate = "";
+            if (slices.dom.CNT) slices.dom.CNT.filename = undefined;
+            if (slices.dom.VID) slices.dom.VID.filename = undefined;
+            if (slices.dom.IMG) slices.dom.IMG.filename = undefined;
 
-            viewer.DIV.curdeg = 0;
-            viewer.DIV.style.transform = "";
-            viewer.DIV.dataset.rotate = "";
-            viewer.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
+            slices.dom.DIV.curdeg = 0;
+            slices.dom.DIV.style.transform = "";
+            slices.dom.DIV.dataset.rotate = "";
+            slices.dom.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
             doc.documentElement.classList.remove("imagus-fz");
-            viewer.fzDefaultSuspended = false;
-            viewer.pauseIsDown = 0;
-            win.removeEventListener("keyup", viewer.keyup_pause as EventListener, true);
-            (viewer.HD_cursor as (r: boolean) => void)(true);
-            if (viewer.fullZm) {
-                viewer.fullZm = false;
-                viewer.hideTime = null;
-                win.removeEventListener("click", viewer.fzClickAct as EventListener, true);
-                win.removeEventListener("mouseup", viewer.fzDragEnd as EventListener, true);
-                doc.addEventListener("wheel", viewer.onPageScroll as EventListener, {
+            slices.popup.fzDefaultSuspended = false;
+            slices.input.pauseIsDown = 0;
+            win.removeEventListener("keyup", onKeyupPause, true);
+            HD_cursor(true);
+            if (slices.popup.fullZm) {
+                slices.popup.fullZm = false;
+                slices.popup.hideTime = null;
+                win.removeEventListener("click", onFzClickAct, true);
+                win.removeEventListener("mouseup", onFzDragEnd, true);
+                doc.addEventListener("wheel", onPageScroll as EventListener, {
                     capture: true,
                     passive: true
                 });
-                doc.documentElement.addEventListener("mouseleave", viewer.m_leave as EventListener);
+                doc.documentElement.addEventListener("mouseleave", onMouseLeave);
             }
             if (preventImmediateHover) {
-                viewer.lastScrollTRG = viewer.TRG;
-                (viewer.onPageScroll as () => void)();
+                slices.hover.lastScrollTRG = slices.hover.TRG;
+                onPageScroll();
             }
-            (viewer.showHVR as (v: boolean, t?: Node | null) => void)(false, target);
-            (viewer.setCursor as () => void)();
-            (viewer.gallery as (s: number) => void)(0);
-            (viewer.setState as (s: number) => void)(1);
+            showHVR(false, target);
+            setCursor();
+            gallery(0);
+            setState(1);
 
-            if (!viewer.iFrame) {
+            if (!slices.popup.iFrame) {
                 sendRuntimeMessage({ cmd: "to_frame", reset: true });
             }
         }

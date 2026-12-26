@@ -178,7 +178,7 @@ export interface ResolvedMessage {
     params: ResolveParams;
 }
 
-export interface ViewerState {
+export interface DomRefs {
     ROOT: HTMLElement | null;
     BOX: HTMLElement | null;
     DIV: MediaElement | null;
@@ -195,13 +195,11 @@ export interface ViewerState {
     TBAR: HTMLElement | null;
     PREVIEW: HTMLElement | null;
     POSTVIEW: HTMLElement | null;
-    TRG: HTMLElement | null;
-    HLP: HTMLElement | null;
-    PLAYER: VideoJsPlayer | null;
-    DBOX: DBoxMetrics | undefined;
-    TBOX: TargetBox | null;
-    anim: AnimMetrics;
-    wh: LoaderMetrics;
+    HLP: HTMLAnchorElement | null;
+    MSG: HTMLElement | null;
+}
+
+export interface PopupState {
     state: number;
     fullZm: number | boolean;
     galleryState: number;
@@ -212,33 +210,65 @@ export interface ViewerState {
     y: number;
     x0: number;
     y0: number;
+    DBOX: DBoxMetrics | undefined;
+    TBOX:
+        | (DOMRect & { Left?: number; Right?: number; Top?: number; Bottom?: number })
+        | TargetBox
+        | null;
+    anim: AnimMetrics;
+    wh: LoaderMetrics;
     resizeMode: string;
     fzDefaultSuspended: boolean;
-    pauseIsDown: number;
-    videojsLoading: boolean;
-    onVideojsReady: (() => void) | null;
-    keymap: Keymap | null;
-    cache: MediaCache;
+    LDR_msg: string | null;
+    palette: Record<string, string>;
+}
+
+export interface HoverState {
+    TRG: HTMLElement | null;
+    node: HTMLElement | null;
+    nodeToReset: HTMLElement | null;
     resolving: Array<HTMLElement | null>;
     lastTRGStyle: { cursor: string | null; outline?: string | null };
     lastEvent: Event | null;
     lastScrollTRG: HTMLElement | null;
-    node: HTMLElement | null;
-    nodeToReset: HTMLElement | null;
-    LDR_msg: string | null;
-    EXTENSION: { IFRAME?: HTMLIFrameElement; [key: string]: unknown } | undefined;
-    manualQualityBtn?: { setSources(list: VideoSource[], activeUrl: string | null): void };
-    palette: Record<string, string>;
-    preloading?: HTMLElement[];
+    lastScrollTime?: number;
     resolve_delay: number;
-    pileflicker: number | null;
-    domParser?: DOMParser;
+    preloading?: HTMLElement[];
     mutObserver?: MutationObserver | null;
     mutObserverConf?: MutationObserverInit;
-    tappedModifier?: string | null;
-    freeze?: boolean;
+    domParser?: DOMParser;
+    pileflicker: number | null;
     rgxHTTPs: RegExp;
     pageProtocol: string;
-    // Viewer methods attached across factories:
-    [key: string]: unknown;
+}
+
+export interface MediaPlaybackState {
+    PLAYER: VideoJsPlayer | null;
+    videojsLoading: boolean;
+    onVideojsReady: (() => void) | null;
+    manualQualityBtn?: { setSources(list: VideoSource[], activeUrl: string | null): void };
+    playerIsPaused?: boolean;
+    SRC?: unknown;
+    EXTENSION: { IFRAME?: HTMLIFrameElement; [key: string]: unknown } | undefined;
+}
+
+export interface InputState {
+    keymap: Keymap | null;
+    pauseIsDown: number;
+    pauseKey?: string;
+    tappedModifier?: string | null;
+    freeze?: boolean;
+    keyup_freeze_on?: boolean;
+    md_x: number;
+    md_y: number;
+    contextEvent: MouseEvent | null;
+    capturedMoveEvent?: MouseEvent | null;
+}
+
+export interface ViewerSlices {
+    dom: DomRefs;
+    popup: PopupState;
+    hover: HoverState;
+    media: MediaPlaybackState;
+    input: InputState;
 }

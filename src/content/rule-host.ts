@@ -1,6 +1,6 @@
 "use strict";
 
-import type { ViewerState } from "../types/viewer.ts";
+import type { DomRefs, HoverState, MediaCache, MediaPlaybackState } from "../types/viewer.ts";
 
 /**
  * Thin compatibility facade exposed as `this` to compiled rules in
@@ -14,10 +14,13 @@ import type { ViewerState } from "../types/viewer.ts";
  * uses `this.gallery` as an array scratch field, not the method.
  */
 export function createRuleHost(
-    viewer: Pick<
-        ViewerState,
-        "node" | "TRG" | "CNT" | "DIV" | "IMG" | "VID" | "EXTENSION" | "cache"
-    > & {
+    slices: {
+        dom: Pick<DomRefs, "CNT" | "DIV" | "IMG" | "VID">;
+        hover: Pick<HoverState, "TRG" | "node">;
+        media: Pick<MediaPlaybackState, "EXTENSION">;
+        cache: MediaCache;
+    },
+    actions: {
         find(...args: unknown[]): unknown;
         album(...args: unknown[]): unknown;
         show(...args: unknown[]): unknown;
@@ -34,45 +37,45 @@ export function createRuleHost(
 
     const api: Record<string, unknown> = {
         get node() {
-            return viewer.node;
+            return slices.hover.node;
         },
         set node(v: HTMLElement | null) {
-            viewer.node = v;
+            slices.hover.node = v;
         },
         get TRG() {
-            return viewer.TRG;
+            return slices.hover.TRG;
         },
         set TRG(v: HTMLElement | null) {
-            viewer.TRG = v;
+            slices.hover.TRG = v;
         },
         get CNT() {
-            return viewer.CNT;
+            return slices.dom.CNT;
         },
         get DIV() {
-            return viewer.DIV;
+            return slices.dom.DIV;
         },
         get IMG() {
-            return viewer.IMG;
+            return slices.dom.IMG;
         },
         get VID() {
-            return viewer.VID;
+            return slices.dom.VID;
         },
         get EXTENSION() {
-            return viewer.EXTENSION;
+            return slices.media.EXTENSION;
         },
-        set EXTENSION(v: ViewerState["EXTENSION"]) {
-            viewer.EXTENSION = v;
+        set EXTENSION(v: MediaPlaybackState["EXTENSION"]) {
+            slices.media.EXTENSION = v;
         },
-        stack: viewer.cache.asLegacyStack(),
-        find: (...args: unknown[]) => viewer.find(...args),
-        album: (...args: unknown[]) => viewer.album(...args),
-        show: (...args: unknown[]) => viewer.show(...args),
-        set: (...args: unknown[]) => viewer.set(...args),
-        createCAP: (...args: unknown[]) => viewer.createCAP(...args),
-        prepareCaption: (...args: unknown[]) => viewer.prepareCaption(...args),
-        updateCaption: (...args: unknown[]) => viewer.updateCaption(...args),
-        onMessage: (...args: unknown[]) => viewer.onMessage(...args),
-        _preload: (...args: unknown[]) => viewer._preload(...args)
+        stack: slices.cache.asLegacyStack(),
+        find: (...args: unknown[]) => actions.find(...args),
+        album: (...args: unknown[]) => actions.album(...args),
+        show: (...args: unknown[]) => actions.show(...args),
+        set: (...args: unknown[]) => actions.set(...args),
+        createCAP: (...args: unknown[]) => actions.createCAP(...args),
+        prepareCaption: (...args: unknown[]) => actions.prepareCaption(...args),
+        updateCaption: (...args: unknown[]) => actions.updateCaption(...args),
+        onMessage: (...args: unknown[]) => actions.onMessage(...args),
+        _preload: (...args: unknown[]) => actions._preload(...args)
     };
 
     const host = new Proxy(api, {
@@ -115,7 +118,7 @@ export function createRuleHost(
     });
 
     function resetExtension() {
-        viewer.EXTENSION = undefined;
+        slices.media.EXTENSION = undefined;
         for (const key of overrides.keys()) {
             if (key.endsWith("_original")) {
                 overrides.delete(key.slice(0, -9));

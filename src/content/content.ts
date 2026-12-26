@@ -1,7 +1,21 @@
 "use strict";
 import type { AppConfig } from "../types/config.ts";
-import type { ViewerState } from "../types/viewer.ts";
-import { Port, cfg, setCfg, getMainWorldVar, sendRuntimeMessage } from "../common/app.ts";
+import type { ContentMessage } from "../types/messages.ts";
+import type {
+    DomRefs,
+    HoverState,
+    InputState,
+    MediaPlaybackState,
+    PopupState
+} from "../types/viewer.ts";
+import {
+    Port,
+    cfg,
+    setCfg,
+    getMainWorldVar,
+    sendCommand,
+    sendRuntimeMessage
+} from "../common/app.ts";
 import { Grants } from "../common/grants.ts";
 import {
     shouldResetForStyleChange,
@@ -60,9 +74,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         const match = /\bXMLHttpRequest\b[\s\S]+\.open\(.+,.+,/.exec(code);
         if (!cfg.hz.asyncRules || !match) return code;
 
-        const result = (await sendRuntimeMessage({ cmd: "transform_to_async", code })) as
-            | { error?: string; code?: string }
-            | undefined;
+        const result = await sendCommand({ cmd: "transform_to_async", code });
         if (result?.error) {
             throw new Error(result.error);
         }
@@ -79,9 +91,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
     };
 
     const enableUntilPageReload = function () {
-        if (!cfg || cfg.hz.deactivate !== 2 || !viewer.TRG) return false;
+        if (!cfg || cfg.hz.deactivate !== 2 || !hover.TRG) return false;
         cfg.hz.deactivate = 1;
-        viewer.freeze = false;
+        input.freeze = false;
         return true;
     };
 
@@ -120,7 +132,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const checkIMG = (node: Element) => checkIMGHelper(node, doc);
 
     function getElementFromPoint(x: number, y: number) {
-        return viewer.ROOT?.shadowRoot?.elementFromPoint(x, y) || doc.elementFromPoint(x, y);
+        return dom.ROOT?.shadowRoot?.elementFromPoint(x, y) || doc.elementFromPoint(x, y);
     }
 
     const getElementsFromPoint = (x: number, y: number, importantFirst = true) =>
@@ -138,110 +150,63 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const mediaCache = createMediaCache();
     const timers = createTimerRegistry(win);
 
-    interface ViewerRuntime extends ViewerState {
-        capturedMoveEvent?: MouseEvent;
-        contextEvent?: MouseEvent | null;
-        timers: typeof timers;
-        resetExtension(): void;
-        fzDisable(): void;
-        onIframeMessage?(d: unknown): void;
-        setState(state: number, force?: boolean): void;
-        convertSieveRegexes(): void;
-        show(msg?: string | boolean | null): void;
-        onMessage(d: unknown): Promise<unknown>;
-        resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void;
-        resetAllNodes(): void;
-        init(e?: unknown, deinit?: boolean): void;
-        onInitMouseMove(e: MouseEvent): void;
-        initOnMouseMoveEnd(triggerMouseover?: boolean): void;
-        create(): void;
-        reset(preventImmediateHover?: boolean, target?: Node | null, buble?: boolean): void;
-        showMsg(msg: string): void;
-        showHVR(visible?: boolean, target?: Node | null): void;
-        HD_cursor(reset?: boolean): void;
-        setCursorHint(e?: Event | false | null, target?: Element | null, state?: string): void;
-        parseExtensionItem(item: unknown): unknown;
-        prepareCaption(trg: HTMLElement, caption?: unknown): void;
-        updateCaption(e?: Event | null, width?: number, height?: number): void;
-        getCapHeight(): number;
-        popupRotation(): number;
-        album(idx: string | number | boolean, manual?: boolean): void;
-        set(src: unknown): void;
-        _preload(src: unknown): void;
-        preload(e?: Event | false | null): void;
-        find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
-        resize(mode?: string | number | false, xyImg?: Array<number | boolean | null>): void;
-        m_move(e?: Event | Array<number | boolean | null>, incrementalZoom?: boolean): void;
-        m_over(e?: unknown): void;
-        m_leave(e?: Event): void;
-        onWheel(e: WheelEvent): void;
-        onPageScroll(e?: Event): void;
-        onVisibilityChange(e: Event): void;
-        onBlur(): void;
-        onWinResize(): void;
-        key_action(e: Event): void;
-        fzEnable(e?: Event | null, mode?: string | null, noAnimation?: boolean): void;
-        loadKeymap(): void;
-        attrObserver:
-            | ((target: HTMLElement, isStyle: boolean, oldValue: string | null) => void)
-            | null;
-        onAttrChange: ((e: Event) => void) | null;
-    }
-
-    const viewer: ViewerRuntime = {
-        TRG: null,
+    const dom: DomRefs = {
+        ROOT: null,
+        BOX: null,
         DIV: null,
+        LDR: null,
+        HVR: null,
+        CUR: null,
+        CNT: null,
+        VID: null,
+        VIDEOJS: null,
         IMG: null,
         CAP: null,
-        LDR: null,
-        CUR: null,
+        CAP_TIME: null,
+        GLR: null,
+        TBAR: null,
         PREVIEW: null,
         POSTVIEW: null,
         HLP: doc.createElement("a"),
-        anim: { maxDelay: 0 },
-        cache: mediaCache,
-        timers,
-        resolving: [],
-        lastTRGStyle: { cursor: null, outline: null },
-        wh: {
-            ldrW: 38,
-            ldrH: 38,
-            curW: 38,
-            curH: 38
-        },
-        iFrame: undefined,
+        MSG: null
+    };
 
+    const popup: PopupState = {
         /* state
             -1 - turned off
-            0 - uninitialized - viewer.DIV not created
-            1 - hidden - viewer.DIV and viewer.LDR are in the DOM, but not displayed
-            2 - hiding - viewer.DIV or viewer.LDR is hiding
-            3 - loading - viewer.LDR is visible, but viewer.IMG is hidden
-            4 - visible - viewer.IMG is visible
+            0 - uninitialized - dom.DIV not created
+            1 - hidden - dom.DIV and dom.LDR are in the DOM, but not displayed
+            2 - hiding - dom.DIV or dom.LDR is hiding
+            3 - loading - dom.LDR is visible, but dom.IMG is hidden
+            4 - visible - dom.IMG is visible
         */
         state: null as unknown as number,
-        setState: function (state: number, force?: boolean) {
-            if (viewer.state !== -1 || force) {
-                viewer.state = state;
-                if (!viewer.iFrame) {
-                    sendRuntimeMessage({
-                        cmd: "to_frame",
-                        state: viewer.state,
-                        fullZm: viewer.fullZm
-                    });
-                }
-            }
-        },
-
+        fullZm: false,
         /* gallery state
             0 - not initialized
             1 - ready, hidden
             2 - visible
         */
         galleryState: 0,
-
-        rgxHTTPs: /^https?:\/\/(?:www\.)?/,
-        pageProtocol: win.location.protocol.replace(/^(?!https?:).+/, "http:"),
+        iFrame: undefined,
+        fireHide: false,
+        hideTime: null,
+        x: 0,
+        y: 0,
+        x0: 0,
+        y0: 0,
+        DBOX: undefined,
+        TBOX: null,
+        anim: { maxDelay: 0 },
+        wh: {
+            ldrW: 38,
+            ldrH: 38,
+            curW: 38,
+            curH: 38
+        },
+        resizeMode: "",
+        fzDefaultSuspended: false,
+        LDR_msg: null,
         palette: {
             load: "rgb(255, 255, 255)",
             R_load: "rgb(255, 204, 204)",
@@ -250,752 +215,934 @@ globalThis.getMainWorldVar = getMainWorldVar;
             R_js: "rgb(200, 200, 200)",
             pile_fg: "#000",
             pile_bg: "rgb(255, 255, 0)"
-        },
+        }
+    };
 
-        convertSieveRegexes: function () {
-            const sieveList = cfg.sieve;
-            if (
-                !Array.isArray(sieveList) ||
-                !sieveList.length ||
-                typeof (sieveList[0].link || sieveList[0].img) !== "string"
-            )
-                return;
-            let index = sieveList.length;
-            while (index--) {
-                if (typeof sieveList[index].link === "string")
-                    sieveList[index].link = RegExp(sieveList[index].link as string, "i");
-                if (typeof sieveList[index].img === "string")
-                    sieveList[index].img = RegExp(sieveList[index].img as string, "i");
-            }
-        },
+    const hover: HoverState = {
+        TRG: null,
+        node: null,
+        nodeToReset: null,
+        resolving: [],
+        lastTRGStyle: { cursor: null, outline: null },
+        lastEvent: null,
+        lastScrollTRG: null,
+        resolve_delay: 0,
+        pileflicker: null,
+        rgxHTTPs: /^https?:\/\/(?:www\.)?/,
+        pageProtocol: win.location.protocol.replace(/^(?!https?:).+/, "http:")
+    };
 
-        show: function (msg?: string | boolean) {
-            if (viewer.iFrame) {
-                sendRuntimeMessage({
-                    cmd: "from_frame",
-                    msg: msg,
-                    x: viewer.x,
-                    y: viewer.y,
-                    x0: viewer.x0,
-                    y0: viewer.y0
-                });
-                return;
-            }
-            if (typeof msg === "string" && viewer.LDR) {
-                viewer.HD_cursor(true);
-                viewer.BOX = viewer.LDR;
-                viewer.LDR.style.backgroundColor = viewer.palette[msg];
-                if (msg[0] !== "R" && viewer.state !== 3 && !viewer.fullZm) {
-                    viewer.setState(3);
-                    viewer.LDR_msg = msg;
-                }
-            }
-            if (msg) {
-                if (viewer.state === 2 && cfg.hz.waitHide) return;
-                viewportDimensions();
-                if (viewer.state < 3 || viewer.LDR_msg) {
-                    viewer.LDR_msg = null;
-                    win.addEventListener("wheel", viewer.onWheel, {
-                        capture: true,
-                        passive: false
-                    });
-                }
-                if (msg === true && viewer.DIV && viewer.LDR && viewer.CNT) {
-                    viewer.BOX = viewer.DIV;
-                    viewer.LDR.classList.remove("show");
-                    viewer.CNT.style.display = "block";
-                    const el = viewer.CNT === viewer.IMG ? viewer.VIDEOJS : viewer.IMG;
-                    if (el) el.style.display = "none";
-                    if (typeof viewer.DIV.cursor_hide === "function") viewer.DIV.cursor_hide();
-                } else if (viewer.state < 4 && viewer.DIV) {
-                    if (viewer.anim.left || viewer.anim.top) {
-                        viewer.DIV.style.left = viewer.x + "px";
-                        viewer.DIV.style.top = viewer.y + "px";
-                    }
-                    if (viewer.anim.width || viewer.anim.height)
-                        viewer.DIV.style.width = viewer.DIV.style.height = "0";
-                }
-                if (
-                    viewer.BOX &&
-                    (viewer.state < 3 || viewer.BOX === viewer.LDR) &&
-                    !viewer.BOX.classList.contains("show") &&
-                    (((viewer.anim.left || viewer.anim.top) && viewer.BOX === viewer.DIV) ||
-                        viewer.BOX === viewer.LDR)
-                )
-                    viewer.show(null);
-                viewer.BOX?.classList.add("show");
-                viewer.setState(viewer.BOX === viewer.LDR ? 3 : 4);
+    const media: MediaPlaybackState = {
+        PLAYER: null,
+        videojsLoading: false,
+        onVideojsReady: null,
+        EXTENSION: undefined
+    };
 
-                if (cfg.hz.fzDefault && !viewer.fzDefaultSuspended && viewer.state === 4) {
-                    win.requestAnimationFrame(() => viewer.fzEnable());
-                }
-                viewer.DIV?.classList.toggle("album", !!viewer.TRG?.IMGS_album);
-                if (viewer.TRG?.title) {
-                    viewer.TRG.IMGS_title = viewer.TRG.title;
-                    viewer.TRG.title = "";
-                }
-            }
-            const posX = viewer.x;
-            const posY = viewer.y;
-            let left: number | undefined;
-            let top = 0;
-            let width = 0;
-            let height = 0;
+    const input: InputState = {
+        keymap: null,
+        pauseIsDown: 0,
+        contextEvent: null,
+        capturedMoveEvent: null,
+        md_x: 0,
+        md_y: 0
+    };
 
-            if ((msg === undefined && viewer.state === 4) || msg === true) {
-                msg = false;
-                if (viewer.CNT) {
-                    width = viewer.CNT.naturalWidth;
-                    height = viewer.CNT.naturalHeight;
-                    if (!width) {
-                        msg = true;
-                    }
-                }
-            }
+    let attrObserver:
+        | ((target: HTMLElement, isStyle: boolean, oldValue: string | null) => void)
+        | null = null;
 
-            if (viewer.fullZm) {
-                if (!viewer.BOX) viewer.BOX = viewer.LDR;
-                if (msg === false) {
-                    viewer.resize(viewer.resizeMode || false);
-                    viewer.updateCaption();
-                } else viewer.m_move();
-                return;
-            }
-
-            if (msg === false && viewer.DBOX && viewer.DIV) {
-                const [winW, winH] = events.getWinSize();
-                const layout = computePopupLayout({
-                    x: posX,
-                    y: posY,
-                    pointerX: viewer.x,
-                    pointerY: viewer.y,
-                    winW,
-                    winH,
-                    width,
-                    height,
-                    dbox: viewer.DBOX,
-                    tbox: viewer.TBOX,
-                    rot: viewer.popupRotation() % 180 !== 0,
-                    capHeight: viewer.getCapHeight(),
-                    placement: cfg.hz.placement,
-                    fullspace: cfg.hz.fullspace,
-                    scaleUp: cfg.hz.scaleUp,
-                    minPopupDistance: cfg.hz.minPopupDistance,
-                    isHelperTarget: viewer.TRG === viewer.HLP,
-                    capPos: cfg.hz.capPos
-                });
-                left = layout.left;
-                top = layout.top;
-                viewer.DIV.style.width = layout.width + "px";
-                viewer.DIV.style.height = layout.height + "px";
-                viewer.updateCaption();
-            } else {
-                const [winW, winH] = events.getWinSize();
-                const loaderPos = computeLoaderLayout({
-                    x: posX,
-                    y: posY,
-                    winW,
-                    winH,
-                    ldrW: viewer.wh.ldrW,
-                    ldrH: viewer.wh.ldrH,
-                    placement: cfg.hz.placement,
-                    minPopupDistance: cfg.hz.minPopupDistance
-                });
-                left = loaderPos.left;
-                top = loaderPos.top;
-            }
-            if (left !== undefined && viewer.BOX) {
-                viewer.BOX.style.left = Math.floor(left) + "px";
-                viewer.BOX.style.top = Math.floor(top) + "px";
-            }
-            viewer.showHVR();
-            viewer.setCursorHint();
-        },
-        onMessage: async function (msg: unknown) {
-            if (!msg || typeof msg !== "object") return;
-            type ResolvedPayload = Record<string, unknown> & {
-                ""?: unknown;
-                idx?: number;
-                loop?: string;
-            };
-            const payload = msg as {
-                cmd?: string;
-                id: number;
-                m: unknown;
-                cache?: boolean;
-                return_url?: boolean;
-                loop?: boolean;
-                noloop?: boolean;
-                idx?: number | string;
-                frameId?: number;
-                reset?: boolean;
-                state?: number;
-                fullZm?: boolean | number;
-                params: {
-                    rule: {
-                        id: string | number;
-                        skip_resolve?: boolean;
-                        req_res?: string;
-                        loop_param?: string;
-                    };
-                    url?: string[] | string;
-                    [key: string]: unknown;
-                };
-            };
-            if (payload.cmd === "resolved") {
-                const trg = viewer.resolving[payload.id] || viewer.TRG;
-                const sieveArr = cfg.sieve as Record<
-                    string | number,
-                    { res?: unknown; loop?: number }
-                >;
-                const rule = sieveArr[payload.params.rule.id];
-                delete viewer.resolving[payload.id];
-                if (!payload.return_url) viewer.create();
-                if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
-                    if (!trg || trg !== viewer.TRG) return;
-                    try {
-                        if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
-                            const AsyncFunction = async function () {}.constructor;
-                            const debug = cfg.hz.debugRules ? "debugger;\n" : "";
-                            try {
-                                // TODO: this async translation and all related code can be removed when
-                                // XMLHttpRequest is replaced with fetch in all rules
-                                const asyncCode = await transformToAsync(
-                                    payload.params.rule.req_res
-                                );
-                                rule.res = AsyncFunction("$", `${debug}${asyncCode}`);
-                            } catch (ex: unknown) {
-                                const msg = ex instanceof Error ? ex.message : String(ex);
-                                if (cfg.hz.debugRules) viewer.showMsg("❓ " + msg);
-                                rule.res = AsyncFunction(
-                                    "$",
-                                    `${debug}${payload.params.rule.req_res}`
-                                );
-                            }
-                            if (trg !== viewer.TRG) return;
-                        }
-                        viewer.node = trg;
-                        payload.m = await (
-                            rule.res as (
-                                this: unknown,
-                                params: unknown
-                            ) => Promise<unknown> | unknown
-                        ).call(ruleHost.host, payload.params);
-
-                        if (trg !== viewer.TRG) return;
-
-                        if (viewer.CNT?.filename && trg) {
-                            trg.IMGS_filename = viewer.CNT.filename;
-                        }
-                    } catch (ex: unknown) {
-                        const msg = ex instanceof Error ? ex.message : String(ex);
-                        if (trg !== viewer.TRG) return;
-                        if (cfg.hz.debugRules) viewer.showMsg("❌ " + msg);
-                        console.error(
-                            cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + msg
-                        );
-                        if (!payload.return_url && trg === viewer.TRG) viewer.show("R_js");
-                        return 1;
-                    }
-
-                    const mObj =
-                        payload.m && typeof payload.m === "object"
-                            ? (payload.m as ResolvedPayload)
-                            : null;
-                    if (
-                        trg?.IMGS_ext_data &&
-                        ((typeof payload.m === "string" &&
-                            payload.m.trim().toLowerCase() === "imagus://extension") ||
-                            (typeof mObj?.loop === "string" &&
-                                mObj.loop.trim().toLowerCase() === "imagus://extension"))
-                    ) {
-                        // prevent Extension rule from executing on Videojs item
-                        const ext = viewer.parseExtensionItem(trg.IMGS_ext_data);
-                        if (ext) {
-                            payload.m = ext;
-                            payload.noloop = true;
-                        }
-                    }
-                    if (Array.isArray(payload.params.url))
-                        payload.params.url = payload.params.url.join("");
-                }
-                if (payload.m && !Array.isArray(payload.m) && typeof payload.m === "object") {
-                    const mObj = payload.m as ResolvedPayload;
-                    if (mObj[""]) {
-                        if (typeof mObj.idx === "number") payload.idx = mObj.idx + 1;
-                        payload.m = mObj[""];
-                    } else if (typeof mObj.loop === "string") {
-                        payload.loop = true;
-                        payload.m = mObj.loop;
-                    }
-                }
-                if (!trg) return;
-                if (Array.isArray(payload.m)) {
-                    const mArr = payload.m as unknown[];
-                    if (mArr.length) {
-                        if (Array.isArray(mArr[0])) {
-                            (mArr as unknown[][]).forEach(function (el) {
-                                if (Array.isArray(el[0]) && el[0].length === 1) el[0] = el[0][0];
-                            });
-                            if (mArr.length > 1) {
-                                const albumUrl = payload.params.url as string;
-                                trg.IMGS_album = albumUrl;
-                                if (viewer.cache.hasAlbum(albumUrl)) {
-                                    const album = viewer.cache.getAlbum(albumUrl)!;
-                                    payload.m = album[album[0]];
-                                } else {
-                                    const clamped =
-                                        Math.max(1, Math.min(Number(payload.idx), mArr.length)) ||
-                                        1;
-                                    payload.idx = clamped;
-                                    mArr.unshift(clamped);
-                                    viewer.cache.setAlbum(
-                                        albumUrl,
-                                        mArr as Parameters<typeof viewer.cache.setAlbum>[1]
-                                    );
-                                    payload.m = mArr[clamped];
-                                    payload.idx = `${clamped}`;
-                                }
-                            } else payload.m = mArr[0];
-                        }
-                        const entry = payload.m as unknown[];
-                        if (cfg.hz.capText && entry[0]) {
-                            if (entry[1]) viewer.prepareCaption(trg, entry[1]);
-                            else if (/* cfg.hz.capLinkText && */ trg.IMGS_caption)
-                                entry[1] = trg.IMGS_caption;
-                        } else if (entry[0] && entry[1]) {
-                            viewer.prepareCaption(trg, entry[1]);
-                        }
-                        if (entry[3]) {
-                            trg.IMGS_filename = entry[3] as string;
-                        }
-                        payload.m = entry[0];
-                    } else payload.m = null;
-                } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
-                    payload.m = false;
-                if (payload.m) {
-                    if (
-                        !payload.noloop &&
-                        !trg.IMGS_album &&
-                        typeof payload.m === "string" &&
-                        (payload.loop ||
-                            (rule.loop &&
-                                rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
-                    ) {
-                        payload.m = viewer.find({ href: payload.m, IMGS_TRG: trg });
-                        if (payload.m === null || payload.m === 1) return payload.m;
-                        else if (payload.m === false) {
-                            if (!payload.return_url) viewer.show("R_res");
-                            return payload.m;
-                        }
-                    }
-                    if (payload.return_url) return payload.m;
-                    if (trg === viewer.TRG)
-                        if (trg.IMGS_album) viewer.album(payload.idx || "1");
-                        else viewer.set(payload.m);
-                    else {
-                        if ((cfg.hz.preload ?? 0) > 1 || viewer.preloading)
-                            viewer._preload(payload.m);
-                        trg.IMGS_c_resolved = payload.m;
-                    }
-                } else if (payload.return_url) {
-                    if (viewer.TRG) delete viewer.TRG.IMGS_c_resolved;
-                    return payload.m;
-                } else if (trg === viewer.TRG) {
-                    if (trg.IMGS_fallback_zoom) {
-                        viewer.set(trg.IMGS_fallback_zoom);
-                        delete trg.IMGS_fallback_zoom;
-                        return;
-                    }
-                    if (payload.m === false) {
-                        viewer.m_over({ relatedTarget: trg });
-                        trg.IMGS_c = true;
-                        delete trg.IMGS_c_resolved;
-                    } else viewer.show("R_res");
-                }
-            } else if (payload.cmd === "ignore_element") {
-                let url = viewer.find(
-                    viewer.TRG || viewer.contextEvent?.target,
-                    viewer.contextEvent?.clientX,
-                    viewer.contextEvent?.clientY,
-                    true
-                );
-                if (!url) {
-                    window.alert(_("CANNOT_FIND_URL"));
-                    return;
-                }
-                const prompted = window.prompt(_("ADD_TO_IGNORE_LIST"), `!:${url}`);
-                if (!prompted) return;
-                url = prompted;
-                const grant = /(!{1,2}):(.+)/.exec(prompted);
-                if (!grant) return;
-
-                Port.send({
-                    cmd: "ignore_url",
-                    grantString: prompted
-                });
-
-                cfg.grantUrls ||= [];
-                cfg.grantUrls.push({ op: grant[1], url: grant[2] });
-                const targetToReset =
-                    (viewer.contextEvent?.target as HTMLElement | null) || viewer.TRG;
-                if (targetToReset) viewer.resetNode(targetToReset);
-            } else if (payload.cmd === "reinit") {
-                viewer.reset();
-                viewer.resetAllNodes();
-                viewer.resetExtension();
-                ruleHost.clearScratch();
-                viewer.cache.clear();
-                viewer.init(null, true);
-                window.addEventListener("mousemove", viewer.onInitMouseMove, true);
-            } else if (payload.cmd === "hello") {
-                viewer.init(null, true);
-                viewer.init(payload);
-            } else if (payload.cmd === "disable") {
-                if (viewer.state !== -1) {
-                    viewer.reset();
-                    viewer.setState(-1, true);
-                }
-            } else if (payload.cmd === "enable") {
-                if (viewer.state === -1) {
-                    viewer.setState(0, true);
-                }
-            } else if (payload.cmd === "download") {
-                download(payload);
-            } else if (payload.cmd === "download_done") {
-                viewer.showMsg(_("DOWNLOAD_DONE"));
-            } else if (payload.cmd === "download_failed") {
-                viewer.showMsg(_("DOWNLOAD_FAILED"));
-            } else if (payload.cmd === "new_frame") {
+    function setState(state: number, force?: boolean) {
+        if (popup.state !== -1 || force) {
+            popup.state = state;
+            if (!popup.iFrame) {
                 sendRuntimeMessage({
                     cmd: "to_frame",
-                    frameId: payload.frameId,
-                    state: viewer.state,
-                    fullZm: viewer.fullZm
+                    state: popup.state,
+                    fullZm: popup.fullZm
                 });
-            } else if (payload.cmd === "from_frame") {
-                viewer.onIframeMessage?.(payload);
-            } else if (payload.cmd === "to_frame") {
-                if (!viewer.iFrame) return;
-                if (payload.reset) {
-                    viewer.reset(undefined, undefined, false);
-                    return;
-                }
-                if (payload.state !== undefined) viewer.setState(payload.state, true);
-                if (payload.fullZm) viewer.fzEnable();
-                else if (payload.fullZm === false) viewer.fzDisable();
             }
-        },
-
-        resetExtension: function () {
-            ruleHost.resetExtension();
-        },
-
-        init: function (e?: Record<string, unknown> | null, deinit?: boolean) {
-            if (deinit) {
-                viewer.reset();
-                timers.clearAll();
-                viewer.setState(0, true);
-                if (viewer.ROOT) {
-                    doc.documentElement.removeChild(viewer.ROOT);
-                    viewer.ROOT =
-                        viewer.BOX =
-                        viewer.DIV =
-                        viewer.LDR =
-                        viewer.HVR =
-                        viewer.CNT =
-                        viewer.VID =
-                        viewer.VIDEOJS =
-                        viewer.IMG =
-                        viewer.CAP =
-                        viewer.TRG =
-                        viewer.CUR =
-                        viewer.PREVIEW =
-                        viewer.POSTVIEW =
-                            null;
-                }
-                viewer.lastScrollTRG = null;
-            } else {
-                if (viewer.iFrame === undefined) {
-                    viewer.iFrame = !!e?.isIframe;
-                    win.addEventListener("keydown", viewer.key_action, { capture: !viewer.iFrame });
-                    win.addEventListener("keyup", viewer.key_action, { capture: !viewer.iFrame });
-                }
-
-                if (e !== undefined) {
-                    if (!e) {
-                        viewer.initOnMouseMoveEnd();
-                        return;
-                    }
-                    setCfg(e.prefs as AppConfig);
-                    if (cfg && !isDisabled() && cfg.hz.actTrigger === "0")
-                        setCfg(null as unknown as AppConfig);
-                    if (e.disabled) {
-                        viewer.setState(-1, true);
-                    }
-                    viewer.freeze = !isDisabled();
-                    if (!cfg) {
-                        viewer.initOnMouseMoveEnd();
-                        return;
-                    }
-                    cfg._freezeTriggerEventKey = (cfg.hz.actTrigger ?? "").toLowerCase() + "Key";
-                    viewer.convertSieveRegexes();
-                    viewer.loadKeymap();
-                    const pageLoaded = function () {
-                        doc.removeEventListener("DOMContentLoaded", pageLoaded);
-                        if (doc.body) doc.body.IMGS_c = true;
-                        if (cfg.hz.preload === 3) viewer.preload();
-                        viewer.create();
-                    };
-                    if (doc.readyState === "loading")
-                        doc.addEventListener("DOMContentLoaded", pageLoaded);
-                    else pageLoaded();
-                } else if (!cfg?.sieve) {
-                    viewer.initOnMouseMoveEnd();
-                    return;
-                }
-                viewportDimensions();
-                Port.listen(viewer.onMessage);
-            }
-            const listenerMethod: "removeEventListener" | "addEventListener" = deinit
-                ? "removeEventListener"
-                : "addEventListener";
-            doc[listenerMethod]("wheel", viewer.onPageScroll, { capture: true, passive: true });
-            if (!viewer.iFrame) {
-                doc.documentElement[listenerMethod]("mouseleave", viewer.m_leave, false);
-                doc[listenerMethod]("mouseleave", viewer.m_leave, false);
-            }
-            doc[listenerMethod]("visibilitychange", viewer.onVisibilityChange, true);
-            win[listenerMethod]("blur", viewer.onBlur, true);
-            win[listenerMethod]("contextmenu", onContextMenu as EventListener, true);
-            win[listenerMethod]("mouseover", viewer.m_over, true);
-            win[listenerMethod]("mousedown", onMouseDown as EventListener, true);
-            win[listenerMethod]("mouseup", releaseFreeze, true);
-            win[listenerMethod]("dragend", releaseFreeze, true);
-            if (!viewer.iFrame) win[listenerMethod]("resize", viewer.onWinResize);
-            viewer.initOnMouseMoveEnd(!!viewer.capturedMoveEvent);
-            if (!win.MutationObserver) {
-                viewer.attrObserver = null;
-                return;
-            }
-            viewer.onAttrChange = null;
-            if (viewer.mutObserver) {
-                viewer.mutObserver.disconnect();
-                viewer.mutObserver = null;
-            }
-            if (deinit) return;
-
-            viewer.mutObserver = new win.MutationObserver(function (muts: MutationRecord[]) {
-                let index = muts.length;
-                while (index--) {
-                    const mutation = muts[index];
-                    const trg = mutation.target as HTMLElement & { alt?: string };
-                    const attr = mutation.attributeName;
-                    notTRG: if (trg !== viewer.TRG) {
-                        if (viewer.TRG)
-                            if (trg.contains(viewer.TRG) || viewer.TRG.contains(trg)) break notTRG;
-                        viewer.attrObserver?.(trg, attr === "style", mutation.oldValue);
-                        continue;
-                    }
-                    if (attr === "title" || attr === "alt") {
-                        if (trg[attr] === "") continue;
-                    } else if (attr === "style") {
-                        const bgImg = trg.style.backgroundImage;
-                        if (!bgImg) continue;
-                        if (!shouldResetForStyleChange(mutation.oldValue, bgImg)) continue;
-                    }
-                    viewer.nodeToReset = trg;
-                }
-            });
-            viewer.mutObserverConf = {
-                attributes: true,
-                attributeOldValue: true,
-                attributeFilter: ["href", "src", "style", "alt", "title"]
-            };
-        },
-
-        capturedMoveEvent: null,
-        onInitMouseMove: function (e: MouseEvent) {
-            if (viewer.state < 0) return;
-            if (viewer.capturedMoveEvent) {
-                viewer.capturedMoveEvent = e;
-                return;
-            }
-            viewer.capturedMoveEvent = e;
-            Port.listen(viewer.onMessage);
-            Port.send({ cmd: "hello" }, viewer.onMessage);
-        },
-
-        initOnMouseMoveEnd: function (triggerMouseover?: boolean) {
-            window.removeEventListener("mousemove", viewer.onInitMouseMove, true);
-            if (cfg && triggerMouseover && (!viewer.x || viewer.state !== null))
-                viewer.m_over(viewer.capturedMoveEvent);
-            delete viewer.capturedMoveEvent;
         }
-    } as unknown as ViewerRuntime;
+    }
+
+    function convertSieveRegexes() {
+        const sieveList = cfg.sieve;
+        if (
+            !Array.isArray(sieveList) ||
+            !sieveList.length ||
+            typeof (sieveList[0].link || sieveList[0].img) !== "string"
+        )
+            return;
+        let index = sieveList.length;
+        while (index--) {
+            if (typeof sieveList[index].link === "string")
+                sieveList[index].link = RegExp(sieveList[index].link as string, "i");
+            if (typeof sieveList[index].img === "string")
+                sieveList[index].img = RegExp(sieveList[index].img as string, "i");
+        }
+    }
+
+    function show(msg?: string | boolean | null) {
+        if (popup.iFrame) {
+            sendRuntimeMessage({
+                cmd: "from_frame",
+                msg: msg,
+                x: popup.x,
+                y: popup.y,
+                x0: popup.x0,
+                y0: popup.y0
+            });
+            return;
+        }
+        if (typeof msg === "string" && dom.LDR) {
+            cursor.HD_cursor(true);
+            dom.BOX = dom.LDR;
+            dom.LDR.style.backgroundColor = popup.palette[msg];
+            if (msg[0] !== "R" && popup.state !== 3 && !popup.fullZm) {
+                setState(3);
+                popup.LDR_msg = msg;
+            }
+        }
+        if (msg) {
+            if (popup.state === 2 && cfg.hz.waitHide) return;
+            viewportDimensions();
+            if (popup.state < 3 || popup.LDR_msg) {
+                popup.LDR_msg = null;
+                win.addEventListener("wheel", events.methods.onWheel as EventListener, {
+                    capture: true,
+                    passive: false
+                });
+            }
+            if (msg === true && dom.DIV && dom.LDR && dom.CNT) {
+                dom.BOX = dom.DIV;
+                dom.LDR.classList.remove("show");
+                dom.CNT.style.display = "block";
+                const el = dom.CNT === dom.IMG ? dom.VIDEOJS : dom.IMG;
+                if (el) el.style.display = "none";
+                if (typeof dom.DIV.cursor_hide === "function") dom.DIV.cursor_hide();
+            } else if (popup.state < 4 && dom.DIV) {
+                if (popup.anim.left || popup.anim.top) {
+                    dom.DIV.style.left = popup.x + "px";
+                    dom.DIV.style.top = popup.y + "px";
+                }
+                if (popup.anim.width || popup.anim.height)
+                    dom.DIV.style.width = dom.DIV.style.height = "0";
+            }
+            if (
+                dom.BOX &&
+                (popup.state < 3 || dom.BOX === dom.LDR) &&
+                !dom.BOX.classList.contains("show") &&
+                (((popup.anim.left || popup.anim.top) && dom.BOX === dom.DIV) ||
+                    dom.BOX === dom.LDR)
+            )
+                show(null);
+            dom.BOX?.classList.add("show");
+            setState(dom.BOX === dom.LDR ? 3 : 4);
+
+            if (cfg.hz.fzDefault && !popup.fzDefaultSuspended && popup.state === 4) {
+                win.requestAnimationFrame(() => fullzoom.fzEnable());
+            }
+            dom.DIV?.classList.toggle("album", !!hover.TRG?.IMGS_album);
+            if (hover.TRG?.title) {
+                hover.TRG.IMGS_title = hover.TRG.title;
+                hover.TRG.title = "";
+            }
+        }
+        const posX = popup.x;
+        const posY = popup.y;
+        let left: number | undefined;
+        let top = 0;
+        let width = 0;
+        let height = 0;
+
+        if ((msg === undefined && popup.state === 4) || msg === true) {
+            msg = false;
+            if (dom.CNT) {
+                width = dom.CNT.naturalWidth;
+                height = dom.CNT.naturalHeight;
+                if (!width) {
+                    msg = true;
+                }
+            }
+        }
+
+        if (popup.fullZm) {
+            if (!dom.BOX) dom.BOX = dom.LDR;
+            if (msg === false) {
+                fullzoom.resize(popup.resizeMode || false);
+                caption.updateCaption();
+            } else events.methods.m_move();
+            return;
+        }
+
+        if (msg === false && popup.DBOX && dom.DIV) {
+            const [winW, winH] = events.getWinSize();
+            const layout = computePopupLayout({
+                x: posX,
+                y: posY,
+                pointerX: popup.x,
+                pointerY: popup.y,
+                winW,
+                winH,
+                width,
+                height,
+                dbox: popup.DBOX,
+                tbox: popup.TBOX,
+                rot: video.popupRotation() % 180 !== 0,
+                capHeight: caption.getCapHeight(),
+                placement: cfg.hz.placement,
+                fullspace: cfg.hz.fullspace,
+                scaleUp: cfg.hz.scaleUp,
+                minPopupDistance: cfg.hz.minPopupDistance,
+                isHelperTarget: hover.TRG === dom.HLP,
+                capPos: cfg.hz.capPos
+            });
+            left = layout.left;
+            top = layout.top;
+            dom.DIV.style.width = layout.width + "px";
+            dom.DIV.style.height = layout.height + "px";
+            caption.updateCaption();
+        } else {
+            const [winW, winH] = events.getWinSize();
+            const loaderPos = computeLoaderLayout({
+                x: posX,
+                y: posY,
+                winW,
+                winH,
+                ldrW: popup.wh.ldrW,
+                ldrH: popup.wh.ldrH,
+                placement: cfg.hz.placement,
+                minPopupDistance: cfg.hz.minPopupDistance
+            });
+            left = loaderPos.left;
+            top = loaderPos.top;
+        }
+        if (left !== undefined && dom.BOX) {
+            dom.BOX.style.left = Math.floor(left) + "px";
+            dom.BOX.style.top = Math.floor(top) + "px";
+        }
+        hoverMark.showHVR();
+        cursor.setCursorHint();
+    }
+
+    async function onMessage(msg: unknown) {
+        if (!msg || typeof msg !== "object" || !("cmd" in msg)) return;
+        type ResolvedPayload = Record<string, unknown> & {
+            ""?: unknown;
+            idx?: number;
+            loop?: string;
+        };
+        const payload = msg as ContentMessage;
+        if (payload.cmd === "resolved") {
+            const trg = hover.resolving[payload.id] || hover.TRG;
+            const sieveArr = cfg.sieve as Record<string | number, { res?: unknown; loop?: number }>;
+            const rule = sieveArr[payload.params.rule.id];
+            delete hover.resolving[payload.id];
+            if (!payload.return_url) domShell.create();
+            if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
+                if (!trg || trg !== hover.TRG) return;
+                try {
+                    if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
+                        const AsyncFunction = async function () {}.constructor;
+                        const debug = cfg.hz.debugRules ? "debugger;\n" : "";
+                        try {
+                            // TODO: this async translation and all related code can be removed when
+                            // XMLHttpRequest is replaced with fetch in all rules
+                            const asyncCode = await transformToAsync(payload.params.rule.req_res);
+                            rule.res = AsyncFunction("$", `${debug}${asyncCode}`);
+                        } catch (ex: unknown) {
+                            const errMsg = ex instanceof Error ? ex.message : String(ex);
+                            if (cfg.hz.debugRules) domShell.showMsg("❓ " + errMsg);
+                            rule.res = AsyncFunction("$", `${debug}${payload.params.rule.req_res}`);
+                        }
+                        if (trg !== hover.TRG) return;
+                    }
+                    hover.node = trg;
+                    payload.m = await (
+                        rule.res as (this: unknown, params: unknown) => Promise<unknown> | unknown
+                    ).call(ruleHost.host, payload.params);
+
+                    if (trg !== hover.TRG) return;
+
+                    if (dom.CNT?.filename && trg) {
+                        trg.IMGS_filename = dom.CNT.filename;
+                    }
+                } catch (ex: unknown) {
+                    const errMsg = ex instanceof Error ? ex.message : String(ex);
+                    if (trg !== hover.TRG) return;
+                    if (cfg.hz.debugRules) domShell.showMsg("❌ " + errMsg);
+                    console.error(
+                        cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + errMsg
+                    );
+                    if (!payload.return_url && trg === hover.TRG) show("R_js");
+                    return 1;
+                }
+
+                const mObj =
+                    payload.m && typeof payload.m === "object"
+                        ? (payload.m as ResolvedPayload)
+                        : null;
+                if (
+                    trg?.IMGS_ext_data &&
+                    ((typeof payload.m === "string" &&
+                        payload.m.trim().toLowerCase() === "imagus://extension") ||
+                        (typeof mObj?.loop === "string" &&
+                            mObj.loop.trim().toLowerCase() === "imagus://extension"))
+                ) {
+                    // prevent Extension rule from executing on Videojs item
+                    const ext = mediaLoader.parseExtensionItem(trg.IMGS_ext_data);
+                    if (ext) {
+                        payload.m = ext;
+                        payload.noloop = true;
+                    }
+                }
+                if (Array.isArray(payload.params.url))
+                    payload.params.url = payload.params.url.join("");
+            }
+            if (payload.m && !Array.isArray(payload.m) && typeof payload.m === "object") {
+                const mObj = payload.m as ResolvedPayload;
+                if (mObj[""]) {
+                    if (typeof mObj.idx === "number") payload.idx = mObj.idx + 1;
+                    payload.m = mObj[""];
+                } else if (typeof mObj.loop === "string") {
+                    payload.loop = true;
+                    payload.m = mObj.loop;
+                }
+            }
+            if (!trg) return;
+            if (Array.isArray(payload.m)) {
+                const mArr = payload.m as unknown[];
+                if (mArr.length) {
+                    if (Array.isArray(mArr[0])) {
+                        (mArr as unknown[][]).forEach(function (el) {
+                            if (Array.isArray(el[0]) && el[0].length === 1) el[0] = el[0][0];
+                        });
+                        if (mArr.length > 1) {
+                            const albumUrl = payload.params.url as string;
+                            trg.IMGS_album = albumUrl;
+                            if (mediaCache.hasAlbum(albumUrl)) {
+                                const album = mediaCache.getAlbum(albumUrl)!;
+                                payload.m = album[album[0]];
+                            } else {
+                                const clamped =
+                                    Math.max(1, Math.min(Number(payload.idx), mArr.length)) || 1;
+                                payload.idx = clamped;
+                                mArr.unshift(clamped);
+                                mediaCache.setAlbum(
+                                    albumUrl,
+                                    mArr as Parameters<typeof mediaCache.setAlbum>[1]
+                                );
+                                payload.m = mArr[clamped];
+                                payload.idx = `${clamped}`;
+                            }
+                        } else payload.m = mArr[0];
+                    }
+                    const entry = payload.m as unknown[];
+                    if (cfg.hz.capText && entry[0]) {
+                        if (entry[1]) caption.prepareCaption(trg, entry[1]);
+                        else if (/* cfg.hz.capLinkText && */ trg.IMGS_caption)
+                            entry[1] = trg.IMGS_caption;
+                    } else if (entry[0] && entry[1]) {
+                        caption.prepareCaption(trg, entry[1]);
+                    }
+                    if (entry[3]) {
+                        trg.IMGS_filename = entry[3] as string;
+                    }
+                    payload.m = entry[0];
+                } else payload.m = null;
+            } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
+                payload.m = false;
+            if (payload.m) {
+                if (
+                    !payload.noloop &&
+                    !trg.IMGS_album &&
+                    typeof payload.m === "string" &&
+                    (payload.loop ||
+                        (rule.loop &&
+                            rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
+                ) {
+                    payload.m = resolver.find({ href: payload.m, IMGS_TRG: trg } as never);
+                    if (payload.m === null || payload.m === 1) return payload.m;
+                    else if (payload.m === false) {
+                        if (!payload.return_url) show("R_res");
+                        return payload.m;
+                    }
+                }
+                if (payload.return_url) return payload.m;
+                if (trg === hover.TRG)
+                    if (trg.IMGS_album) gallery.album(payload.idx || "1");
+                    else mediaLoader.set(payload.m);
+                else {
+                    if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) preload._preload(payload.m);
+                    trg.IMGS_c_resolved = payload.m;
+                }
+            } else if (payload.return_url) {
+                if (hover.TRG) delete hover.TRG.IMGS_c_resolved;
+                return payload.m;
+            } else if (trg === hover.TRG) {
+                if (trg.IMGS_fallback_zoom) {
+                    mediaLoader.set(trg.IMGS_fallback_zoom);
+                    delete trg.IMGS_fallback_zoom;
+                    return;
+                }
+                if (payload.m === false) {
+                    events.methods.m_over({ relatedTarget: trg } as never);
+                    trg.IMGS_c = true;
+                    delete trg.IMGS_c_resolved;
+                } else show("R_res");
+            }
+        } else if (payload.cmd === "ignore_element") {
+            let url = resolver.find(
+                (hover.TRG || input.contextEvent?.target) as never,
+                input.contextEvent?.clientX,
+                input.contextEvent?.clientY,
+                true
+            );
+            if (!url) {
+                window.alert(_("CANNOT_FIND_URL"));
+                return;
+            }
+            const prompted = window.prompt(_("ADD_TO_IGNORE_LIST"), `!:${url}`);
+            if (!prompted) return;
+            url = prompted;
+            const grant = /(!{1,2}):(.+)/.exec(prompted);
+            if (!grant) return;
+
+            Port.send({
+                cmd: "ignore_url",
+                grantString: prompted
+            });
+
+            cfg.grantUrls ||= [];
+            cfg.grantUrls.push({ op: grant[1], url: grant[2] });
+            const targetToReset = (input.contextEvent?.target as HTMLElement | null) || hover.TRG;
+            if (targetToReset) resolver.resetNode(targetToReset);
+        } else if (payload.cmd === "reinit") {
+            mediaLoader.reset();
+            resolver.resetAllNodes();
+            ruleHost.resetExtension();
+            ruleHost.clearScratch();
+            mediaCache.clear();
+            init(null, true);
+            window.addEventListener("mousemove", onInitMouseMove, true);
+        } else if (payload.cmd === "hello") {
+            init(null, true);
+            init(payload as unknown as Record<string, unknown>);
+        } else if (payload.cmd === "disable") {
+            if (popup.state !== -1) {
+                mediaLoader.reset();
+                setState(-1, true);
+            }
+        } else if (payload.cmd === "enable") {
+            if (popup.state === -1) {
+                setState(0, true);
+            }
+        } else if (payload.cmd === "download") {
+            void download(payload);
+        } else if (payload.cmd === "download_done") {
+            domShell.showMsg(_("DOWNLOAD_DONE"));
+        } else if (payload.cmd === "download_failed") {
+            domShell.showMsg(_("DOWNLOAD_FAILED"));
+        } else if (payload.cmd === "new_frame") {
+            sendRuntimeMessage({
+                cmd: "to_frame",
+                frameId: payload.frameId,
+                state: popup.state,
+                fullZm: popup.fullZm
+            });
+        } else if (payload.cmd === "from_frame") {
+            iframeBridge.onIframeMessage(payload as never);
+        } else if (payload.cmd === "to_frame") {
+            if (!popup.iFrame) return;
+            if (payload.reset) {
+                mediaLoader.reset(undefined, undefined, false);
+                return;
+            }
+            if (payload.state !== undefined) setState(payload.state, true);
+            if (payload.fullZm) fullzoom.fzEnable();
+            else if (payload.fullZm === false) fullzoom.fzDisable();
+        }
+    }
+
+    function init(e?: Record<string, unknown> | null, deinit?: boolean) {
+        if (deinit) {
+            mediaLoader.reset();
+            timers.clearAll();
+            setState(0, true);
+            if (dom.ROOT) {
+                doc.documentElement.removeChild(dom.ROOT);
+                dom.ROOT =
+                    dom.BOX =
+                    dom.DIV =
+                    dom.LDR =
+                    dom.HVR =
+                    dom.CNT =
+                    dom.VID =
+                    dom.VIDEOJS =
+                    dom.IMG =
+                    dom.CAP =
+                    hover.TRG =
+                    dom.CUR =
+                    dom.PREVIEW =
+                    dom.POSTVIEW =
+                        null;
+            }
+            hover.lastScrollTRG = null;
+        } else {
+            if (popup.iFrame === undefined) {
+                popup.iFrame = !!e?.isIframe;
+                win.addEventListener("keydown", shortcuts.key_action as unknown as EventListener, {
+                    capture: !popup.iFrame
+                });
+                win.addEventListener("keyup", shortcuts.key_action as unknown as EventListener, {
+                    capture: !popup.iFrame
+                });
+            }
+
+            if (e !== undefined) {
+                if (!e) {
+                    initOnMouseMoveEnd();
+                    return;
+                }
+                setCfg(e.prefs as AppConfig);
+                if (cfg && !isDisabled() && cfg.hz.actTrigger === "0")
+                    setCfg(null as unknown as AppConfig);
+                if (e.disabled) {
+                    setState(-1, true);
+                }
+                input.freeze = !isDisabled();
+                if (!cfg) {
+                    initOnMouseMoveEnd();
+                    return;
+                }
+                cfg._freezeTriggerEventKey = (cfg.hz.actTrigger ?? "").toLowerCase() + "Key";
+                convertSieveRegexes();
+                shortcuts.loadKeymap();
+                const pageLoaded = function () {
+                    doc.removeEventListener("DOMContentLoaded", pageLoaded);
+                    if (doc.body) doc.body.IMGS_c = true;
+                    if (cfg.hz.preload === 3) preload.preload();
+                    domShell.create();
+                };
+                if (doc.readyState === "loading")
+                    doc.addEventListener("DOMContentLoaded", pageLoaded);
+                else pageLoaded();
+            } else if (!cfg?.sieve) {
+                initOnMouseMoveEnd();
+                return;
+            }
+            viewportDimensions();
+            Port.listen(onMessage);
+        }
+        const listenerMethod: "removeEventListener" | "addEventListener" = deinit
+            ? "removeEventListener"
+            : "addEventListener";
+        doc[listenerMethod]("wheel", events.methods.onPageScroll as EventListener, {
+            capture: true,
+            passive: true
+        });
+        if (!popup.iFrame) {
+            doc.documentElement[listenerMethod](
+                "mouseleave",
+                events.methods.m_leave as EventListener,
+                false
+            );
+            doc[listenerMethod]("mouseleave", events.methods.m_leave as EventListener, false);
+        }
+        doc[listenerMethod]("visibilitychange", events.methods.onVisibilityChange, true);
+        win[listenerMethod]("blur", events.methods.onBlur, true);
+        win[listenerMethod]("contextmenu", onContextMenu as EventListener, true);
+        win[listenerMethod]("mouseover", events.methods.m_over as EventListener, true);
+        win[listenerMethod]("mousedown", onMouseDown as EventListener, true);
+        win[listenerMethod]("mouseup", releaseFreeze, true);
+        win[listenerMethod]("dragend", releaseFreeze, true);
+        if (!popup.iFrame) win[listenerMethod]("resize", events.methods.onWinResize);
+        initOnMouseMoveEnd(!!input.capturedMoveEvent);
+        if (!win.MutationObserver) {
+            attrObserver = null;
+            return;
+        }
+        if (hover.mutObserver) {
+            hover.mutObserver.disconnect();
+            hover.mutObserver = null;
+        }
+        if (deinit) return;
+
+        hover.mutObserver = new win.MutationObserver(function (muts: MutationRecord[]) {
+            let index = muts.length;
+            while (index--) {
+                const mutation = muts[index];
+                const trg = mutation.target as HTMLElement & { alt?: string };
+                const attr = mutation.attributeName;
+                notTRG: if (trg !== hover.TRG) {
+                    if (hover.TRG)
+                        if (trg.contains(hover.TRG) || hover.TRG.contains(trg)) break notTRG;
+                    attrObserver?.(trg, attr === "style", mutation.oldValue);
+                    continue;
+                }
+                if (attr === "title" || attr === "alt") {
+                    if (trg[attr] === "") continue;
+                } else if (attr === "style") {
+                    const bgImg = trg.style.backgroundImage;
+                    if (!bgImg) continue;
+                    if (!shouldResetForStyleChange(mutation.oldValue, bgImg)) continue;
+                }
+                hover.nodeToReset = trg;
+            }
+        });
+        hover.mutObserverConf = {
+            attributes: true,
+            attributeOldValue: true,
+            attributeFilter: ["href", "src", "style", "alt", "title"]
+        };
+    }
+
+    function onInitMouseMove(e: MouseEvent) {
+        if (popup.state < 0) return;
+        if (input.capturedMoveEvent) {
+            input.capturedMoveEvent = e;
+            return;
+        }
+        input.capturedMoveEvent = e;
+        Port.listen(onMessage);
+        Port.send({ cmd: "hello" }, onMessage);
+    }
+
+    function initOnMouseMoveEnd(triggerMouseover?: boolean) {
+        window.removeEventListener("mousemove", onInitMouseMove, true);
+        if (cfg && triggerMouseover && (!popup.x || popup.state !== null))
+            events.methods.m_over(input.capturedMoveEvent as never);
+        delete input.capturedMoveEvent;
+    }
 
     const seekMediaBy = (seconds: number, e?: Event) =>
-        viewer.PLAYER && seekMediaByHelper(viewer.PLAYER, seconds, e);
+        media.PLAYER && seekMediaByHelper(media.PLAYER, seconds, e);
     const changeMediaVolume = (delta: number) =>
-        viewer.PLAYER && changeMediaVolumeHelper(viewer.PLAYER, delta);
+        media.PLAYER && changeMediaVolumeHelper(media.PLAYER, delta);
     const changeMediaSpeed = (delta: number) =>
-        viewer.PLAYER && changeMediaSpeedHelper(viewer.PLAYER, delta);
+        media.PLAYER && changeMediaSpeedHelper(media.PLAYER, delta);
     const stepMediaFrame = (direction: number) =>
-        viewer.PLAYER &&
-        stepMediaFrameHelper(viewer.PLAYER, Boolean(viewer.PLAYER._isAudio), direction);
+        media.PLAYER &&
+        stepMediaFrameHelper(media.PLAYER, Boolean(media.PLAYER._isAudio), direction);
+
+    let domShell: ReturnType<typeof createDomShell>;
+    let events: ReturnType<typeof createEventController>;
+    let caption: ReturnType<typeof createCaptionMethods>;
+    let mediaLoader: ReturnType<typeof createMediaLoader>;
+    let cursor: ReturnType<typeof createCursorMethods>;
+    let hoverMark: ReturnType<typeof createHoverMarkMethods>;
+    let preload: ReturnType<typeof createPreloadMethods>;
+    let iframeBridge: ReturnType<typeof createIframeBridge>;
+    let gallery: ReturnType<typeof createGalleryMethods>;
+    let video: ReturnType<typeof createVideoMethods>;
+    let fullzoom: ReturnType<typeof createFullzoomMethods>;
+    let resolver: ReturnType<typeof createResolverMethods>;
+    let shortcuts: ReturnType<typeof createShortcutMethods>;
 
     ({ flip, rotate, copyImg, copyUrls, openTab, download } = createMediaActionHelpers(
-        viewer as unknown as Parameters<typeof createMediaActionHelpers>[0],
-        win,
-        doc,
-        { _, cache: mediaCache, timers }
-    ));
-    const domShell = createDomShell(
-        viewer as unknown as Parameters<typeof createDomShell>[0],
+        { dom, hover, media, popup },
         win,
         doc,
         {
             _,
-            timers,
-            rotate,
-            copyImg,
-            copyUrls,
-            openTab,
-            download
-        }
-    );
-    const { injectCss, injectJs, transitionOnce } = domShell;
-    const events = createEventController(
-        viewer as unknown as Parameters<typeof createEventController>[0],
-        win,
-        doc,
-        {
             cache: mediaCache,
             timers,
-            isDisabled,
-            enableUntilPageReload,
-            rotate,
-            getElementsFromPoint,
-            checkIMG
+            popupRotation: () => video.popupRotation(),
+            setPlayerNaturalSize: () => video.setPlayerNaturalSize(),
+            show: () => show(),
+            showMsg: (msg) => domShell.showMsg(msg),
+            m_move: (xyImg) => events.methods.m_move(xyImg as never),
+            isVideo: () => events.methods.isVideo(),
+            reset: () => mediaLoader.reset()
         }
-    );
+    ));
+
+    domShell = createDomShell({ dom, popup }, win, doc, {
+        _,
+        timers,
+        rotate,
+        copyImg,
+        copyUrls,
+        openTab,
+        download,
+        gallery: () => gallery.gallery(),
+        runShortcutAction: (action) => shortcuts.runShortcutAction(action),
+        toggleFullscreen: () => fullzoom.toggleFullscreen(),
+        content_onerror: (event) => mediaLoader.content_onerror.call(dom.IMG ?? {}, event),
+        content_onload: (event) =>
+            dom.IMG && mediaLoader.content_onload.call(dom.IMG as HTMLImageElement, event),
+        isVideo: () => events.methods.isVideo(),
+        setCursorHint: (show) => cursor.setCursorHint(show as never),
+        resize: (mode) => fullzoom.resize(mode as never),
+        createCAP: () => caption.createCAP(),
+        galleryClick: (event) => gallery.galleryClick(event),
+        reset: () => mediaLoader.reset()
+    });
+    const { injectCss, injectJs, transitionOnce } = domShell;
+
+    events = createEventController({ dom, hover, input, media, popup }, win, doc, {
+        cache: mediaCache,
+        timers,
+        isDisabled,
+        enableUntilPageReload,
+        rotate,
+        getElementsFromPoint,
+        checkIMG,
+        _preload: (src) => preload._preload(src),
+        album: (idx, manual) => gallery.album(idx, manual),
+        create: () => domShell.create(),
+        find: (trg, x, y, srcOnly) => resolver.find(trg as never, x, y, srcOnly),
+        fzDragEnd: () => fullzoom.fzDragEnd(),
+        gallery: (state) => gallery.gallery(state),
+        getCapHeight: () => caption.getCapHeight(),
+        hide: (e) => mediaLoader.hide(e as never),
+        hideCaption: (opts) => caption.hideCaption(opts),
+        isVideo: () => events.methods.isVideo(),
+        key_action: (e) => shortcuts.key_action(e as never),
+        keyup_freeze: () => shortcuts.keyup_freeze(),
+        popupRotation: () => video.popupRotation(),
+        reset: (e, keepAlbum, toFrame) =>
+            mediaLoader.reset(e as boolean | undefined, keepAlbum as never, toFrame),
+        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+        resize: (mode, xy) => fullzoom.resize(mode as never, xy ?? undefined),
+        resolve: (url, rule, trg, nowait) =>
+            resolver.resolve(url, rule as never, trg as never, nowait),
+        runShortcutAction: (action, e) => shortcuts.runShortcutAction(action, e as never),
+        set: (src) => mediaLoader.set(src),
+        setCursor: (c) => cursor.setCursor(c),
+        setCursorHint: (show, target, hint) =>
+            cursor.setCursorHint(show as never, target as never, hint),
+        show: (msg) => show(msg),
+        showHVR: (visible, target) => hoverMark.showHVR(visible, target as never),
+        tbarClick: (e) => domShell.tbarClick(e),
+        updateCaption: (e, width, height) => caption.updateCaption(e, width, height)
+    });
     const { releaseFreeze, onMouseDown, onContextMenu, viewportDimensions, resetWheelState } =
         events;
 
     setResizeMode = createSetResizeMode(
-        viewer as unknown as Parameters<typeof createSetResizeMode>[0],
-        { transitionOnce }
-    );
-    shortcutActions = createShortcutActions(
-        viewer as unknown as Parameters<typeof createShortcutActions>[0],
-        win,
+        { popup },
         {
-            cache: mediaCache,
-            seekMediaBy: (seconds, e) => seekMediaBy(seconds, e as Event | undefined),
-            changeMediaVolume,
-            changeMediaSpeed,
-            stepMediaFrame,
-            flip: (ori) => flip(Boolean(ori)),
-            rotate,
-            copyImg,
-            copyUrls: (e) => copyUrls(e as Event | null | undefined),
-            openTab: (e, how) => {
-                void openTab(e as MouseEvent | KeyboardEvent | null | undefined, how);
-            },
-            download: (msg) => {
-                void download(msg ?? undefined);
-            },
-            imageSendTo,
-            setResizeMode: (mode, e) => setResizeMode(mode, e as Event | null | undefined)
+            transitionOnce,
+            resize: (mode, xyImg) => fullzoom.resize(mode, xyImg),
+            fzEnable: (e, mode, noAnimation) => fullzoom.fzEnable(e as never, mode, noAnimation)
         }
     );
 
-    const ruleHost = createRuleHost(viewer as unknown as Parameters<typeof createRuleHost>[0]);
+    shortcutActions = createShortcutActions({ dom, hover, input, media, popup }, win, {
+        cache: mediaCache,
+        seekMediaBy: (seconds, e) => seekMediaBy(seconds, e as Event | undefined),
+        changeMediaVolume,
+        changeMediaSpeed,
+        stepMediaFrame,
+        flip: (ori) => flip(Boolean(ori)),
+        rotate,
+        copyImg,
+        copyUrls: (e) => copyUrls(e as Event | null | undefined),
+        openTab: (e, how) => {
+            void openTab(e as MouseEvent | KeyboardEvent | null | undefined, how);
+        },
+        download: (msg) => {
+            void download(msg ?? undefined);
+        },
+        imageSendTo,
+        setResizeMode: (mode, e) => setResizeMode(mode, e as Event | null | undefined),
+        album: (idx, manual) => gallery.album(idx, manual),
+        cycleCaptionState: () => caption.cycleCaptionState(),
+        fzDisable: () => fullzoom.fzDisable(),
+        fzEnable: (e) => fullzoom.fzEnable(e as never),
+        gallery: () => gallery.gallery(),
+        hiResToggle: (e) => gallery.hiResToggle(e as never),
+        history: (auto) => mediaLoader.history(auto),
+        isFullscreenVideo: () => events.methods.isFullscreenVideo(),
+        keyup_pause: (e) => shortcuts.keyup_pause(e as never),
+        m_over: (e) => events.methods.m_over(e as never),
+        preload: () => preload.preload(),
+        reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
+        resize: (mode) => fullzoom.resize(mode),
+        show: () => show(),
+        toggleCaptionWrap: () => caption.toggleCaptionWrap(),
+        toggleFullscreen: () => fullzoom.toggleFullscreen()
+    });
 
-    Object.assign(
-        viewer,
-        domShell,
-        events.methods,
-        createCaptionMethods(
-            viewer as unknown as Parameters<typeof createCaptionMethods>[0],
-            win,
-            doc,
-            { cache: mediaCache, timers }
-        ),
-        createMediaLoader(viewer, win, doc, {
-            cache: mediaCache,
-            timers,
-            rotate,
-            resetWheelState,
-            getTopWinSize: events.getTopWinSize
-        }),
-        createCursorMethods(
-            viewer as unknown as Parameters<typeof createCursorMethods>[0],
-            win,
-            doc,
-            {
-                isDisabled,
-                getElementFromPoint,
-                getWinSize: events.getWinSize
-            }
-        ),
-        createHoverMarkMethods(
-            viewer as unknown as Parameters<typeof createHoverMarkMethods>[0],
-            win,
-            { timers }
-        ),
-        createPreloadMethods(viewer as unknown as Parameters<typeof createPreloadMethods>[0], doc, {
-            timers
-        }),
-        createIframeBridge(viewer as unknown as Parameters<typeof createIframeBridge>[0], {
-            cache: mediaCache,
-            onMouseDown,
-            onContextMenu
-        }),
-        createGalleryMethods(viewer as unknown as Parameters<typeof createGalleryMethods>[0], {
-            cache: mediaCache,
-            timers
-        }),
-        createVideoMethods(viewer as unknown as Parameters<typeof createVideoMethods>[0], {
-            injectCss,
-            injectJs
-        }),
-        createFullzoomMethods(
-            viewer as unknown as Parameters<typeof createFullzoomMethods>[0],
-            win,
-            doc,
-            {
-                transitionOnce,
-                getMdownstart: events.getMdownstart,
-                setMdownstart: events.setMdownstart,
-                viewportDimensions,
-                getWinSize: events.getWinSize
-            }
-        ),
-        createResolverMethods(
-            viewer as unknown as Parameters<typeof createResolverMethods>[0],
-            win,
-            doc,
-            {
-                cache: mediaCache,
-                timers,
-                ruleHost: ruleHost.host,
-                isDisabled,
-                isUrlIgnored,
-                getElementsFromPoint,
-                getTopWinSize: events.getTopWinSize
-            }
-        ),
-        createShortcutMethods(
-            viewer as unknown as Parameters<typeof createShortcutMethods>[0],
-            win,
-            {
-                isDisabled,
-                enableUntilPageReload,
-                shortcutActions
-            }
-        )
+    const ruleHost = createRuleHost(
+        { dom, hover, media, cache: mediaCache },
+        {
+            find: (...args) =>
+                resolver.find(
+                    args[0] as never,
+                    args[1] as never,
+                    args[2] as never,
+                    args[3] as never
+                ),
+            album: (...args) => gallery.album(args[0] as never, args[1] as never),
+            show: (...args) => show(args[0] as never),
+            set: (...args) => mediaLoader.set(args[0]),
+            createCAP: () => caption.createCAP(),
+            prepareCaption: (...args) => caption.prepareCaption(args[0] as HTMLElement, args[1]),
+            updateCaption: (...args) =>
+                caption.updateCaption(args[0] as never, args[1] as never, args[2] as never),
+            onMessage: (...args) => onMessage(args[0]),
+            _preload: (...args) => preload._preload(args[0])
+        }
     );
 
-    window.addEventListener("mousemove", viewer.onInitMouseMove, true);
+    caption = createCaptionMethods({ dom, hover, media, popup }, win, doc, {
+        cache: mediaCache,
+        timers,
+        create: () => domShell.create(),
+        popupRotation: () => video.popupRotation(),
+        show: (msg) => show(msg)
+    });
+
+    mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, {
+        cache: mediaCache,
+        timers,
+        rotate,
+        resetWheelState,
+        getTopWinSize: events.getTopWinSize,
+        create: () => domShell.create(),
+        show: (msg) => show(msg),
+        httpPrepend: (url) => resolver.httpPrepend(url),
+        openVideojs: (src, sources) => {
+            void video.openVideojs(src, sources);
+        },
+        setPlayerNaturalSize: (w, h) => video.setPlayerNaturalSize(w, h),
+        hideCaption: (opts) => caption.hideCaption(opts),
+        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
+        hiResToggle: () => gallery.hiResToggle(),
+        HD_cursor: (reset) => cursor.HD_cursor(reset),
+        setState: (state, force) => setState(state, force),
+        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
+        setCursor: (c) => cursor.setCursor(c),
+        gallery: (state) => gallery.gallery(state),
+        onMove: (e) => events.methods.m_move(e as never),
+        onWheel: (e) => events.methods.onWheel(e as WheelEvent),
+        onKeyupPause: (e) => shortcuts.keyup_pause(e as never),
+        onFzClickAct: (e) => fullzoom.fzClickAct(e as MouseEvent),
+        onFzDragEnd: () => fullzoom.fzDragEnd(),
+        onPageScroll: (e) => events.methods.onPageScroll(e),
+        onMouseLeave: (e) => events.methods.m_leave(e as MouseEvent)
+    });
+
+    cursor = createCursorMethods({ dom, hover, popup }, win, doc, {
+        isDisabled,
+        getElementFromPoint,
+        getWinSize: events.getWinSize,
+        create: () => domShell.create(),
+        shouldScroll: (e, target) => events.methods.shouldScroll(e as never, target)
+    });
+
+    hoverMark = createHoverMarkMethods({ dom, hover, popup }, win, {
+        timers,
+        create: () => domShell.create()
+    });
+
+    preload = createPreloadMethods({ hover, popup }, doc, {
+        timers,
+        httpPrepend: (url) => resolver.httpPrepend(url),
+        find: (node) => resolver.find(node as never)
+    });
+
+    iframeBridge = createIframeBridge(
+        { dom, hover, popup },
+        {
+            cache: mediaCache,
+            onMouseDown,
+            onContextMenu,
+            create: () => domShell.create(),
+            reset: () => mediaLoader.reset(),
+            resetNode: (node) => resolver.resetNode(node),
+            hide: (e) => mediaLoader.hide(e as never),
+            show: (msg) => show(msg),
+            showMsg: (msg) => domShell.showMsg(msg),
+            album: (idx) => gallery.album(idx),
+            set: (src) => mediaLoader.set(src),
+            runShortcutAction: (action, e) => shortcuts.runShortcutAction(action, e as never),
+            key_action: (e) => shortcuts.key_action(e as never),
+            keyup_modifierTap: (e) => shortcuts.keyup_modifierTap(e as never)
+        }
+    );
+
+    gallery = createGalleryMethods(
+        { dom, hover, media, popup },
+        {
+            cache: mediaCache,
+            timers,
+            parseExtensionItem: (item) => mediaLoader.parseExtensionItem(item) as never,
+            resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
+            hideCaption: (opts) => caption.hideCaption(opts),
+            prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
+            set: (src) => mediaLoader.set(src),
+            _preload: (src) => preload._preload(src),
+            fzEnable: () => fullzoom.fzEnable(),
+            httpPrepend: (url) => resolver.httpPrepend(url),
+            show: (msg) => show(msg)
+        }
+    );
+
+    video = createVideoMethods(
+        { dom, hover, media },
+        {
+            injectCss,
+            injectJs,
+            onWinResize: () => events.methods.onWinResize(),
+            show: (flag) => show(flag),
+            content_onready: () => mediaLoader.content_onready(),
+            content_onerror: (e) =>
+                media.PLAYER && mediaLoader.content_onerror.call(media.PLAYER as never, e),
+            updateCaption: (e) => caption.updateCaption(e)
+        }
+    );
+
+    fullzoom = createFullzoomMethods({ dom, hover, media, popup }, win, doc, {
+        transitionOnce,
+        getMdownstart: events.getMdownstart,
+        setMdownstart: events.setMdownstart,
+        viewportDimensions,
+        getWinSize: events.getWinSize,
+        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
+        m_move: (xyImg, incrementalZoom) => events.methods.m_move(xyImg as never, incrementalZoom),
+        onPageScroll: () => events.methods.onPageScroll(),
+        setCursorHint: () => cursor.setCursorHint(),
+        setCursor: (c) => cursor.setCursor(c),
+        show: () => show(),
+        reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
+        gallery: () => gallery.gallery(),
+        isVideo: () => events.methods.isVideo(),
+        popupRotation: () => video.popupRotation(),
+        getCapHeight: () => caption.getCapHeight()
+    });
+
+    resolver = createResolverMethods({ dom, hover, popup }, win, doc, {
+        cache: mediaCache,
+        timers,
+        ruleHost: ruleHost.host,
+        isDisabled,
+        isUrlIgnored,
+        getElementsFromPoint,
+        getTopWinSize: events.getTopWinSize,
+        isEnlargeable: (img, src, isContainer) =>
+            mediaLoader.isEnlargeable(img as never, src as never, isContainer),
+        onMessage: (msg) => onMessage(msg),
+        prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
+        showMsg: (msg) => domShell.showMsg(msg)
+    });
+
+    shortcuts = createShortcutMethods({ dom, hover, input, media, popup }, win, {
+        isDisabled,
+        enableUntilPageReload,
+        shortcutActions,
+        setCursorHint: (e) => cursor.setCursorHint(e),
+        m_move: (e) => events.methods.m_move(e as never),
+        m_over: (e) => events.methods.m_over(e as never),
+        mover: (e) => events.methods.mover(e as never),
+        load: (src) => events.methods.load(src),
+        isVideo: () => events.methods.isVideo()
+    });
+
+    attrObserver = (target, isStyle, oldValue) => resolver.attrObserver(target, isStyle, oldValue);
+
+    window.addEventListener("mousemove", onInitMouseMove, true);
 })(window, document);

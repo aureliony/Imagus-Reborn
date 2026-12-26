@@ -17,20 +17,30 @@ test("media-actions.download() handles missing href and boolean IMGS_c", async (
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
 
+    const noop = () => {};
     for (const trg of [{}, { IMGS_c: true }, { href: "https://example.com/post/1" }]) {
-        const viewer = {
-            TRG: trg,
-            CNT: { src: "https://cdn.example.com/a.jpg", audio: false },
-            VID: {},
-            IMG: {},
-            isVideo: () => false,
-            showMsg: () => {}
+        const slices = {
+            dom: { CNT: { src: "https://cdn.example.com/a.jpg", audio: false }, VID: {}, IMG: {} },
+            hover: { TRG: trg },
+            media: {},
+            popup: {}
         };
         const helpers = createMediaActionHelpers(
-            viewer,
+            slices,
             { location: { hostname: "www.example.com" } },
             {},
-            { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }
+            {
+                _: (s) => s,
+                cache: createMediaCache(),
+                timers: createTimerRegistry(),
+                popupRotation: () => 0,
+                setPlayerNaturalSize: noop,
+                show: noop,
+                showMsg: noop,
+                m_move: noop,
+                isVideo: () => false,
+                reset: noop
+            }
         );
         await assert.doesNotReject(() => helpers.download(null, {}));
     }
@@ -48,20 +58,29 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
     const cache = createMediaCache();
     cache.setAlbum("a1", [1, null, undefined, ["https://example.com/2.jpg", "cap"]]);
-    const viewer = {
-        TRG: { IMGS_album: "a1" },
-        cache,
-        CNT: {},
-        VID: {},
-        IMG: {},
-        isVideo: () => false,
-        showMsg: () => {}
+    const noop = () => {};
+    const slices = {
+        dom: { CNT: {}, VID: {}, IMG: {} },
+        hover: { TRG: { IMGS_album: "a1" } },
+        media: {},
+        popup: {}
     };
     const { getAlbumClean } = createMediaActionHelpers(
-        viewer,
+        slices,
         { location: { hostname: "example.com" } },
         {},
-        { _: (s) => s, cache, timers: createTimerRegistry() }
+        {
+            _: (s) => s,
+            cache,
+            timers: createTimerRegistry(),
+            popupRotation: () => 0,
+            setPlayerNaturalSize: noop,
+            show: noop,
+            showMsg: noop,
+            m_move: noop,
+            isVideo: () => false,
+            reset: noop
+        }
     );
     assert.deepEqual(getAlbumClean(), ["https://example.com/2.jpg"]);
 });
@@ -95,22 +114,30 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing viewer.TRG or 
     globalThis.chrome ??= { runtime: { sendMessage: async () => {} } };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
+    const noop = () => {};
     const timers = createTimerRegistry();
-    const viewer = {
-        TRG: null,
-        cache: createMediaCache(),
-        timers,
-        CNT: { src: "" },
-        VID: {},
-        IMG: {},
-        isVideo: () => false,
-        showMsg: () => {}
+    const slices = {
+        dom: { CNT: { src: "" }, VID: {}, IMG: {} },
+        hover: { TRG: null },
+        media: {},
+        popup: {}
     };
     const { getAlbumClean, copyUrls } = createMediaActionHelpers(
-        viewer,
+        slices,
         { location: { hostname: "example.com" } },
         {},
-        { _: (s) => s, cache: createMediaCache(), timers }
+        {
+            _: (s) => s,
+            cache: createMediaCache(),
+            timers,
+            popupRotation: () => 0,
+            setPlayerNaturalSize: noop,
+            show: noop,
+            showMsg: noop,
+            m_move: noop,
+            isVideo: () => false,
+            reset: noop
+        }
     );
     assert.deepEqual(getAlbumClean(), []);
     assert.doesNotThrow(() => copyUrls(undefined, true));
@@ -129,20 +156,29 @@ test("media-actions.download() does not throw when viewer.TRG/CNT/VID/IMG are nu
     };
 
     const { createMediaActionHelpers } = await import("../src/content/media-actions.ts");
-    const viewer = {
-        TRG: null,
-        CNT: null,
-        VID: null,
-        IMG: null,
-        cache: createMediaCache(),
-        isVideo: () => false,
-        showMsg: () => {}
+    const noop = () => {};
+    const slices = {
+        dom: { CNT: null, VID: null, IMG: null },
+        hover: { TRG: null },
+        media: {},
+        popup: {}
     };
     const { download } = createMediaActionHelpers(
-        viewer,
+        slices,
         { location: { hostname: "example.com" } },
         {},
-        { _: (s) => s, cache: createMediaCache(), timers: createTimerRegistry() }
+        {
+            _: (s) => s,
+            cache: createMediaCache(),
+            timers: createTimerRegistry(),
+            popupRotation: () => 0,
+            setPlayerNaturalSize: noop,
+            show: noop,
+            showMsg: noop,
+            m_move: noop,
+            isVideo: () => false,
+            reset: noop
+        }
     );
     await assert.doesNotReject(() => download({ url: "https://example.com/a.jpg" }, {}));
     assert.equal(sent.length, 1);
