@@ -1,7 +1,51 @@
 diff --git a/dist/video.cjs.js b/dist/video.cjs.js
 --- a/dist/video.cjs.js
 +++ b/dist/video.cjs.js
-@@ -8787,57 +8787,7 @@
+@@ -1501,18 +1501,31 @@ function getPointerPosition(el, event) {
+     }
+   }
+   const position = {};
+-  const boxTarget = findPosition(event.target);
+-  const box = findPosition(el);
+-  const boxW = box.width;
+-  const boxH = box.height;
+-  let offsetY = event.offsetY - (box.top - boxTarget.top);
+-  let offsetX = event.offsetX - (box.left - boxTarget.left);
+-  if (event.changedTouches) {
+-    offsetX = event.changedTouches[0].pageX - box.left;
+-    offsetY = event.changedTouches[0].pageY + box.top;
+-    if (IS_IOS) {
+-      offsetX -= translated.x;
+-      offsetY -= translated.y;
++  const point = event.changedTouches ? event.changedTouches[0] : event;
++  let boxW;
++  let boxH;
++  let offsetX;
++  let offsetY;
++  if (typeof point.clientX === 'number' && typeof point.clientY === 'number' && typeof el.getBoundingClientRect === 'function') {
++    const rect = el.getBoundingClientRect();
++    boxW = rect.width;
++    boxH = rect.height;
++    offsetX = point.clientX - rect.left;
++    offsetY = point.clientY - rect.top;
++  } else {
++    const boxTarget = findPosition(event.target);
++    const box = findPosition(el);
++    boxW = box.width;
++    boxH = box.height;
++    offsetY = event.offsetY - (box.top - boxTarget.top);
++    offsetX = event.offsetX - (box.left - boxTarget.left);
++    if (event.changedTouches) {
++      offsetX = event.changedTouches[0].pageX - box.left;
++      offsetY = event.changedTouches[0].pageY + box.top;
++      if (IS_IOS) {
++        offsetX -= translated.x;
++        offsetY -= translated.y;
++      }
+     }
+   }
+   position.y = 1 - Math.max(0, Math.min(1, offsetY / boxH));
+@@ -8787,57 +8800,7 @@ class Tech extends Component$1 {
     * @fires Tech#vttjsloaded
     * @fires Tech#vttjserror
     */
@@ -60,70 +104,7 @@ diff --git a/dist/video.cjs.js b/dist/video.cjs.js
  
    /**
     * Emulate texttracks
-@@ -12847,7 +12797,7 @@
-     if (!this.enabled()) {
-       return;
-     }
--    const doc = this.bar.el_.ownerDocument;
-+    const doc = this.bar.el_.getRootNode();
-     this.off('mousedown', this.handleMouseDown_);
-     this.off('touchstart', this.handleMouseDown_);
-     this.off('keydown', this.handleKeyDown_);
-@@ -12906,7 +12856,7 @@
-    * @fires Slider#slideractive
-    */
-   handleMouseDown(event) {
--    const doc = this.bar.el_.ownerDocument;
-+    const doc = this.bar.el_.getRootNode();
-     if (event.type === 'mousedown') {
-       event.preventDefault();
-     }
-@@ -12960,7 +12910,7 @@
-    * @fires Slider#sliderinactive
-    */
-   handleMouseUp(event) {
--    const doc = this.bar.el_.ownerDocument;
-+    const doc = this.bar.el_.getRootNode();
-     unblockTextSelection();
-     this.removeClass('vjs-sliding');
-     /**
-@@ -14243,7 +14193,7 @@
-    * Cleanup listeners after the user finishes interacting with the progress controls
-    */
-   removeListenersAddedOnMousedownAndTouchstart() {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     this.off(doc, 'mousemove', this.throttledHandleMouseSeek);
-     this.off(doc, 'touchmove', this.throttledHandleMouseSeek);
-     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
-@@ -14260,7 +14210,7 @@
-    * @listens touchstart
-    */
-   handleMouseDown(event) {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     const seekBar = this.getChild('seekBar');
-     if (seekBar) {
-       seekBar.handleMouseDown(event);
-@@ -15056,7 +15006,7 @@
-    * @listens touchstart
-    */
-   handleMouseDown(event) {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     this.on(doc, 'mousemove', this.throttledHandleMouseMove);
-     this.on(doc, 'touchmove', this.throttledHandleMouseMove);
-     this.on(doc, 'mouseup', this.handleMouseUpHandler_);
-@@ -15073,7 +15023,7 @@
-    * @listens mouseup
-    */
-   handleMouseUp(event) {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     this.off(doc, 'mousemove', this.throttledHandleMouseMove);
-     this.off(doc, 'touchmove', this.throttledHandleMouseMove);
-     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
-@@ -24842,7 +24792,7 @@
+@@ -24842,7 +24805,7 @@ class Player extends Component$1 {
      };
  
      // Bail out if the user is focused on an interactive form element.
@@ -135,7 +116,51 @@ diff --git a/dist/video.cjs.js b/dist/video.cjs.js
 diff --git a/dist/video.es.js b/dist/video.es.js
 --- a/dist/video.es.js
 +++ b/dist/video.es.js
-@@ -8775,57 +8775,7 @@
+@@ -1489,18 +1489,31 @@ function getPointerPosition(el, event) {
+     }
+   }
+   const position = {};
+-  const boxTarget = findPosition(event.target);
+-  const box = findPosition(el);
+-  const boxW = box.width;
+-  const boxH = box.height;
+-  let offsetY = event.offsetY - (box.top - boxTarget.top);
+-  let offsetX = event.offsetX - (box.left - boxTarget.left);
+-  if (event.changedTouches) {
+-    offsetX = event.changedTouches[0].pageX - box.left;
+-    offsetY = event.changedTouches[0].pageY + box.top;
+-    if (IS_IOS) {
+-      offsetX -= translated.x;
+-      offsetY -= translated.y;
++  const point = event.changedTouches ? event.changedTouches[0] : event;
++  let boxW;
++  let boxH;
++  let offsetX;
++  let offsetY;
++  if (typeof point.clientX === 'number' && typeof point.clientY === 'number' && typeof el.getBoundingClientRect === 'function') {
++    const rect = el.getBoundingClientRect();
++    boxW = rect.width;
++    boxH = rect.height;
++    offsetX = point.clientX - rect.left;
++    offsetY = point.clientY - rect.top;
++  } else {
++    const boxTarget = findPosition(event.target);
++    const box = findPosition(el);
++    boxW = box.width;
++    boxH = box.height;
++    offsetY = event.offsetY - (box.top - boxTarget.top);
++    offsetX = event.offsetX - (box.left - boxTarget.left);
++    if (event.changedTouches) {
++      offsetX = event.changedTouches[0].pageX - box.left;
++      offsetY = event.changedTouches[0].pageY + box.top;
++      if (IS_IOS) {
++        offsetX -= translated.x;
++        offsetY -= translated.y;
++      }
+     }
+   }
+   position.y = 1 - Math.max(0, Math.min(1, offsetY / boxH));
+@@ -8775,57 +8788,7 @@ class Tech extends Component$1 {
     * @fires Tech#vttjsloaded
     * @fires Tech#vttjserror
     */
@@ -194,70 +219,7 @@ diff --git a/dist/video.es.js b/dist/video.es.js
  
    /**
     * Emulate texttracks
-@@ -12835,7 +12785,7 @@
-     if (!this.enabled()) {
-       return;
-     }
--    const doc = this.bar.el_.ownerDocument;
-+    const doc = this.bar.el_.getRootNode();
-     this.off('mousedown', this.handleMouseDown_);
-     this.off('touchstart', this.handleMouseDown_);
-     this.off('keydown', this.handleKeyDown_);
-@@ -12894,7 +12844,7 @@
-    * @fires Slider#slideractive
-    */
-   handleMouseDown(event) {
--    const doc = this.bar.el_.ownerDocument;
-+    const doc = this.bar.el_.getRootNode();
-     if (event.type === 'mousedown') {
-       event.preventDefault();
-     }
-@@ -12948,7 +12898,7 @@
-    * @fires Slider#sliderinactive
-    */
-   handleMouseUp(event) {
--    const doc = this.bar.el_.ownerDocument;
-+    const doc = this.bar.el_.getRootNode();
-     unblockTextSelection();
-     this.removeClass('vjs-sliding');
-     /**
-@@ -14231,7 +14181,7 @@
-    * Cleanup listeners after the user finishes interacting with the progress controls
-    */
-   removeListenersAddedOnMousedownAndTouchstart() {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     this.off(doc, 'mousemove', this.throttledHandleMouseSeek);
-     this.off(doc, 'touchmove', this.throttledHandleMouseSeek);
-     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
-@@ -14248,7 +14198,7 @@
-    * @listens touchstart
-    */
-   handleMouseDown(event) {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     const seekBar = this.getChild('seekBar');
-     if (seekBar) {
-       seekBar.handleMouseDown(event);
-@@ -15044,7 +14994,7 @@
-    * @listens touchstart
-    */
-   handleMouseDown(event) {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     this.on(doc, 'mousemove', this.throttledHandleMouseMove);
-     this.on(doc, 'touchmove', this.throttledHandleMouseMove);
-     this.on(doc, 'mouseup', this.handleMouseUpHandler_);
-@@ -15061,7 +15011,7 @@
-    * @listens mouseup
-    */
-   handleMouseUp(event) {
--    const doc = this.el_.ownerDocument;
-+    const doc = this.el_.getRootNode();
-     this.off(doc, 'mousemove', this.throttledHandleMouseMove);
-     this.off(doc, 'touchmove', this.throttledHandleMouseMove);
-     this.off(doc, 'mouseup', this.handleMouseUpHandler_);
-@@ -24830,7 +24780,7 @@
+@@ -24830,7 +24793,7 @@ class Player extends Component$1 {
      };
  
      // Bail out if the user is focused on an interactive form element.

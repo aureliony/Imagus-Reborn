@@ -145,7 +145,7 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
     }
 });
 
-test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScript_() does not inject a script", async () => {
+test("video.js slider/control drag tracks and cleans up on ownerDocument with clientX/clientY and addWebVttScript_() does not inject a script", async () => {
     const res = await esbuild({
         stdin: {
             contents: `
@@ -335,8 +335,8 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
         };
     };
 
-    // Dragging SeekBar inside a Shadow DOM seeks to the timestamp matching the cursor
-    // and ignores retargeted mousemove events on ownerDocument.
+    // Dragging SeekBar inside a Shadow DOM uses clientX/clientY relative to getBoundingClientRect(),
+    // works smoothly when dragged outside the Shadow DOM, and cleans up text selection on ownerDocument mouseup.
     const SeekBar = vjs.getComponent("SeekBar");
     const Slider = vjs.getComponent("Slider");
     const seekDom = makeShadowEl();
@@ -349,11 +349,13 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
             offsetLeft: 0,
             offsetTop: 0,
             offsetParent: null
-        }
+        },
+        getBoundingClientRect: () => ({ left: 80, top: 0, width: 200, height: 10 })
     });
     let currentTime = 0;
     let scrubbing = false;
     let paused = true;
+    let sliding = false;
     const seekBar = {
         ...makeOnOff(),
         el_: seekDom.el,
@@ -393,8 +395,12 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
         userSeek_(t) {
             currentTime = t;
         },
-        addClass() {},
-        removeClass() {},
+        addClass(cls) {
+            if (cls === "vjs-sliding") sliding = true;
+        },
+        removeClass(cls) {
+            if (cls === "vjs-sliding") sliding = false;
+        },
         trigger() {},
         update() {},
         update_() {}
@@ -405,6 +411,8 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
         button: 0,
         buttons: 1,
         target: seekDom.el,
+        clientX: 130,
+        clientY: 5,
         offsetX: 50,
         offsetY: 5,
         preventDefault() {},
@@ -412,46 +420,66 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
     };
     SeekBar.prototype.handleMouseDown.call(seekBar, mousedownEvent);
     assert.equal(currentTime, 25);
+    assert.equal(sliding, true);
+    assert.equal(doc.onselectstart(), false, "text selection blocked during drag");
 
-    // A retargeted mousemove bubbling to ownerDocument (as happens without the patch)
-    // must NOT move the timestamp away from the cursor.
+    // Dragging on ownerDocument with a retargeted event.target still computes accurate
+    // progress from clientX/clientY relative to getBoundingClientRect() (75% -> 75s).
     seekDom.ownerDocument.dispatch("mousemove", {
         type: "mousemove",
         button: 0,
         buttons: 1,
         target: { offsetParent: null },
+        clientX: 230,
+        clientY: 5,
         offsetX: 350,
         offsetY: 5
     });
-    assert.equal(currentTime, 25);
+    assert.equal(currentTime, 75);
 
-    // Dragging within the Shadow DOM seeks accurately to 75% -> 75s.
-    seekDom.shadowRoot.dispatch("mousemove", {
+    // Dragging past the left edge clamps cleanly to 0s, and past the right edge clamps to 99.9s
+    // (Video.js reserves 0.1s so scrubbing does not end playback).
+    seekDom.ownerDocument.dispatch("mousemove", {
         type: "mousemove",
         button: 0,
         buttons: 1,
-        target: seekDom.el,
-        offsetX: 150,
-        offsetY: 5
+        target: { offsetParent: null },
+        clientX: 10,
+        clientY: 5
     });
-    assert.equal(currentTime, 75);
+    assert.equal(currentTime, 0);
+    seekDom.ownerDocument.dispatch("mousemove", {
+        type: "mousemove",
+        button: 0,
+        buttons: 1,
+        target: { offsetParent: null },
+        clientX: 500,
+        clientY: 5
+    });
+    assert.equal(currentTime, 99.9);
 
-    // Releasing keeps the seeked timestamp and stops reacting to subsequent drags.
-    seekDom.shadowRoot.dispatch("mouseup", { type: "mouseup", stopPropagation() {} });
-    assert.equal(currentTime, 75);
+    // Releasing on ownerDocument (outside the ShadowRoot) unblocks text selection,
+    // clears .vjs-sliding, and stops reacting to subsequent drags.
+    seekDom.ownerDocument.dispatch("mouseup", { type: "mouseup", stopPropagation() {} });
+    assert.equal(currentTime, 99.9);
     assert.equal(scrubbing, false);
-    seekDom.shadowRoot.dispatch("mousemove", {
+    assert.equal(sliding, false);
+    assert.equal(
+        doc.onselectstart(),
+        true,
+        "text selection unblocked on release outside ShadowRoot"
+    );
+    seekDom.ownerDocument.dispatch("mousemove", {
         type: "mousemove",
         button: 0,
         buttons: 1,
         target: seekDom.el,
-        offsetX: 10,
-        offsetY: 5
+        clientX: 90,
+        clientY: 5
     });
-    assert.equal(currentTime, 75);
+    assert.equal(currentTime, 99.9);
 
-    // ProgressControl forwards shadowRoot drags to SeekBar, ignores retargeted ownerDocument moves,
-    // and stops forwarding after release.
+    // ProgressControl tracks drags on ownerDocument and stops forwarding on release outside ShadowRoot.
     const ProgressControl = vjs.getComponent("ProgressControl");
     const progDom = makeShadowEl();
     let forwardedMoves = 0;
@@ -468,15 +496,12 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
     };
     ProgressControl.prototype.handleMouseDown.call(progress, {});
     progDom.ownerDocument.dispatch("mousemove", { type: "mousemove" });
-    assert.equal(forwardedMoves, 0);
-    progDom.shadowRoot.dispatch("mousemove", { type: "mousemove" });
     assert.equal(forwardedMoves, 1);
     ProgressControl.prototype.handleMouseUp.call(progress, {});
-    progDom.shadowRoot.dispatch("mousemove", { type: "mousemove" });
+    progDom.ownerDocument.dispatch("mousemove", { type: "mousemove" });
     assert.equal(forwardedMoves, 1);
 
-    // VolumeControl updates on shadowRoot drags, ignores retargeted ownerDocument moves,
-    // and stops updating after release.
+    // VolumeControl tracks drags on ownerDocument and stops updating on release outside ShadowRoot.
     const VolumeControl = vjs.getComponent("VolumeControl");
     const volDom = makeShadowEl();
     let volumeMoves = 0;
@@ -490,11 +515,9 @@ test("video.js slider/control drag listeners bind to ShadowRoot and addWebVttScr
     };
     VolumeControl.prototype.handleMouseDown.call(volume, {});
     volDom.ownerDocument.dispatch("mousemove", { type: "mousemove" });
-    assert.equal(volumeMoves, 0);
-    volDom.shadowRoot.dispatch("mousemove", { type: "mousemove" });
     assert.equal(volumeMoves, 1);
     VolumeControl.prototype.handleMouseUp.call(volume, {});
-    volDom.shadowRoot.dispatch("mousemove", { type: "mousemove" });
+    volDom.ownerDocument.dispatch("mousemove", { type: "mousemove" });
     assert.equal(volumeMoves, 1);
 
     // Html5.addWebVttScript_() does not append an external <script> to the page DOM.
