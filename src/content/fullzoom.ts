@@ -214,9 +214,10 @@ export function createFullzoomMethods(
 
             if (
                 (target && slices.dom.GLR?.contains(target)) ||
-                (target && slices.dom.TBAR?.contains(target))
+                (target && slices.dom.TBAR?.contains(target)) ||
+                targetEl?.closest?.("#imagus-extension, .imagus-iframe-control")
             ) {
-                // clicking inside the gallery or toolbar - ignore
+                // clicking inside the gallery, toolbar, or extension overlay - ignore
                 return;
             }
 

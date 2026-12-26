@@ -1,5 +1,6 @@
 "use strict";
 
+import type { ParsedExtensionCaption } from "./extension-tags.ts";
 import { checkBG } from "./utils.ts";
 
 export type ResolverSieveRule = Record<string, unknown> & {
@@ -42,6 +43,7 @@ export type ResolverTarget = HTMLElement & {
     IMGS_HD?: unknown;
     IMGS_HD_stack?: unknown;
     IMGS_fallback_zoom?: unknown;
+    IMGS_ext?: ParsedExtensionCaption;
     IMGS_ext_data?: unknown;
     IMGS_nohistory?: boolean;
     IMGS_loop_count?: number;

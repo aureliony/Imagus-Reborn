@@ -1,6 +1,7 @@
 "use strict";
 
 import { buildNodes, cfg } from "../common/app.ts";
+import { parseExtensionTags, type ParsedExtensionCaption } from "./extension-tags.ts";
 import type {
     DomRefs,
     HoverState,
@@ -83,8 +84,17 @@ export function createCaptionMethods(
         },
 
         prepareCaption: function (trg: HTMLElement, caption?: unknown) {
+            const extTarget = trg as HTMLElement & { IMGS_ext?: ParsedExtensionCaption };
             if (caption && typeof caption === "string") {
-                let text = caption;
+                const parsed = parseExtensionTags(caption);
+                let text: string;
+                if (parsed) {
+                    extTarget.IMGS_ext = parsed;
+                    text = parsed.caption;
+                } else {
+                    delete extTarget.IMGS_ext;
+                    text = caption;
+                }
                 if (text.includes("<")) {
                     text = text.replace(/<[^>]+>/g, "");
                 }
@@ -95,7 +105,10 @@ export function createCaptionMethods(
                             .textContent || "";
                 }
                 trg.IMGS_caption = text.trim().replace(/[\n\r]+/g, " ");
-            } else trg.IMGS_caption = "";
+            } else {
+                delete extTarget.IMGS_ext;
+                trg.IMGS_caption = "";
+            }
         },
 
         getCapHeight() {

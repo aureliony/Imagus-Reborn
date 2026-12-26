@@ -8,16 +8,20 @@ export function isVideoUrl(src: string): boolean {
     return (
         /^[^?#]+\.(?:m(?:4[abprv]|p[34])|og[agv]|flac|webm|mov|mk[av]|f4v|mpd|m3u8)(?:$|[?#])/i.test(
             src
-        ) || /#(mp[34]|og[gv]|webm|video)$/i.test(src)
+        ) || /#\.?(mp[34]|og[gv]|webm|video|m3u8|mpd)$/i.test(src)
     );
 }
 
 export function getVideoMimeType(src: string): string | undefined {
     return /(#mp4|\.(f4v|mka|mp4)($|\?))/i.test(src)
         ? "video/mp4"
-        : /(#mp3|\.(wav))$/i.test(src)
-          ? "audio/mp3"
-          : undefined;
+        : /(#\.?m3u8|\.m3u8($|\?))/i.test(src)
+          ? "application/x-mpegURL"
+          : /(#\.?mpd|\.mpd($|\?))/i.test(src)
+            ? "application/dash+xml"
+            : /(#mp3|\.(wav))$/i.test(src)
+              ? "audio/mp3"
+              : undefined;
 }
 
 function inferVideoQualityLabel(url: string, fallbackIndex: number): string {

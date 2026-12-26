@@ -1,6 +1,7 @@
 "use strict";
 
 import { cfg, sendCommand } from "../common/app.ts";
+import { resolveExtensionEntry, type ParsedExtensionCaption } from "./extension-tags.ts";
 import { normalizeMediaUrl, rgxIsSVG } from "./utils.ts";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.ts";
 import type {
@@ -34,6 +35,8 @@ interface MediaLoaderDeps {
     abortMoveListeners(): void;
     abortPopupListeners(): void;
     onPageScroll(): void;
+    renderExtension?(ext: ParsedExtensionCaption | null | undefined): void;
+    resetExtension?(): void;
 }
 
 /**
@@ -66,17 +69,14 @@ export function createMediaLoader(
         gallery,
         abortMoveListeners,
         abortPopupListeners,
-        onPageScroll
+        onPageScroll,
+        renderExtension,
+        resetExtension
     }: MediaLoaderDeps
 ) {
     const loader = {
         parseExtensionItem(item: unknown) {
-            if (!Array.isArray(item) || typeof item[1] !== "string") return;
-            const match =
-                /<imagus-extension type="videojs" url="(.+)">.*<\/imagus-extension>(.*)/i.exec(
-                    item[1]
-                );
-            if (match) return [match[1], match[2], item[2]];
+            return resolveExtensionEntry(item)?.entry;
         },
 
         set: function (src: unknown) {
@@ -157,6 +157,9 @@ export function createMediaLoader(
             }
             if (!resolvedSrc) return;
             resolvedSrc = normalizeMediaUrl(resolvedSrc, httpPrepend);
+            renderExtension?.(
+                (trg as HTMLElement & { IMGS_ext?: ParsedExtensionCaption }).IMGS_ext
+            );
             if (rgxIsSVG.test(resolvedSrc)) trg.IMGS_SVG = true;
             else delete trg.IMGS_SVG;
             if (slices.dom.CNT && resolvedSrc === slices.dom.CNT.src) {
@@ -570,6 +573,7 @@ export function createMediaLoader(
             slices.dom.DIV.dataset.rotate = "";
             slices.dom.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
             doc.documentElement.classList.remove("imagus-fz");
+            resetExtension?.();
             slices.popup.fzDefaultSuspended = false;
             slices.input.pauseIsDown = 0;
             HD_cursor(true);

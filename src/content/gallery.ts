@@ -1,6 +1,7 @@
 "use strict";
 
 import { buildNodes, cfg } from "../common/app.ts";
+import { hasExtensionTags } from "./extension-tags.ts";
 import { isVideoUrl } from "./video.ts";
 import type {
     AlbumEntry,
@@ -105,8 +106,7 @@ export function createGalleryMethods(
             if (stateVal === targetIdx && manual && slices.popup.state > 3) return;
             album[0] = targetIdx;
             const entry = album[targetIdx] as AlbumEntry;
-            album[targetIdx] = parseExtensionItem(entry) || entry;
-            const current = album[targetIdx] as AlbumEntry;
+            const current = parseExtensionItem(entry) || entry;
 
             galleryMethods.gallery(1);
             resetNode(slices.hover.TRG, true);
@@ -114,7 +114,7 @@ export function createGalleryMethods(
             if (slices.dom.CAP?.firstChild) {
                 slices.dom.CAP.firstChild.textContent = targetIdx + " / " + (album.length - 1);
             }
-            prepareCaption(slices.hover.TRG, current[1]);
+            prepareCaption(slices.hover.TRG, entry[1]);
             set(current[0]);
 
             stateVal =
@@ -156,13 +156,17 @@ export function createGalleryMethods(
                     const nodes = [];
                     for (let index = 1; index < album.length; index++) {
                         const entry = album[index] as AlbumEntry | undefined;
-                        if (!entry?.[0]) continue;
-                        let src = entry[0];
+                        if (!entry) continue;
+                        const resolvedEntry = parseExtensionItem(entry) || entry;
+                        let src = resolvedEntry[0];
                         const preview = entry[2];
                         if (Array.isArray(src)) src = src[0];
-                        if (!src) continue;
-                        if (src[0] === "#") src = httpPrepend(src.slice(1));
-                        const video = isVideoUrl(src) || entry[1]?.includes(` type="videojs"`);
+                        if (!src && !preview) continue;
+                        if (src && src[0] === "#") src = httpPrepend(src.slice(1));
+                        const video =
+                            Boolean(src && isVideoUrl(src)) ||
+                            (hasExtensionTags(entry[1]) &&
+                                /type=["']?videojs\b/i.test(entry[1] ?? ""));
 
                         nodes.push({
                             tag: "div",

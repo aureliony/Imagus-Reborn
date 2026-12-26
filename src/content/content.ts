@@ -40,6 +40,8 @@ import { createMediaLoader } from "./media-loader.ts";
 import { createEventController } from "./events.ts";
 import { createRuleHost } from "./rule-host.ts";
 import { createListenerScope } from "./listener-scope.ts";
+import { isExtensionUrl, resolveExtensionEntry } from "./extension-tags.ts";
+import { createExtensionUi } from "./extension-ui.ts";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -439,6 +441,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             dom.BOX.style.left = Math.floor(left) + "px";
             dom.BOX.style.top = Math.floor(top) + "px";
         }
+        extensionUi?.positionSidebar();
         hoverMark.showHVR();
         cursor.setCursorHint();
     }
@@ -500,18 +503,14 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     payload.m && typeof payload.m === "object"
                         ? (payload.m as ResolvedPayload)
                         : null;
-                if (
-                    trg?.IMGS_ext_data &&
-                    ((typeof payload.m === "string" &&
-                        payload.m.trim().toLowerCase() === "imagus://extension") ||
-                        (typeof mObj?.loop === "string" &&
-                            mObj.loop.trim().toLowerCase() === "imagus://extension"))
-                ) {
-                    // prevent Extension rule from executing on Videojs item
-                    const ext = mediaLoader.parseExtensionItem(trg.IMGS_ext_data);
-                    if (ext) {
-                        payload.m = ext;
-                        payload.noloop = true;
+                if (isExtensionUrl(payload.m) || isExtensionUrl(mObj?.loop)) {
+                    // Handle imagus://extension natively so the legacy [EXT] rule never executes.
+                    payload.noloop = true;
+                    const extData = trg?.IMGS_ext_data;
+                    if (Array.isArray(extData)) {
+                        payload.m = extData;
+                    } else {
+                        payload.m = null;
                     }
                 }
                 if (Array.isArray(payload.params.url))
@@ -556,17 +555,20 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         } else payload.m = mArr[0];
                     }
                     const entry = payload.m as unknown[];
-                    if (cfg.hz.capText && entry[0]) {
-                        if (entry[1]) caption.prepareCaption(trg, entry[1]);
+                    const resolvedExt = resolveExtensionEntry(entry);
+                    const rawCaption = entry[1];
+                    const resolvedSrc = resolvedExt ? resolvedExt.entry[0] : entry[0];
+                    if (cfg.hz.capText && resolvedSrc) {
+                        if (rawCaption) caption.prepareCaption(trg, rawCaption);
                         else if (/* cfg.hz.capLinkText && */ trg.IMGS_caption)
                             entry[1] = trg.IMGS_caption;
-                    } else if (entry[0] && entry[1]) {
-                        caption.prepareCaption(trg, entry[1]);
+                    } else if (resolvedSrc && rawCaption) {
+                        caption.prepareCaption(trg, rawCaption);
                     }
                     if (entry[3]) {
                         trg.IMGS_filename = entry[3] as string;
                     }
-                    payload.m = entry[0];
+                    payload.m = resolvedSrc;
                 } else payload.m = null;
             } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
                 payload.m = false;
@@ -873,6 +875,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     let fullzoom: ReturnType<typeof createFullzoomMethods>;
     let resolver: ReturnType<typeof createResolverMethods>;
     let shortcuts: ReturnType<typeof createShortcutMethods>;
+    let extensionUi: ReturnType<typeof createExtensionUi>;
 
     ({ flip, rotate, copyImg, copyUrls, openTab, download } = createMediaActionHelpers(
         { dom, hover, media, popup },
@@ -1124,6 +1127,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         isVideo: () => events.methods.isVideo()
     });
 
+    extensionUi = createExtensionUi({ dom, media, popup }, win, doc);
+
     mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, {
         cache: mediaCache,
         timers,
@@ -1148,7 +1153,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
         gallery: (state) => gallery.gallery(state),
         abortMoveListeners: () => moveScope.abort(),
         abortPopupListeners,
-        onPageScroll: () => events.methods.onPageScroll()
+        onPageScroll: () => events.methods.onPageScroll(),
+        renderExtension: (ext) => extensionUi.render(ext),
+        resetExtension: () => extensionUi.reset()
     });
 
     window.addEventListener("mousemove", onInitMouseMove, true);
