@@ -23,113 +23,30 @@ import {
     syncSaveAlert
 } from "./options.ts";
 import { hasRuleFlag, setRuleFlagBit } from "./sieve_flags.ts";
-
-interface AceEditorLike {
-    getValue(): string;
-    setValue(val: string, cursorPos?: number): void;
-    resize(): void;
-    focus(): void;
-    destroy(): void;
-    gotoLine(row: number, col: number): void;
-    on(event: string, cb: () => void): void;
-    setKeyboardHandler(handler: string): void;
-    selection: { getCursor(): { row: number; column: number } };
-    session: {
-        setOptions(opts: Record<string, unknown>): void;
-        getScreenLength(): number;
-    };
-    renderer: {
-        lineHeight?: number;
-        setScrollMargin(t: number, b: number, l: number, r: number): void;
-    };
-}
-
-interface AceStatic {
-    edit(el: Element, options: Record<string, unknown>): AceEditorLike;
-}
+import { startRuleDrag } from "./sieve-drag.ts";
+import {
+    openRegexTest as openRegexTestDialog,
+    setupRegexTest as setupRegexTestButton
+} from "./sieve-regex-tester.ts";
+import {
+    findDuplicateRuleNames,
+    matchesRuleSearch,
+    normalizeRuleName,
+    parseRuleSearchQuery,
+    serializeRuleExport,
+    validateRegexPattern
+} from "./sieve-validation.ts";
+import type {
+    AcePreElement,
+    AceStatic,
+    SaveButtonClone,
+    SearchFieldElement,
+    SieveRule,
+    SieveRuleElement,
+    SieveUIType
+} from "./sieve-types.ts";
 
 declare const ace: AceStatic;
-
-interface SieveRule {
-    link?: string;
-    url?: string;
-    res?: string;
-    img?: string;
-    to?: string;
-    note?: string;
-    useimg?: number;
-    dc?: number;
-    loop?: number;
-    ci?: number;
-    off?: number;
-    [key: string]: unknown;
-}
-
-interface SieveRuleElement extends HTMLElement {
-    rule?: string;
-}
-
-interface AcePreElement extends HTMLElement {
-    env?: { editor?: AceEditorLike };
-    checked?: boolean;
-    value?: string;
-}
-
-interface SearchFieldElement extends HTMLInputElement {
-    timer?: ReturnType<typeof setTimeout>;
-}
-
-interface SaveButtonClone extends HTMLElement {
-    saveStateObserver?: MutationObserver;
-}
-
-interface SieveUIType {
-    loaded: boolean;
-    lastClicked: number | null;
-    lastXY: number[];
-    cntr: number;
-    sieve: Record<string, SieveRule>;
-    regexTestStrings: Record<string, string>;
-    search_f: SearchFieldElement;
-    info_container: HTMLElement;
-    init(): void;
-    load(
-        local_sieve?: Record<string, SieveRule>,
-        options?: { clear?: boolean; overwrite?: boolean }
-    ): void;
-    prepareRules(ignore_dupes?: boolean): Record<string, SieveRule> | null;
-    countRules(msg?: string): void;
-    genData(container: SieveRuleElement, data?: SieveRule): void;
-    genEntry(name?: string, data?: SieveRule, open?: boolean): SieveRuleElement;
-    clearRuleDirty(ruleNode: SieveRuleElement | null | undefined): void;
-    syncRuleDirty(ruleNode: SieveRuleElement | null | undefined): void;
-    add(): void;
-    select(type: "add" | "remove", i?: number, until?: number): void;
-    click(e: MouseEvent): void;
-    toggleFullscreen(ruleNode: SieveRuleElement | null, expanded?: boolean): void;
-    fitFullscreenEditors(ruleNode: SieveRuleElement | null): void;
-    setupResizeHandle(pre: AcePreElement, editor: AceEditorLike): void;
-    setupRegexTest(pre: AcePreElement, editor: AceEditorLike): void;
-    openRegexTest(pre: AcePreElement, editor: AceEditorLike): void;
-    fitEditor(pre: AcePreElement, editor: AceEditorLike, maximum?: number): void;
-    move(e: MouseEvent): void;
-    export(
-        e?: Event | Record<string, unknown>,
-        rules?: ArrayLike<SieveRuleElement> | null,
-        copy?: boolean
-    ): void;
-    disable(rules?: ArrayLike<SieveRuleElement>): void;
-    remove(rules?: ArrayLike<SieveRuleElement>): void;
-    rightClick(e: MouseEvent): void;
-    renameRule(ruleNode: SieveRuleElement): void;
-    formatEditor(pre: AcePreElement | null): void;
-    flashAction(ruleNode: Element | null | undefined, action: string): void;
-    openSiteRule(domain: string, expand?: boolean): void;
-    updateFilterUrl(filter: string): void;
-    search(): void;
-    update(local?: boolean): Promise<void>;
-    checkUpdate(): Promise<void>;
-}
 
 const js_beautify =
     (
@@ -466,10 +383,8 @@ export const SieveUI: SieveUIType = {
         if (!SieveUI.loaded) SieveUI.init();
     },
     prepareRules: function (ignore_dupes) {
-        const rgxWhitespace = /\s+/g;
-        const seen: Record<string, boolean> = {};
+        const ruleNames: string[] = [];
         const output: Record<string, SieveRule> = {};
-        const dupes: string[] = [];
         const rules = sieve_sec.querySelectorAll<SieveRuleElement>("#sieve_container > div");
         const some_func = function (el: Element) {
             const aceEl = el as AcePreElement;
@@ -478,7 +393,7 @@ export const SieveUI: SieveUIType = {
         for (let ruleIdx = 0; ruleIdx < rules.length; ++ruleIdx) {
             const rule = rules[ruleIdx].querySelector<HTMLElement>(":scope > [data-action='rule']");
             if (!rule) continue;
-            const opt_name = (rule.textContent || "").trim().replace(rgxWhitespace, " ");
+            const opt_name = normalizeRuleName(rule.textContent || "");
             rule.textContent = opt_name;
             const params = rules[ruleIdx].querySelectorAll<AcePreElement>("[data-name]");
             let hasMatch = false;
@@ -521,19 +436,16 @@ export const SieveUI: SieveUIType = {
                 rule.focus();
                 return null;
             }
-            if (!ignore_dupes && seen[opt_name])
-                dupes.push(opt_name.replace(/[[\]{}()*+?.\\^$|]/g, "\\$&"));
-            seen[opt_name] = true;
+            ruleNames.push(opt_name);
         }
-        if (!ignore_dupes && dupes.length) {
-            alert(_("SIV_ERR_DUPENAME"));
-            SieveUI.search_f.value = dupes
-                .filter(function (el, idx, list) {
-                    return list.indexOf(el, idx + 1) < 0;
-                })
-                .join("|");
-            SieveUI.search();
-            return null;
+        if (!ignore_dupes) {
+            const dupes = findDuplicateRuleNames(ruleNames);
+            if (dupes.length) {
+                alert(_("SIV_ERR_DUPENAME"));
+                SieveUI.search_f.value = dupes.join("|");
+                SieveUI.search();
+                return null;
+            }
         }
         for (let ruleIdx = 0; ruleIdx < rules.length; ++ruleIdx) {
             const opt_name = rules[ruleIdx].querySelector(
@@ -590,15 +502,15 @@ export const SieveUI: SieveUIType = {
                         if (typeof value === "string" && value !== "") {
                             const normalized = value.replace(/\r\n?/g, "\n");
                             if (!ignore_dupes && !normalized.startsWith(":") && name !== "to") {
-                                try {
-                                    new RegExp(normalized);
-                                } catch (err: unknown) {
-                                    const msg = err instanceof Error ? err.message : String(err);
+                                const check = validateRegexPattern(normalized);
+                                if (!check.valid) {
                                     rules[ruleIdx].classList.remove("hidden");
                                     rules[ruleIdx].classList.add("opened");
                                     params[paramIdx].style.outline = "2px solid #e53935";
                                     params[paramIdx].scrollIntoView({ block: "center" });
-                                    alert(`Invalid "${name}" in rule "${opt_name}":\n${msg}`);
+                                    alert(
+                                        `Invalid "${name}" in rule "${opt_name}":\n${check.error}`
+                                    );
                                     params[paramIdx].env?.editor?.focus();
                                     return null;
                                 }
@@ -1209,279 +1121,17 @@ export const SieveUI: SieveUIType = {
         };
     },
     setupRegexTest: function (pre, editor) {
-        let button = pre.parentElement?.querySelector<HTMLElement>(":scope > .regex-test-button");
-        if (!button && pre.parentElement) {
-            buildNodes(pre.parentElement, [
-                {
-                    tag: "button",
-                    attrs: {
-                        type: "button",
-                        class: "regex-test-button",
-                        title: _("SIV_TEST_REGEX"),
-                        "aria-label": _("SIV_TEST_REGEX")
-                    },
-                    text: ".*"
-                }
-            ]);
-            button = pre.parentElement.querySelector<HTMLElement>(":scope > .regex-test-button");
-        }
-        if (button) {
-            button.onclick = function (e: MouseEvent) {
-                e.preventDefault();
-                e.stopPropagation();
-                SieveUI.openRegexTest(pre, editor);
-            };
-        }
+        setupRegexTestButton(pre, editor, {
+            translate: _,
+            onOpen: (targetPre, targetEditor) => SieveUI.openRegexTest(targetPre, targetEditor)
+        });
     },
     openRegexTest: function (pre, editor) {
-        buildNodes(document.body, [
-            {
-                tag: "dialog",
-                attrs: { class: "regex-test-dialog" },
-                nodes: [
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-test-header" },
-                        nodes: [
-                            { tag: "h3", text: _("SIV_TEST_REGEX") },
-                            {
-                                tag: "div",
-                                attrs: { class: "regex-test-buttons" },
-                                nodes: [
-                                    {
-                                        tag: "button",
-                                        attrs: { type: "button", class: "regex-test-apply" },
-                                        text: _("SIV_APPLY")
-                                    },
-                                    {
-                                        tag: "button",
-                                        attrs: { type: "button", class: "regex-test-cancel" },
-                                        text: _("SIV_CANCEL")
-                                    }
-                                ]
-                            }
-                        ]
-                    },
-                    {
-                        tag: "label",
-                        nodes: [
-                            _("SIV_REGEX"),
-                            { tag: "pre", attrs: { class: "regex-test-pattern" } }
-                        ]
-                    },
-                    {
-                        tag: "label",
-                        nodes: [
-                            _("SIV_TEST_STRING"),
-                            { tag: "textarea", attrs: { class: "regex-test-input" } }
-                        ]
-                    },
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-test-results", "aria-live": "polite" }
-                    }
-                ]
-            }
-        ]);
-
-        const dialog = document.body.lastElementChild as HTMLDialogElement;
-        const regexField = dialog.querySelector(".regex-test-pattern") as HTMLElement;
-        const testField = dialog.querySelector(".regex-test-input") as HTMLTextAreaElement;
-        const results = dialog.querySelector(".regex-test-results") as HTMLElement;
-        const applyButton = dialog.querySelector(".regex-test-apply") as HTMLButtonElement;
-        const closeButton = dialog.querySelector(".regex-test-cancel") as HTMLButtonElement;
-
-        const fieldName = pre.dataset.name;
-        const opened = pre.closest(".opened") as SieveRuleElement | null;
-        const testKey = `${opened?.rule || ""}|${fieldName}`;
-        const caseInsensitive = true;
-        testField.value = SieveUI.regexTestStrings[testKey] || "";
-
-        const regexEditor = ace.edit(regexField, {
-            mode: "ace/mode/regex",
-            theme: "ace/theme/chrome",
-            useWorker: false,
-            selectionStyle: "text",
-            wrap: true,
-            cursorStyle: "slim",
-            printMargin: false,
-            showGutter: false,
-            highlightActiveLine: true,
-            value: editor.getValue(),
-            tabSize: 2,
-            enableBasicAutocompletion: true,
-            enableLiveAutocompletion: true
+        openRegexTestDialog(pre, editor, {
+            regexTestStrings: SieveUI.regexTestStrings,
+            translate: _,
+            onValueChange
         });
-        regexEditor.session.setOptions({
-            wrap: true,
-            wrapMethod: "text"
-        });
-        regexEditor.setKeyboardHandler("ace/keyboard/vscode");
-
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-
-        const closeDialog = function () {
-            SieveUI.regexTestStrings[testKey] = testField.value;
-            regexEditor.destroy();
-            if (typeof dialog.close === "function") dialog.close();
-            else dialog.removeAttribute("open");
-            dialog.remove();
-        };
-
-        const runTest = function () {
-            results.textContent = "";
-            const pattern = regexEditor.getValue();
-            const testStrings = testField.value.split(/\r\n|\r|\n/);
-
-            let regex: RegExp;
-            try {
-                regex = new RegExp(pattern, caseInsensitive ? "gi" : "g");
-            } catch (error: unknown) {
-                const msg = error instanceof Error ? error.message : String(error);
-                buildNodes(results, [
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-test-error" },
-                        text: _("SIV_INVALID_REGEX") + ": " + msg
-                    }
-                ]);
-                return;
-            }
-
-            testStrings.forEach(function (testString, index) {
-                regex.lastIndex = 0;
-                const matches: RegExpExecArray[] = [];
-                let match: RegExpExecArray | null;
-                let count = 0;
-                while ((match = regex.exec(testString)) && count < 100) {
-                    matches.push(match);
-                    ++count;
-                    if (match[0] === "") regex.lastIndex++;
-                }
-
-                buildNodes(results, [
-                    {
-                        tag: "div",
-                        attrs: { class: "regex-test-row" },
-                        nodes: [
-                            {
-                                tag: "div",
-                                attrs: { class: "regex-test-sample" },
-                                text: `${index + 1}: ${testString}`
-                            },
-                            {
-                                tag: "div",
-                                attrs: {
-                                    class:
-                                        "regex-test-status" +
-                                        (matches.length ? " matched" : " no-match")
-                                }
-                            }
-                        ]
-                    }
-                ]);
-
-                const row = results.lastElementChild as HTMLElement;
-                const status = row.querySelector(".regex-test-status") as HTMLElement;
-                if (!matches.length) {
-                    status.textContent = _("SIV_NO_MATCH");
-                } else {
-                    status.textContent = _("SIV_MATCH") + ` (${matches.length})`;
-                    const matchNodes: Array<{
-                        tag: string;
-                        attrs: { class: string };
-                        text: string;
-                    }> = [];
-                    matches.forEach(function (item) {
-                        let matchText = item[0]
-                            ? `${_("SIV_MATCHED_TEXT")}: ${item[0]}`
-                            : _("SIV_MATCHED_EMPTY");
-                        if (item.length > 1) {
-                            matchText +=
-                                "\n" +
-                                item
-                                    .slice(1)
-                                    .map(function (group, groupIndex) {
-                                        return `${_("SIV_GROUP")} ${groupIndex + 1}: ${group === undefined ? _("SIV_UNDEFINED") : group}`;
-                                    })
-                                    .join("\n");
-                        }
-                        matchNodes.push({
-                            tag: "div",
-                            attrs: { class: "regex-test-match" },
-                            text: matchText
-                        });
-                    });
-                    buildNodes(status, matchNodes);
-                }
-            });
-        };
-
-        testField.addEventListener("input", runTest);
-        regexEditor.on("change", runTest);
-        const applyRegex = function () {
-            const value = regexEditor.getValue();
-            editor.setValue(value, -1);
-            editor.resize();
-
-            const textArea = pre.querySelector<HTMLTextAreaElement>(":scope > textarea");
-            if (textArea) {
-                textArea.value = value;
-                onValueChange({
-                    target: textArea,
-                    stopPropagation: function () {}
-                } as unknown as Event);
-            }
-
-            closeDialog();
-        };
-        applyButton.addEventListener("click", applyRegex);
-        closeButton.addEventListener("click", function () {
-            closeDialog();
-        });
-        dialog.addEventListener("close", function () {
-            dialog.remove();
-        });
-        dialog.addEventListener("cancel", function (event) {
-            event.preventDefault();
-            closeDialog();
-        });
-        dialog.addEventListener(
-            "keydown",
-            function (event) {
-                if (event.ctrlKey && event.key === "Enter") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    applyRegex();
-                }
-            },
-            true
-        );
-        let backdropPressed = false;
-        dialog.addEventListener("pointerdown", function (event) {
-            const rect = dialog.getBoundingClientRect();
-            backdropPressed =
-                event.clientX < rect.left ||
-                event.clientX > rect.right ||
-                event.clientY < rect.top ||
-                event.clientY > rect.bottom;
-        });
-        dialog.addEventListener("pointerup", function (event) {
-            if (!backdropPressed) return;
-            const rect = dialog.getBoundingClientRect();
-            const outside =
-                event.clientX < rect.left ||
-                event.clientX > rect.right ||
-                event.clientY < rect.top ||
-                event.clientY > rect.bottom;
-            if (outside) closeDialog();
-            backdropPressed = false;
-        });
-
-        regexEditor.resize();
-        regexEditor.focus();
-        runTest();
     },
     fitEditor: function (pre, editor, maximum) {
         if (!pre || !editor) return;
@@ -1497,95 +1147,23 @@ export const SieveUI: SieveUIType = {
         editor.resize();
     },
     move: function (e) {
-        e.stopPropagation();
-        SieveUI.lastXY = [e.clientX, e.clientY];
-        const rawTarget = e.target as HTMLElement | null;
-        let div = rawTarget?.closest("#sieve_container > div") as HTMLElement | null;
-        let list: NodeListOf<HTMLElement>;
-        if (
-            !div ||
-            !rawTarget ||
-            rawTarget.isContentEditable ||
-            !rawTarget.matches("[data-action='rule']") ||
-            div.classList.contains("opened") ||
-            e.button !== 0
-        ) {
-            return;
-        }
-        if (div.classList.contains("selected")) {
-            div = sieve_container.querySelector(".selected") as HTMLElement | null;
-            if (!div) return;
-        }
-        const dragDiv = div;
-        const placeholder = document.createElement("div");
-        placeholder.className = "move-target";
-        e.preventDefault();
-
-        document.onmousemove = function (ev: MouseEvent) {
-            if (
-                Math.abs(SieveUI.lastXY[0] - ev.clientX) < 4 &&
-                Math.abs(SieveUI.lastXY[1] - ev.clientY) < 4
-            ) {
-                return;
-            }
-            dragDiv.style.cssText = `left: ${ev.clientX + 15}px; top: ${ev.clientY + 15}px`;
-            const evTarget = ev.target as HTMLElement | null;
-            if (evTarget === placeholder) return;
-            const target = evTarget?.closest("#sieve_container > div:not(.opened)") || dragDiv;
-            if (target) {
-                sieve_container.insertBefore(
-                    placeholder,
-                    target.previousElementSibling === placeholder
-                        ? target.nextElementSibling
-                        : target
-                );
-            }
-            if (dragDiv.classList.contains("move")) return;
-            sieve_container.classList.add("moving");
-            dragDiv.classList.add("move");
-            list = sieve_container.querySelectorAll<HTMLElement>(
-                (dragDiv.classList.contains("selected") ? ".selected, " : "") + ".move"
-            );
-            for (let index = 0; index < list.length; ++index)
-                if (dragDiv !== list[index]) {
-                    list[index].classList.add("move_multi");
-                    list[index].classList.remove("opened");
-                }
-        };
-
-        document.onmouseup = function (ev: MouseEvent) {
-            const evTarget = ev.target as HTMLElement | null;
-            const target = evTarget?.closest("#sieve_container > div:not(.opened)");
-            if (dragDiv.classList.contains("move") && target) {
-                const listSet = new Set<Element>(list);
-                let ref = target.nextElementSibling;
-                while (ref && listSet.has(ref)) ref = ref.nextElementSibling;
-                const dcfr = document.createDocumentFragment();
-                for (let index = 0; index < list.length; ++index) {
-                    sieve_container.removeChild(list[index]);
-                    dcfr.appendChild(list[index]);
-                }
-                sieve_container.insertBefore(dcfr, ref);
+        startRuleDrag(e, {
+            container: sieve_container,
+            setLastXY: (xy) => {
+                SieveUI.lastXY = xy;
+            },
+            getLastXY: () => SieveUI.lastXY,
+            onOrderChanged: () => {
                 input_changes["sieve_order"] = true;
                 syncSaveAlert();
             }
-            sieve_container.classList.remove("moving");
-            placeholder.remove();
-            dragDiv.classList.remove("move");
-            dragDiv.style.top = dragDiv.style.left = "";
-            const multiList = sieve_container.querySelectorAll<HTMLElement>(".move_multi");
-            for (let index = 0; index < multiList.length; ++index) {
-                multiList[index].classList.remove("move_multi");
-            }
-            document.onmouseup = document.onmousemove = null;
-        };
+        });
     },
     export: function (event, rules, copy) {
         if (!sieve_container.childElementCount) return;
         let selected: ArrayLike<SieveRuleElement> =
             rules || sieve_container.querySelectorAll<SieveRuleElement>("div.selected");
         const sieve = SieveUI.prepareRules(true);
-        let exp: Record<string, SieveRule> = {};
 
         if (!selected?.length) {
             selected = sieve_container.querySelectorAll<SieveRuleElement>(
@@ -1595,37 +1173,22 @@ export const SieveUI: SieveUIType = {
 
         if (!sieve) return;
         const getRuleName = (node: SieveRuleElement) =>
-            node
-                .querySelector(":scope > [data-action='rule']")
-                ?.textContent?.trim()
-                .replace(/\s+/g, " ") ||
-            node.rule ||
-            "";
-        if (selected.length) {
-            for (let index = 0; index < selected.length; ++index) {
-                const ruleName = getRuleName(selected[index]);
-                exp[ruleName] = sieve[ruleName];
-            }
-        } else {
-            exp = sieve;
-        }
-        const serialized = JSON.stringify(exp, null, 2);
-        const name = !selected.length
-            ? `sieve`
-            : selected.length === 1
-              ? `${getRuleName(selected[0])}`
-              : `rules`;
-        if (serialized !== "{}") {
+            normalizeRuleName(
+                node.querySelector(":scope > [data-action='rule']")?.textContent || node.rule || ""
+            );
+        const selectedNames = Array.from(selected, getRuleName);
+        const exported = serializeRuleExport(sieve, selectedNames);
+        if (exported) {
             if (copy) {
-                navigator.clipboard.writeText(serialized).catch((err) => {
+                navigator.clipboard.writeText(exported.json).catch((err) => {
                     console.error("Failed to copy to clipboard:", err);
                     alert("Failed to copy to clipboard.");
                 });
             } else {
                 const keyEv = event as KeyboardEvent | MouseEvent | undefined;
                 download(
-                    serialized,
-                    `Imagus_${name}.json`,
+                    exported.json,
+                    `Imagus_${exported.fileStem}.json`,
                     Boolean(keyEv?.ctrlKey || keyEv?.metaKey)
                 );
             }
@@ -1775,17 +1338,13 @@ export const SieveUI: SieveUIType = {
 
     search: function () {
         try {
-            let str = SieveUI.search_f.value;
-            SieveUI.updateFilterUrl(str);
-            const invert = str.startsWith("!");
-            str = invert ? str.slice(1) : str;
-            const what = RegExp(str.trim() || ".", "i");
+            const rawStr = SieveUI.search_f.value;
+            SieveUI.updateFilterUrl(rawStr);
+            const query = parseRuleSearchQuery(rawStr);
 
             const list = sieve_container.children;
             let itemIdx = list.length;
 
-            const isOneSpaceAdded = str.endsWith(" ");
-            const isTwoSpaceAdded = str.endsWith("  ");
             while (itemIdx--) {
                 const item = list[itemIdx] as SieveRuleElement;
                 const name = item.querySelector(":scope > [data-action='rule']")?.textContent;
@@ -1798,28 +1357,18 @@ export const SieveUI: SieveUIType = {
                         SieveUI.sieve[item.dataset.origRule || item.rule || name] ||
                         cfgSieve?.[name] ||
                         {};
-                    let matched = isTwoSpaceAdded
-                        ? what.test(
-                              [name, rule.to, rule.url, rule.img, rule.link, rule.res, rule.note]
-                                  .filter(Boolean)
-                                  .join(" ")
-                                  .replace(/\n/g, " ")
-                          )
-                        : isOneSpaceAdded
-                          ? what.test(`${name} ${rule.note}`.replace(/\n/g, " "))
-                          : what.test(name);
-                    if (invert) matched = !matched;
+                    const matched = matchesRuleSearch(name, rule, query);
                     item.classList[matched ? "remove" : "add"]("hidden");
                 }
             }
-            if (/^\d+$/.test(str)) {
+            if (/^\d+$/.test(query.body)) {
                 sieve_container
                     .querySelectorAll(":scope > div:not(.disabled)")
-                    ?.[parseInt(str, 10)]?.classList.remove("hidden");
+                    ?.[parseInt(query.body, 10)]?.classList.remove("hidden");
             }
             SieveUI.countRules();
             const clearBtn = document.querySelector<HTMLElement>(".clear_search");
-            if (clearBtn) clearBtn.style.visibility = str ? "visible" : "hidden";
+            if (clearBtn) clearBtn.style.visibility = query.body ? "visible" : "hidden";
             SieveUI.search_f.style.color = "";
         } catch (error) {
             console.error(error);
