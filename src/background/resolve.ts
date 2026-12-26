@@ -48,21 +48,19 @@ export function interpolateResPatterns(
     return patternList.map((pattern: RegExp | string) => {
         const source = typeof pattern === "string" ? pattern : pattern.source;
         if (!source.includes("$")) return pattern;
-        const groupCount = params.length;
-        const groupIndices = Array.from({ length: groupCount }, (_, index) => index).join("|");
-        const groupRx = RegExp("([^\\\\]?)\\$(" + groupIndices + ")", "gi");
-        const replaced = groupRx.test(source)
-            ? source.replace(groupRx, (match: string, pre: string, idx: string) => {
-                  const idxNum = Number(idx);
-                  const val = params[idxNum];
-                  return idxNum < params.length && pre !== "\\"
-                      ? pre +
-                            (typeof val === "string"
-                                ? val.replace(/[/\\^$.+*?|(){}[\]-]/g, "\\$&")
-                                : "")
-                      : match;
-              })
-            : source;
+        const replaced = source.replace(
+            /(\\*)(\$(\d+))/g,
+            (match: string, slashes: string, _token: string, idx: string) => {
+                if (slashes.length % 2 === 1) return match;
+                const idxNum = Number(idx);
+                if (idxNum >= params.length) return match;
+                const val = params[idxNum];
+                return (
+                    slashes +
+                    (typeof val === "string" ? val.replace(/[/\\^$.+*?|(){}[\]-]/g, "\\$&") : "")
+                );
+            }
+        );
         return typeof pattern === "string" ? replaced : RegExp(replaced, "i");
     });
 }

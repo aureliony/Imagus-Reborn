@@ -34,9 +34,11 @@ export async function loadServiceWorker({
     fetchImpl,
     downloadImpl,
     tabsGetImpl,
+    tabsSendMessageImpl,
     consoleImpl,
     storageData = {},
-    configureWorldImpl
+    configureWorldImpl,
+    waitForInit = true
 } = {}) {
     const noop = () => {};
     const onMessage = makeEvent();
@@ -85,7 +87,7 @@ export async function loadServiceWorker({
             onUpdated: makeEvent(),
             onActivated,
             query: async () => [],
-            sendMessage: async () => {},
+            sendMessage: tabsSendMessageImpl || (async () => {}),
             create: async () => ({}),
             get: tabsGetImpl || (async () => ({ url: "https://example.com" })),
             update: async () => {}
@@ -157,7 +159,9 @@ globalThis.__sw = createServiceWorker();`,
     vm.runInContext(bundle.outputFiles[0].text, context, {
         filename: "src/background/service-app.ts"
     });
-    await new Promise((resolve) => setImmediate(resolve));
+    if (waitForInit) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
     return {
         sw: context.__sw,
         events: {

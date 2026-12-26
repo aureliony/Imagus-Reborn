@@ -138,3 +138,54 @@ test("downloads.onChanged matches uppercase .HTML and .HTM filenames for alterDo
         assert.equal(responses[0].alterDownload, true);
     }
 });
+
+test("suggestName replies via sendResponse for alterDownload without broadcasting to all frames", async () => {
+    const broadcasts = [];
+    const { sw, events } = await loadServiceWorker({
+        tabsSendMessageImpl: async (tabId, msg, options) => {
+            broadcasts.push({ tabId, msg, options });
+        }
+    });
+    sw.cachedPrefs = { hz: { saveDir: "saved" } };
+
+    const responses = [];
+    await sw.download(
+        { cmd: "download", url: "https://example.com/page.jpg" },
+        { id: 7, incognito: false },
+        (resp) => responses.push(resp)
+    );
+    events.onDeterminingFilename.fire(
+        { id: 101, mime: "text/html", filename: "error.html" },
+        () => {}
+    );
+
+    assert.equal(responses.length, 1);
+    assert.equal(responses[0].alterDownload, true);
+    assert.equal(broadcasts.length, 0);
+});
+
+test("suggestName scopes fallback alterDownload message to originating frameId when sendResponse is absent", async () => {
+    const sent = [];
+    const { sw, events } = await loadServiceWorker({
+        tabsSendMessageImpl: async (tabId, msg, options) => {
+            sent.push({ tabId, msg, options });
+        }
+    });
+    sw.cachedPrefs = { hz: { saveDir: "saved" } };
+
+    await sw.download(
+        { cmd: "download", url: "https://example.com/page.jpg" },
+        { id: 7, incognito: false },
+        undefined,
+        3
+    );
+    events.onDeterminingFilename.fire(
+        { id: 101, mime: "text/html", filename: "error.html" },
+        () => {}
+    );
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].tabId, 7);
+    assert.equal(sent[0].msg.alterDownload, true);
+    assert.equal(sent[0].options?.frameId, 3);
+});

@@ -15,6 +15,10 @@ import { createUserScriptRegistrar } from "./user-scripts.ts";
 export function createServiceWorker() {
     const manifest = chrome.runtime.getManifest();
     const state = createRuntimeState();
+    let prefsReadyDone = false;
+    let prefsReady: Promise<void> = Promise.resolve();
+    let asyncRequestReady: Promise<void> = Promise.resolve();
+    let updatePrefsQueue: Promise<void> = Promise.resolve();
     const platform: "firefox" | "chrome" = navigator.userAgent.includes("Firefox")
         ? "firefox"
         : "chrome";
@@ -192,7 +196,7 @@ export function createServiceWorker() {
             updateState
         );
 
-    async function updatePrefs(prefs?: Record<string, unknown> | null, callback?: () => void) {
+    async function applyPrefs(prefs?: Record<string, unknown> | null): Promise<boolean> {
         prefs = prefs || {};
 
         const defaults: Record<string, unknown> = await (await fetch("/data/defaults.json")).json();
@@ -286,17 +290,33 @@ export function createServiceWorker() {
         }
         await cfg.set(changes);
         await toggleIgnoreElementMenu(state.cachedPrefs?.hz?.grantUrlsEnabled);
+        let needsSieveUpdate = false;
         if (!prefs.sieve) {
             const data = await cfg.get("sieve");
             if (!data?.sieve) {
-                await runUpdateSieve(false);
+                needsSieveUpdate = true;
             } else {
                 cacheSieve(state, data.sieve);
             }
         }
-        if (typeof callback === "function") {
-            callback();
-        }
+        return needsSieveUpdate;
+    }
+
+    function updatePrefs(prefs?: Record<string, unknown> | null, callback?: () => void) {
+        let needsSieveUpdate = false;
+        const run = async () => {
+            needsSieveUpdate = await applyPrefs(prefs);
+        };
+        const next = updatePrefsQueue.then(run, run);
+        updatePrefsQueue = next.catch(() => {});
+        return next.then(async () => {
+            if (needsSieveUpdate) {
+                await runUpdateSieve(false);
+            }
+            if (typeof callback === "function") {
+                callback();
+            }
+        });
     }
 
     const grants = createGrantsManager({ state, cfg, updatePrefs, deinitTabs });
@@ -339,6 +359,7 @@ export function createServiceWorker() {
         sender: chrome.runtime.MessageSender,
         sendResponse: (response?: unknown) => void
     ) {
+        if (!prefsReadyDone) await prefsReady;
         const resp = {
             cmd: grants.isBlocked(sender.tab?.url) ? "disable" : "enable",
             isIframe: !!sender.frameId
@@ -454,7 +475,10 @@ export function createServiceWorker() {
 
         switch (msg.cmd) {
             case "hello":
-                if (sender) initTab(sender, sendResponse);
+                if (sender) {
+                    if (prefsReadyDone) initTab(sender, sendResponse);
+                    else prefsReady.finally(() => initTab(sender, sendResponse));
+                }
                 return true;
             case "toggle":
                 if (sender?.tab) toggleTab(sender.tab);
@@ -503,7 +527,7 @@ export function createServiceWorker() {
                 registerContentScripts();
                 break;
             case "download":
-                downloads.download(msg, sender?.tab, sendResponse);
+                downloads.download(msg, sender?.tab, sendResponse, sender?.frameId);
                 return true;
             case "history":
                 if (chrome.extension?.inIncognitoContext || sender?.tab?.incognito) break;
@@ -528,15 +552,23 @@ export function createServiceWorker() {
                     .then((text) => sendResponse(text))
                     .catch(() => sendResponse(null));
                 return true;
-            case "transform_to_async":
-                try {
-                    if (!state.asyncRequest) throw new Error("Async request code not loaded");
-                    const code = transformToAsync(msg.code ?? "");
-                    sendResponse({ code: state.asyncRequest + code });
-                } catch (error: unknown) {
-                    sendResponse({ error: errMsg(error) });
+            case "transform_to_async": {
+                const replyTransform = () => {
+                    try {
+                        if (!state.asyncRequest) throw new Error("Async request code not loaded");
+                        const code = transformToAsync(msg.code ?? "");
+                        sendResponse({ code: state.asyncRequest + code });
+                    } catch (error: unknown) {
+                        sendResponse({ error: errMsg(error) });
+                    }
+                };
+                if (state.asyncRequest) {
+                    replyTransform();
+                    break;
                 }
-                break;
+                asyncRequestReady.then(replyTransform);
+                return true;
+            }
             case "from_frame":
                 msg.frameId = sender?.frameId;
                 if (sender?.tab?.id !== undefined) {
@@ -554,6 +586,10 @@ export function createServiceWorker() {
                 openUrl(msg, sender);
                 break;
             case "resolve":
+                if (!prefsReadyDone) {
+                    prefsReady.finally(() => handleResolve(msg, context?.postMessage, state));
+                    return true;
+                }
                 return handleResolve(msg, context?.postMessage, state);
         }
         return false;
@@ -596,7 +632,9 @@ export function createServiceWorker() {
     chrome.action.setTitle({
         title: `${manifest.name} v${manifest.version}\nClick to toggle on this site`
     });
-    updatePrefs(null, registerContentScripts);
+    prefsReady = updatePrefs(null, registerContentScripts).finally(() => {
+        prefsReadyDone = true;
+    });
     chrome.runtime.onStartup.addListener(updatePrefs);
     chrome.runtime.onInstalled.addListener(function (event) {
         if (event.reason === "update") {
@@ -685,10 +723,13 @@ export function createServiceWorker() {
     });
 
     // This will be used as substitution for XMLHttpRequest.
-    fetch(`${chrome.runtime.getURL("/content/async_request.js")}`)
+    asyncRequestReady = fetch(`${chrome.runtime.getURL("/content/async_request.js")}`)
         .then((resp) => resp.text())
         .then((text) => {
             state.asyncRequest = text;
+        })
+        .catch(() => {
+            // Leave state.asyncRequest empty so transform_to_async reports the error cleanly.
         });
 
     return {

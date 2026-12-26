@@ -33,6 +33,19 @@ test("interpolateResPatterns escapes captured values and preserves literal $ anc
     assert.equal(patterns[0].source, "^https:\\/\\/host\\.test\\/a\\+b\\(1\\)\\/[a-z]+$");
 });
 
+test("interpolateResPatterns handles $10+ indices and escaped backslash before $N", () => {
+    const params = { length: 12 };
+    for (let i = 0; i < 12; i++) params[i] = `v${i}`;
+    params[10] = "ten+val";
+    params[1] = "one";
+
+    const [multi] = interpolateResPatterns([/path\/$10\/$1\/end/i], params);
+    assert.equal(multi.source, "path\\/ten\\+val\\/one\\/end");
+
+    const [escaped] = interpolateResPatterns([/literal\\\$1\/real\\\\$1\/missing$99/i], params);
+    assert.equal(escaped.source, "literal\\\\\\$1\\/real\\\\\\\\one\\/missing$99");
+});
+
 test("extractResolvedMatch handles multi-capture captions and malformed percent-encoding", () => {
     const multi = extractResolvedMatch(
         '<a href="/big.jpg">Caption</a>',

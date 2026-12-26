@@ -84,3 +84,27 @@ return A[sym]();
     const result = await new Function("sym", "x", transformToAsync(code))(sym, xhr);
     assert.equal(result, "body:https://example.com/d");
 });
+
+test("transformToAsync rewrites awaited .map()/.forEach() with async callbacks to *Async()", async () => {
+    const code = `
+async function run(items) {
+    const out = await items.map(async (item) => await item.send());
+    const seen = [];
+    await items.forEach(async (item) => {
+        seen.push(await item.send());
+    });
+    return { out, seen };
+}
+return run;
+`;
+    const transformed = transformToAsync(code);
+    assert.match(transformed, /items\.mapAsync\(/);
+    assert.match(transformed, /items\.forEachAsync\(/);
+    assert.doesNotMatch(transformed, /\bawait\s+\(await\s+items\./);
+});
+
+test("transformToAsync does not double-wrap already-awaited optional chains", () => {
+    const code = "async function run(a, fn) { return [await a?.send(), await fn?.()]; }";
+    const transformed = transformToAsync(code);
+    assert.doesNotMatch(transformed, /\bawait\s+\(await\s+/);
+});

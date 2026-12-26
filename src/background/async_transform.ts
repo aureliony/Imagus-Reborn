@@ -26,11 +26,24 @@ export function transformToAsync(code: string): string {
     let changed = true;
     let iterations = 0;
 
-    // Helper: walk AST nodes keeping track of parent and closest enclosing function
+    function isNodeAwaited(parent: AstNode | null, grandparent: AstNode | null): boolean {
+        return (
+            parent?.type === "AwaitExpression" ||
+            (parent?.type === "ChainExpression" && grandparent?.type === "AwaitExpression")
+        );
+    }
+
+    // Helper: walk AST nodes keeping track of parent, grandparent, and closest enclosing function
     function walk(
         node: AstNode | null | undefined,
-        visitor: (node: AstNode, parent: AstNode | null, currentFunc: AstNode | null) => void,
+        visitor: (
+            node: AstNode,
+            parent: AstNode | null,
+            grandparent: AstNode | null,
+            currentFunc: AstNode | null
+        ) => void,
         parent: AstNode | null = null,
+        grandparent: AstNode | null = null,
         currentFunc: AstNode | null = null
     ): void {
         if (!node || typeof node !== "object") return;
@@ -56,7 +69,7 @@ export function transformToAsync(code: string): string {
         }
         const enclosing = isFunc ? node : currentFunc;
 
-        visitor(node, parent, currentFunc);
+        visitor(node, parent, grandparent, currentFunc);
 
         for (const key of Object.keys(node)) {
             if (key === "parent") continue;
@@ -64,11 +77,11 @@ export function transformToAsync(code: string): string {
             if (Array.isArray(child)) {
                 for (const c of child) {
                     if (c && typeof c === "object" && "type" in c) {
-                        walk(c as AstNode, visitor, node, enclosing);
+                        walk(c as AstNode, visitor, node, parent, enclosing);
                     }
                 }
             } else if (child && typeof child === "object" && "type" in child) {
-                walk(child as AstNode, visitor, node, enclosing);
+                walk(child as AstNode, visitor, node, parent, enclosing);
             }
         }
     }
@@ -112,7 +125,7 @@ export function transformToAsync(code: string): string {
         }
 
         // 2. Walk AST to find targets
-        walk(ast, (node, parent, enclosingFunc) => {
+        walk(ast, (node, parent, grandparent, enclosingFunc) => {
             // Track variable names assigned to anonymous functions for caller detection: const foo = () => {}
             if (
                 parent?.type === "VariableDeclarator" &&
@@ -132,7 +145,7 @@ export function transformToAsync(code: string): string {
                 !(
                     node.callee.object?.type === "Identifier" && node.callee.object.name === "Port"
                 ) &&
-                parent?.type !== "AwaitExpression"
+                !isNodeAwaited(parent, grandparent)
             ) {
                 edits.push({
                     start: node.start,
@@ -164,19 +177,24 @@ export function transformToAsync(code: string): string {
                     const methodStart = node.callee.property.start;
                     const methodEnd = node.callee.property.end;
 
-                    const newCall =
-                        transformed.slice(node.start, methodStart) +
-                        `${method}Async` +
-                        transformed.slice(methodEnd, node.end);
-
-                    if (parent?.type !== "AwaitExpression") {
+                    if (isNodeAwaited(parent, grandparent)) {
+                        edits.push({
+                            start: methodStart,
+                            end: methodEnd,
+                            replacement: `${method}Async`
+                        });
+                    } else {
+                        const newCall =
+                            transformed.slice(node.start, methodStart) +
+                            `${method}Async` +
+                            transformed.slice(methodEnd, node.end);
                         edits.push({
                             start: node.start,
                             end: node.end,
                             replacement: `(await ${newCall})`
                         });
-                        makeEnclosingAsync(enclosingFunc);
                     }
+                    makeEnclosingAsync(enclosingFunc);
                     return;
                 }
             }
@@ -187,7 +205,7 @@ export function transformToAsync(code: string): string {
                 node.callee?.type === "Identifier" &&
                 node.callee.name &&
                 asyncFuncNames.has(node.callee.name) &&
-                parent?.type !== "AwaitExpression"
+                !isNodeAwaited(parent, grandparent)
             ) {
                 edits.push({
                     start: node.start,

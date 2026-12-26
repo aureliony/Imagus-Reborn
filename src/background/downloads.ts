@@ -7,6 +7,7 @@ import type { ServiceRuntimeState } from "./storage.ts";
 export interface PendingDownload {
     msg: DownloadCommandMessage;
     sendResponse?: (response?: unknown) => void;
+    frameId?: number;
     suggested: boolean;
     url: string;
     blobUrl: string | null;
@@ -92,7 +93,11 @@ export function createDownloadManager({
     state: ServiceRuntimeState;
     manifestName: string;
     platform: "firefox" | "chrome";
-    sendTabMessage: (tabId: number, message: ContentMessage) => void;
+    sendTabMessage: (
+        tabId: number,
+        message: ContentMessage,
+        options?: chrome.tabs.MessageSendOptions
+    ) => void;
 }) {
     const downloadItems: Record<number, PendingDownload> = {};
     const pendingDownloads: PendingDownload[] = [];
@@ -136,7 +141,15 @@ export function createDownloadManager({
 
             // Request alternative download method.
             msg.alterDownload = true;
-            if (msg.tabId !== undefined) sendTabMessage(msg.tabId, msg);
+            if (entry.sendResponse) {
+                entry.sendResponse(msg);
+            } else if (msg.tabId !== undefined) {
+                sendTabMessage(
+                    msg.tabId,
+                    msg,
+                    entry.frameId !== undefined ? { frameId: entry.frameId } : undefined
+                );
+            }
             if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
             delete downloadItems[item.id];
             disableRenaming();
@@ -186,7 +199,8 @@ export function createDownloadManager({
     async function download(
         msg: Record<string, unknown>,
         tab: chrome.tabs.Tab | undefined,
-        sendResponse?: (response?: unknown) => void
+        sendResponse?: (response?: unknown) => void,
+        frameId?: number
     ) {
         const url = typeof msg.url === "string" ? msg.url : "";
         if (!url) return;
@@ -235,6 +249,7 @@ export function createDownloadManager({
         const pending: PendingDownload = {
             msg: msg as PendingDownload["msg"],
             sendResponse,
+            frameId,
             suggested: false,
             url: params.url,
             blobUrl

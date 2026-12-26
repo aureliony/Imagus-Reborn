@@ -408,3 +408,98 @@ test("onInstalled migration from 2026.11.29 applies keys and hz updates without 
     assert.equal(sw.cachedPrefs.hz.toolbarButtons, "XSOCFTIG#RP");
     assert.ok(sw.cachedPrefs.keybindings);
 });
+
+test("hello, get_status, resolve, and transform_to_async wait for startup readiness", async () => {
+    let releaseDefaults;
+    let releaseAsyncReq;
+    const { sw } = await loadServiceWorker({
+        waitForInit: false,
+        storageData: {
+            hz: JSON.stringify(defaults.hz),
+            tls: JSON.stringify(defaults.tls),
+            grants: JSON.stringify([{ op: "!", url: "blocked.example/" }]),
+            sieve: JSON.stringify({ r1: { link: "^example\\.com/", res: "" } })
+        },
+        fetchImpl: async (url) => {
+            if (url.endsWith("/defaults.json")) {
+                await new Promise((resolve) => {
+                    releaseDefaults = resolve;
+                });
+                return {
+                    ok: true,
+                    json: async () => plain(defaults),
+                    text: async () => JSON.stringify(defaults),
+                    headers: { get: () => "application/json" }
+                };
+            }
+            if (url.endsWith("/content/async_request.js")) {
+                await new Promise((resolve) => {
+                    releaseAsyncReq = resolve;
+                });
+                return {
+                    ok: true,
+                    text: async () => "/*ASYNC_REQ*/",
+                    headers: { get: () => "application/javascript" }
+                };
+            }
+            return { ok: true, text: async () => "", headers: { get: () => "text/plain" } };
+        }
+    });
+
+    const helloReplies = [];
+    const statusReplies = [];
+    const transformReplies = [];
+    const helloRet = sw.onMessage(
+        { cmd: "hello" },
+        { frameId: 0, tab: { id: 1, url: "https://blocked.example/page" } },
+        (r) => helloReplies.push(r)
+    );
+    const statusRet = sw.onMessage(
+        { cmd: "get_status" },
+        { frameId: 0, tab: { id: 1, url: "https://blocked.example/page" } },
+        (r) => statusReplies.push(r)
+    );
+    const transformRet = sw.onMessage(
+        { cmd: "transform_to_async", code: "const x = 1;" },
+        { frameId: 0, tab: { id: 1, url: "https://example.com/" } },
+        (r) => transformReplies.push(r)
+    );
+
+    assert.equal(helloRet, true);
+    assert.equal(statusRet, true);
+    assert.equal(transformRet, true);
+
+    releaseDefaults();
+    releaseAsyncReq();
+    await new Promise((r) => setTimeout(r, 30));
+
+    assert.equal(helloReplies.length, 1);
+    assert.equal(helloReplies[0].disabled, true);
+    assert.ok(Array.isArray(helloReplies[0].prefs.sieve));
+    assert.equal(helloReplies[0].prefs.sieve.length, 1);
+
+    assert.equal(statusReplies.length, 1);
+    assert.equal(statusReplies[0].cmd, "disable");
+
+    assert.equal(transformReplies.length, 1);
+    assert.equal(transformReplies[0].error, undefined);
+    assert.match(transformReplies[0].code, /^\/\*ASYNC_REQ\*\//);
+});
+
+test("concurrent updatePrefs() calls serialize without clobbering sibling prefs", async () => {
+    const { sw } = await loadServiceWorker({
+        storageData: {
+            hz: { ...plain(defaults.hz), delay: 100 },
+            tls: { ...plain(defaults.tls), opzoom: false },
+            sieve: {}
+        }
+    });
+
+    await Promise.all([
+        sw.updatePrefs({ hz: { ...plain(defaults.hz), delay: 777 } }),
+        sw.updatePrefs({ tls: { ...plain(defaults.tls), opzoom: true } })
+    ]);
+
+    assert.equal(sw.cachedPrefs.hz.delay, 777);
+    assert.equal(sw.cachedPrefs.tls.opzoom, true);
+});
