@@ -88,13 +88,10 @@ export interface TimerRegistry {
 
 export interface MediaCache {
     albums: Map<string, AlbumList>;
-    svgSizes: Map<string, MediaSizeTuple>;
     loaded: Map<string, boolean | 1>;
     getAlbum(id?: string): AlbumList | undefined;
     setAlbum(id: string, list: AlbumList): void;
     hasAlbum(id?: string): boolean;
-    getSvgSize(src?: string): MediaSizeTuple | undefined;
-    setSvgSize(src: string, size: MediaSizeTuple): void;
     hasLoaded(src?: string): boolean;
     isFullyLoaded(src?: string): boolean;
     markSeen(src: string): void;

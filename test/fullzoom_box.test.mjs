@@ -27,17 +27,15 @@ test("computeFullZoomBox swaps box dimensions and computes shift when rotated 90
     assert.deepEqual(box, { w: 606, h: 840, shift: (606 - 840) / 2 });
 });
 
-test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is missing", async () => {
+test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: { sendMessage: () => {} } };
     const app = await import("../src/common/app.ts");
     app.setCfg({ hz: { lockedZoom: 1 } });
     const { createFullzoomMethods } = await import("../src/content/fullzoom.ts");
     const { RESIZE_MODE } = await import("../src/content/utils.ts");
-    const { createMediaCache } = await import("../src/content/cache.ts");
 
     let moved;
-    const cache = createMediaCache();
     const viewer = {
         state: 4,
         fullZm: 1,
@@ -57,7 +55,6 @@ test("resize with ZOOMLOCK falls back to naturalWidth when SVG stack entry is mi
         {},
         {},
         {
-            cache,
             transitionOnce: () => {},
             getMdownstart: () => null,
             setMdownstart: () => {},

@@ -150,56 +150,13 @@ export function createMediaLoader(
                 viewer.POSTVIEW.classList.add("show");
             }
             cnt.removeAttribute("src");
-            if (trg.IMGS_SVG && !cache.getSvgSize(resolvedSrc)) {
-                let svg: (HTMLImageElement & { counter?: number }) | null =
-                    doc.createElement("img");
-                svg.style.cssText = [
-                    "position: fixed",
-                    "visibility: hidden",
-                    "max-width: 500px",
-                    ""
-                ].join(" !important;");
-                svg.onerror = function (e) {
-                    timers.clear("onReady");
-                    if (svg?.parentNode) svg.parentNode.removeChild(svg);
-                    svg = null;
-                    if (viewer.IMG) loader.content_onerror.call(viewer.IMG, e);
-                };
-                svg.src = resolvedSrc;
-                svg.counter = 0;
-                timers.setInterval(
-                    "onReady",
-                    function () {
-                        if (!svg) return;
-                        svg.counter = (svg.counter ?? 0) + 1;
-                        if (svg.width || svg.counter > 300) {
-                            const hasDims = svg.naturalWidth > 0 && svg.naturalHeight > 0;
-                            timers.clear("onReady");
-                            if (svg.parentNode) svg.parentNode.removeChild(svg);
-                            if (hasDims) {
-                                cache.setSvgSize(resolvedSrc, [
-                                    svg.naturalWidth,
-                                    svg.naturalHeight
-                                ]);
-                                img.src = resolvedSrc;
-                                loader.assign_src();
-                            } else (viewer.show as (m: string) => void)("R_load");
-                            svg = null;
-                        }
-                    },
-                    100
-                );
-                doc.body.appendChild(svg);
-                (viewer.show as (m: string) => void)("load");
-                return;
-            }
             cnt.src = resolvedSrc;
             loader.checkContentRediness(resolvedSrc, !resolvedSrc.startsWith("data:image/"));
         },
 
-        checkContentRediness: function (src: string, showLoader?: boolean) {
+        checkContentRediness: function (_src: string, showLoader?: boolean) {
             if (!viewer.CNT) return;
-            if (viewer.CNT.naturalWidth || (viewer.TRG?.IMGS_SVG && cache.getSvgSize(src))) {
+            if (viewer.CNT.naturalWidth) {
                 loader.assign_src();
                 return;
             }

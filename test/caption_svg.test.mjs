@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-test("updateCaption falls back to natural dimensions when SVG stack entry is missing", async () => {
+test("updateCaption reads natural dimensions for SVG media", async () => {
     globalThis.window ??= globalThis;
     globalThis.chrome ??= { runtime: {} };
     const app = await import("../src/common/app.ts");

@@ -344,13 +344,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
             if ((msg === undefined && viewer.state === 4) || msg === true) {
                 msg = false;
-                if (viewer.TRG?.IMGS_SVG && viewer.IMG) {
-                    const sz = viewer.cache.getSvgSize(viewer.IMG.src);
-                    if (sz) {
-                        width = sz[0];
-                        height = sz[1];
-                    }
-                } else if (viewer.CNT) {
+                if (viewer.CNT) {
                     width = viewer.CNT.naturalWidth;
                     height = viewer.CNT.naturalHeight;
                     if (!width) {
@@ -971,7 +965,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             win,
             doc,
             {
-                cache: mediaCache,
                 transitionOnce,
                 getMdownstart: events.getMdownstart,
                 setMdownstart: events.setMdownstart,

@@ -2,7 +2,7 @@
 
 import { Port, cfg, sendRuntimeMessage } from "../common/app.ts";
 import { RESIZE_MODE, pdsp } from "./utils.ts";
-import type { DBoxMetrics, MediaCache, ViewerState } from "../types/viewer.ts";
+import type { DBoxMetrics, ViewerState } from "../types/viewer.ts";
 
 export function computeFullZoomBox({
     contentW,
@@ -53,7 +53,7 @@ export function createSetResizeMode(
  * @param {object} viewer
  * @param {Window} win
  * @param {Document} doc
- * @param {{ cache: ReturnType<import("./cache.ts").createMediaCache>, transitionOnce: Function, getMdownstart: Function, setMdownstart: Function, viewportDimensions: Function, getWinSize: Function }} deps
+ * @param {{ transitionOnce: Function, getMdownstart: Function, setMdownstart: Function, viewportDimensions: Function, getWinSize: Function }} deps
  */
 export function createFullzoomMethods(
     viewer: Pick<
@@ -99,14 +99,12 @@ export function createFullzoomMethods(
     win: Window,
     doc: Document,
     {
-        cache,
         transitionOnce,
         getMdownstart,
         setMdownstart,
         viewportDimensions,
         getWinSize
     }: {
-        cache: MediaCache;
         transitionOnce(): void;
         getMdownstart(): number | boolean | null | undefined;
         setMdownstart(v: number | boolean | null): void;
@@ -289,11 +287,7 @@ export function createFullzoomMethods(
             const cnt = viewer.CNT;
             const div = viewer.DIV;
             const dbox = viewer.DBOX;
-            const size: [number, number] = ((viewer.TRG?.IMGS_SVG &&
-                cache.getSvgSize(viewer.IMG?.src)?.slice()) as [number, number]) || [
-                cnt.naturalWidth,
-                cnt.naturalHeight
-            ];
+            const size: [number, number] = [cnt.naturalWidth, cnt.naturalHeight];
             const rot = viewer.popupRotation() % 180;
             viewportDimensions();
             if (rot) size.reverse();
@@ -362,9 +356,7 @@ export function createFullzoomMethods(
             }
 
             if (viewer.resizeMode === RESIZE_MODE.ZOOMLOCK) {
-                const natW =
-                    (viewer.TRG?.IMGS_SVG && cache.getSvgSize(viewer.IMG?.src)?.[0]) ||
-                    cnt.naturalWidth;
+                const natW = cnt.naturalWidth;
                 const zoom = natW > 0 ? size[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {
                     cfg.hz.lockedZoom = zoom;

@@ -212,11 +212,10 @@ export function createCaptionMethods(
                     whEl.style.color =
                         viewer.palette[viewer.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = (viewer.TRG.IMGS_SVG && cache.getSvgSize(viewer.IMG?.src)) ||
-                        (viewer.CNT === viewer.VIDEOJS && viewer.VIDEOJS?.videoSize) || [
-                            viewer.CNT.naturalWidth,
-                            viewer.CNT.naturalHeight
-                        ];
+                    const size = (viewer.CNT === viewer.VIDEOJS && viewer.VIDEOJS?.videoSize) || [
+                        viewer.CNT.naturalWidth,
+                        viewer.CNT.naturalHeight
+                    ];
                     whEl.textContent = size.join("×");
                     const scale = Math.round(
                         ((height || viewer.CNT.offsetHeight) / viewer.CNT.naturalHeight) * 100

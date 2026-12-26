@@ -941,10 +941,6 @@ export function createEventController(
                     } else posX = null;
                 } else {
                     if (viewer.BOX === viewer.DIV) {
-                        if (viewer.TRG?.IMGS_SVG) {
-                            const svgSize = cache.getSvgSize(viewer.IMG?.src);
-                            height = svgSize ? svgSize[1] / svgSize[0] : 0;
-                        }
                         width = e[2] || parseInt(viewer.DIV!.style.width, 10);
                         height = parseInt(
                             String(
