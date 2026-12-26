@@ -495,7 +495,7 @@ export function createMediaLoader(
                 );
         },
 
-        hide: function (e: { relatedTarget?: EventTarget | null }) {
+        hide: function (e?: { relatedTarget?: EventTarget | null } | boolean) {
             HD_cursor(true);
             slices.popup.fireHide = false;
             if (slices.popup.iFrame) {
@@ -515,9 +515,13 @@ export function createMediaLoader(
             slices.dom.LDR?.classList.remove("show");
             slices.dom.CUR?.classList.remove("show");
             slices.dom.DIV?.classList.remove("show");
+            const relatedTarget =
+                e && typeof e === "object"
+                    ? (e.relatedTarget as Node | null | undefined)
+                    : undefined;
             timers.setTimeout(
                 "anim_end",
-                () => loader.reset(false, e?.relatedTarget as Node | null | undefined),
+                () => loader.reset(false, relatedTarget),
                 slices.popup.anim.maxDelay
             );
         },

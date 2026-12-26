@@ -53,7 +53,12 @@ export function createCursorMethods(
         },
 
         setCursorHint: function (
-            event?: MouseEvent | Event | false | null,
+            event?:
+                | MouseEvent
+                | Event
+                | { type?: string; target?: EventTarget | null; clientX?: number; clientY?: number }
+                | boolean
+                | null,
             target?: Element | null,
             state?: string
         ) {
@@ -68,7 +73,7 @@ export function createCursorMethods(
             if (!slices.dom.CUR) return;
 
             const [winW, winH] = getWinSize();
-            const mouseEv = event && "clientX" in event ? event : null;
+            const mouseEv = event && typeof event === "object" && "clientX" in event ? event : null;
             const posX = mouseEv?.clientX !== undefined ? mouseEv.clientX : slices.popup.x;
             const posY = mouseEv?.clientY !== undefined ? mouseEv.clientY : slices.popup.y;
             if (
@@ -83,7 +88,8 @@ export function createCursorMethods(
                 return;
             }
 
-            const activeEv = event?.type ? event : slices.hover.lastEvent;
+            const evObj = event && typeof event === "object" ? event : null;
+            const activeEv = (evObj?.type ? (evObj as Event) : null) ?? slices.hover.lastEvent;
             target ||=
                 getElementFromPoint(posX, posY) ||
                 (activeEv?.target instanceof Element ? activeEv.target : null);
@@ -128,6 +134,7 @@ export function createCursorMethods(
                 const isControlBar = isVideoControlBarTarget(target);
                 const isGallery =
                     slices.popup.galleryState === 2 &&
+                    target !== undefined &&
                     target !== null &&
                     slices.dom.GLR?.contains(target) &&
                     !(activeEv && "altKey" in activeEv && activeEv.altKey);

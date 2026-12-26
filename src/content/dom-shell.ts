@@ -25,8 +25,8 @@ interface DomShellDeps {
     content_onerror: EventListener;
     content_onload: EventListener;
     isVideo(): boolean;
-    setCursorHint(show: boolean): void;
-    resize(mode?: string | boolean): void;
+    setCursorHint(show?: boolean | Event | null): void;
+    resize(mode?: string | number | boolean | null): void;
     createCAP(): void;
     galleryClick: EventListener;
     reset(): void;

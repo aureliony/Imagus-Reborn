@@ -271,7 +271,10 @@ export function createFullzoomMethods(
                 pdsp(e);
         },
 
-        resize: function (mode?: string | number | false, xyImg?: Array<number | boolean | null>) {
+        resize: function (
+            mode?: string | number | boolean | null,
+            xyImg?: Array<number | boolean | null>
+        ) {
             const [winW, winH] = getWinSize();
             if (
                 slices.popup.state !== 4 ||

@@ -5,6 +5,7 @@ import { serializeEvent, pdsp, checkBG, isVideoControlBarTarget } from "./utils.
 import { computeFullZoomBox } from "./fullzoom.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 
+import type { ResolverTarget } from "./resolver-dom.ts";
 import type { MediaCache, TimerRegistry, ViewerSlices } from "../types/viewer.ts";
 
 interface EventMouseLike {
@@ -57,7 +58,7 @@ interface EventDeps {
     _preload(src: unknown): void;
     album(idx: string | number | boolean, manual?: boolean): void;
     create(): void;
-    find(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
+    find(trg: ResolverTarget, x?: number, y?: number, srcOnly?: boolean): unknown;
     onFzDragEnd(): void;
     gallery(state?: number): void;
     getCapHeight(): number;
@@ -67,16 +68,20 @@ interface EventDeps {
     key_action(e: KeyboardEvent | MouseEvent): void;
     keyup_freeze(): void;
     popupRotation(): number;
-    reset(e?: Event | boolean | null, keepAlbum?: boolean, toFrame?: boolean): void;
+    reset(e?: boolean, keepAlbum?: Node | null, toFrame?: boolean): void;
     resetNode(node: HTMLElement | null, keepAlbum?: boolean): void;
-    resize(mode?: string | number | boolean, xy?: number[] | null): void;
-    resolve(url: string, rule: unknown, trg: HTMLElement, nowait?: boolean): unknown;
+    resize(mode?: string | number | boolean | null, xy?: number[] | null): void;
+    resolve(url: string, rule: unknown, trg: ResolverTarget, nowait?: boolean): unknown;
     runShortcutAction(action: string, e?: Event): void;
     set(src: unknown): void;
     setCursor(cursor?: string): void;
-    setCursorHint(show?: boolean | EventMouseLike, target?: unknown, hint?: string): void;
+    setCursorHint(
+        show?: boolean | EventMouseLike | null,
+        target?: Element | null,
+        hint?: string
+    ): void;
     show(msg?: string | boolean): void;
-    showHVR(show?: boolean, target?: unknown): void;
+    showHVR(show?: boolean, target?: Node | null): void;
     tbarClick(e: Event): void;
     updateCaption(e?: Event | null, width?: number, height?: number): void;
 }
@@ -696,7 +701,7 @@ export function createEventController(
                 timers.clear("onReady");
                 timers.clear("resolver");
                 if (e.relatedTarget) {
-                    showHVR(false, e.relatedTarget);
+                    showHVR(false, e.relatedTarget as Node);
                     setCursorHint(false);
                     const markedElement = (slices.hover.TRG ?? e.relatedTarget) as HTMLElement;
                     const ls = slices.hover.lastTRGStyle;
@@ -754,7 +759,12 @@ export function createEventController(
                 if (trg.IMGS_c_resolved) src = trg.IMGS_c_resolved;
                 else slices.hover.TRG = trg;
             }
-            if (cachedSrc || src || (src = find(trg, e.clientX, e.clientY)) || src === null) {
+            if (
+                cachedSrc ||
+                src ||
+                (src = find(trg as ResolverTarget, e.clientX, e.clientY)) ||
+                src === null
+            ) {
                 if (src === 1) src = false;
                 timers.clear("preview");
                 if (!cfg.hz.waitHide) timers.clear("anim_end");
@@ -876,7 +886,11 @@ export function createEventController(
                 if (
                     src === false ||
                     (srcObj?.URL &&
-                        (src = resolve(srcObj.URL, srcObj.params, slices.hover.TRG)) === 1)
+                        (src = resolve(
+                            srcObj.URL,
+                            srcObj.params,
+                            slices.hover.TRG as ResolverTarget
+                        )) === 1)
                 ) {
                     create();
                     show("R_js");

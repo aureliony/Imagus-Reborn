@@ -907,8 +907,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         content_onload: (event) =>
             dom.IMG && mediaLoader.content_onload.call(dom.IMG as HTMLImageElement, event),
         isVideo: () => events.methods.isVideo(),
-        setCursorHint: (show) => cursor.setCursorHint(show as never),
-        resize: (mode) => fullzoom.resize(mode as never),
+        setCursorHint: (show) => cursor.setCursorHint(show),
+        resize: (mode) => fullzoom.resize(mode),
         createCAP: () => caption.createCAP(),
         galleryClick: (event) => gallery.galleryClick(event),
         reset: () => mediaLoader.reset()
@@ -928,29 +928,28 @@ globalThis.getMainWorldVar = getMainWorldVar;
         _preload: (src) => preload._preload(src),
         album: (idx, manual) => gallery.album(idx, manual),
         create: () => domShell.create(),
-        find: (trg, x, y, srcOnly) => resolver.find(trg as never, x, y, srcOnly),
+        find: (trg, x, y, srcOnly) => resolver.find(trg, x, y, srcOnly),
         onFzDragEnd: () => fullzoom.fzDragEnd(),
         gallery: (state) => gallery.gallery(state),
         getCapHeight: () => caption.getCapHeight(),
-        hide: (e) => mediaLoader.hide(e as never),
+        hide: (e) =>
+            mediaLoader.hide(e as { relatedTarget?: EventTarget | null } | boolean | undefined),
         hideCaption: (opts) => caption.hideCaption(opts),
         isVideo: () => events.methods.isVideo(),
-        key_action: (e) => shortcuts.key_action(e as never),
+        key_action: (e) => shortcuts.key_action(e),
         keyup_freeze: () => shortcuts.keyup_freeze(),
         popupRotation: () => video.popupRotation(),
-        reset: (e, keepAlbum, toFrame) =>
-            mediaLoader.reset(e as boolean | undefined, keepAlbum as never, toFrame),
+        reset: (e, keepAlbum, toFrame) => mediaLoader.reset(e, keepAlbum, toFrame),
         resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
-        resize: (mode, xy) => fullzoom.resize(mode as never, xy ?? undefined),
-        resolve: (url, rule, trg, nowait) =>
-            resolver.resolve(url, rule as never, trg as never, nowait),
-        runShortcutAction: (action, e) => shortcuts.runShortcutAction(action, e as never),
+        resize: (mode, xy) => fullzoom.resize(mode, xy ?? undefined),
+        resolve: (url, rule, trg, nowait) => resolver.resolve(url, rule as never, trg, nowait),
+        runShortcutAction: (action, e) =>
+            shortcuts.runShortcutAction(action, e as KeyboardEvent | MouseEvent | undefined),
         set: (src) => mediaLoader.set(src),
         setCursor: (c) => cursor.setCursor(c),
-        setCursorHint: (show, target, hint) =>
-            cursor.setCursorHint(show as never, target as never, hint),
+        setCursorHint: (show, target, hint) => cursor.setCursorHint(show, target, hint),
         show: (msg) => show(msg),
-        showHVR: (visible, target) => hoverMark.showHVR(visible, target as never),
+        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
         tbarClick: (e) => domShell.tbarClick(e),
         updateCaption: (e, width, height) => caption.updateCaption(e, width, height)
     });
@@ -978,14 +977,14 @@ globalThis.getMainWorldVar = getMainWorldVar;
         album: (idx, manual) => gallery.album(idx, manual),
         cycleCaptionState: () => caption.cycleCaptionState(),
         fzDisable: () => fullzoom.fzDisable(),
-        fzEnable: (e) => fullzoom.fzEnable(e as never),
+        fzEnable: (e) => fullzoom.fzEnable(e as MouseEvent | KeyboardEvent | null | undefined),
         gallery: () => gallery.gallery(),
-        hiResToggle: (e) => gallery.hiResToggle(e as never),
+        hiResToggle: (e) => gallery.hiResToggle(e as KeyboardEvent | undefined),
         history: (auto) => mediaLoader.history(auto),
         isFullscreenVideo: () => events.methods.isFullscreenVideo(),
         pauseScope,
-        onKeyupPause: (e) => shortcuts.keyup_pause(e as never),
-        m_over: (e) => events.methods.m_over(e as never),
+        onKeyupPause: (e) => shortcuts.keyup_pause(e as unknown as KeyboardEvent),
+        m_over: (e) => events.methods.m_over(e as MouseEvent),
         preload: () => preload.preload(),
         reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
         resize: (mode) => fullzoom.resize(mode),
@@ -1029,7 +1028,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         getElementFromPoint,
         getWinSize: events.getWinSize,
         create: () => domShell.create(),
-        shouldScroll: (e, target) => events.methods.shouldScroll(e as never, target)
+        shouldScroll: (e, target) => events.methods.shouldScroll(e, target)
     });
 
     hoverMark = createHoverMarkMethods({ dom, hover, popup }, win, {
@@ -1119,7 +1118,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         shortcutActions,
         setCursorHint: (e) => cursor.setCursorHint(e),
         m_move: (e) => events.methods.m_move(e as never),
-        m_over: (e) => events.methods.m_over(e as never),
+        m_over: (e) => events.methods.m_over(e),
         mover: (e) => events.methods.mover(e as never),
         load: (src) => events.methods.load(src),
         isVideo: () => events.methods.isVideo()
