@@ -346,6 +346,10 @@ export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
                 };
 
                 player.on("loadstart", () => {
+                    if (!modules.mediaLoader.isActiveVideo()) {
+                        player.pause?.();
+                        return;
+                    }
                     ctx.show(true);
                     if (!player._qualitySwitch) {
                         player.muted(false);
@@ -353,6 +357,10 @@ export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
                 });
 
                 player.on("loadedmetadata", (e: Event) => {
+                    if (!modules.mediaLoader.isActiveVideo()) {
+                        player.pause?.();
+                        return;
+                    }
                     // select original audio
                     for (let aud of player.audioTracks()?.tracks_ || []) {
                         if (aud?.id?.toLowerCase().includes("original")) {

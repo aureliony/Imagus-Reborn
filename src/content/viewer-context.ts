@@ -68,6 +68,8 @@ export interface ViewerModules {
         set(src: unknown): void;
         hide(e?: { relatedTarget?: EventTarget | null } | boolean): void;
         reset(e?: boolean, keepAlbum?: Node | null, toFrame?: boolean): void;
+        stopMedia(clearImage?: boolean): void;
+        isActiveVideo(): boolean;
         content_onready(): void;
         content_onload(this: HTMLImageElement, e: Event): void;
         content_onerror(target: unknown, e: Event): void;

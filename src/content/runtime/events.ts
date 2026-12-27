@@ -943,6 +943,7 @@ export function createEventController(
             ) {
                 scheduleHoverPreview(e, trg, src, cachedSrc, Boolean(isFrozen));
             } else if (trg.shadowRoot) {
+                if (slices.popup.hidePending) modules.mediaLoader.hide(e);
                 if (!boundShadowRoots.has(trg.shadowRoot)) {
                     trg.shadowRoot.addEventListener(
                         "mouseover",
@@ -1017,7 +1018,9 @@ export function createEventController(
                 }
                 if (src === null) {
                     if (slices.popup.state < 4 || !getLegacy(slices.hover.target, "candidates")) {
-                        if (slices.popup.state > 3) slices.dom.image?.removeAttribute("src");
+                        if (slices.popup.state >= 3) {
+                            modules.mediaLoader.stopMedia(true);
+                        }
                         modules.domShell.create();
                         ctx.show("res");
                     }

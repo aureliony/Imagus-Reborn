@@ -7,6 +7,10 @@ import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./vide
 import type { ViewerContext } from "../viewer-context.ts";
 import type { AlbumList, VideoSource, ViewerSlices } from "../../types/viewer.ts";
 
+function isPendingResolve(value: unknown): boolean {
+    return Boolean(value && typeof value === "object" && "URL" in value);
+}
+
 export function createMediaLoader(
     slices: ViewerSlices,
     win: Window,
@@ -14,7 +18,30 @@ export function createMediaLoader(
     ctx: ViewerContext
 ) {
     const { cache, timers, actions, modules } = ctx;
+
+    function clearLoadTimers(includeAnimEnd = false) {
+        timers.clear("preview");
+        timers.clear("resolver");
+        timers.clear("onReady");
+        if (includeAnimEnd) timers.clear("anim_end");
+    }
+
     const loader = {
+        isActiveVideo: function () {
+            return Boolean(
+                slices.popup.hidePending &&
+                slices.dom.media === slices.dom.videojs &&
+                slices.media.videojsSrc
+            );
+        },
+
+        stopMedia: function (clearImage = true) {
+            if (clearImage) slices.dom.image?.removeAttribute("src");
+            slices.media.player?.pause();
+            slices.media.onVideojsReady = null;
+            slices.media.videojsSrc = undefined;
+        },
+
         set: function (src: unknown) {
             let srcLeft: string[];
             let srcHD: string[];
@@ -112,8 +139,7 @@ export function createMediaLoader(
                 modules.video.openVideojs(resolvedSrc, videoSources);
                 return;
             }
-            slices.media.player?.pause();
-            slices.media.onVideojsReady = null;
+            loader.stopMedia(false);
             if (slices.dom.media !== slices.dom.image) {
                 slices.dom.media = slices.dom.image;
             }
@@ -182,7 +208,9 @@ export function createMediaLoader(
             if (
                 !target ||
                 !slices.hover.target ||
-                (target !== slices.dom.media && target !== slices.media.player)
+                !slices.popup.hidePending ||
+                (target !== slices.dom.media && target !== slices.media.player) ||
+                (target === slices.media.player && !loader.isActiveVideo())
             )
                 return;
             slices.dom.postview?.classList.remove("show");
@@ -198,7 +226,7 @@ export function createMediaLoader(
                 setLegacy(trg, "remaining", nextSrc || undefined);
             const hdToggle = slices.hover.hdToggleSources;
             const fallbackZoom = getLegacy(trg, "fallbackZoom");
-            if (nextSrc && !(typeof nextSrc === "object" && "URL" in nextSrc)) {
+            if (nextSrc && !isPendingResolve(nextSrc)) {
                 loader.set(nextSrc);
             } else if (hdToggle) {
                 nextSrc = hdToggle;
@@ -219,8 +247,14 @@ export function createMediaLoader(
         },
 
         content_onload: function (this: HTMLImageElement & { loaded?: boolean }) {
+            if (!slices.popup.hidePending || slices.dom.media !== this || !this.src) return;
             this.loaded = true;
-            if (slices.hover.target) setLegacy(slices.hover.target, "remaining", undefined);
+            if (
+                slices.hover.target &&
+                !isPendingResolve(getLegacy(slices.hover.target, "remaining"))
+            ) {
+                setLegacy(slices.hover.target, "remaining", undefined);
+            }
             if (cache.hasLoaded(this.src) && !slices.hover.isSvg) cache.markLoaded(this.src);
             slices.dom.preview?.classList.remove("show");
             slices.dom.postview?.classList.remove("show");
@@ -455,6 +489,7 @@ export function createMediaLoader(
             modules.cursor.HD_cursor(true);
             slices.popup.hidePending = false;
             slices.popup.immediateReload = false;
+            clearLoadTimers();
             if (slices.popup.iFrame) {
                 sendCommand({ cmd: "from_frame", hide: true });
                 return;
@@ -491,9 +526,11 @@ export function createMediaLoader(
             if (!slices.dom.popup) return;
             if (slices.popup.iFrame && bubble) sendCommand({ cmd: "from_frame", reset: true });
             ctx.abortPopupListeners();
+            clearLoadTimers(true);
             slices.hover.node = null;
             slices.popup.loaderMessage = null;
-            slices.media.onVideojsReady = null;
+            slices.media.source = undefined;
+            slices.media.altM2 = undefined;
             if (doc.fullscreenElement) doc.exitFullscreen();
 
             modules.events.resetWheelState();
@@ -502,15 +539,12 @@ export function createMediaLoader(
             slices.dom.cursorIndicator?.classList.remove("show");
             slices.dom.popup.classList.remove("show");
             slices.dom.popup.classList.remove("video1", "video2", "album");
-            if (slices.dom.media && slices.dom.media === slices.dom.image)
-                slices.dom.media.removeAttribute("src");
-            slices.media.player?.pause();
+            loader.stopMedia(slices.dom.media === slices.dom.image);
             slices.media.player?.poster("");
             if (slices.media.player) {
                 slices.media.player._qualitySwitch = null;
             }
             slices.media.manualQualityBtn?.setSources([], null);
-            slices.media.videojsSrc = undefined;
             if (slices.popup.anim.left || slices.popup.anim.top)
                 slices.dom.popup.style.left = slices.dom.popup.style.top = "auto";
             modules.caption.hideCaption({ resetBadge: true, resetTime: true });

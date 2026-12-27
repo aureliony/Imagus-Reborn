@@ -393,3 +393,128 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
     assert.equal(box.style.left, "115px");
     assert.equal(box.style.top, "40px");
 });
+
+test("media-loader hide/reset clear pending load timers and ignore stale image/video callbacks", async () => {
+    await setupContentGlobals();
+    const { createMediaLoader } = await import("../../src/content/media/media-loader.ts");
+    const { getLegacy, setLegacy } = await import("../../src/content/resolver/rule-host.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+
+    const scheduled = new Map<string, () => void>();
+    const showCalls: unknown[] = [];
+    const noop = () => {};
+    const classList = { add: noop, remove: noop, toggle: noop, contains: () => false };
+    const mkEl = () => ({ style: {}, classList, dataset: {}, removeAttribute: noop, src: "" });
+    const postB = {} as HTMLElement;
+    const player = { pause: noop, poster: noop, src: () => "https://video.example/old.mp4" };
+    const slices = {
+        dom: {
+            popup: mkEl(),
+            loader: mkEl(),
+            cursorIndicator: mkEl(),
+            image: mkEl(),
+            video: mkEl(),
+            videojs: mkEl(),
+            media: null as unknown,
+            preview: mkEl(),
+            postview: mkEl()
+        },
+        hover: { target: postB as HTMLElement | null },
+        input: { freeze: false, pauseIsDown: 0 },
+        media: {
+            player,
+            source: "https://cdn.example/old.jpg" as unknown,
+            altM2: "https://cdn.example/old-alt.jpg" as unknown,
+            videojsSrc: "https://video.example/old.mp4" as string | undefined
+        },
+        popup: {
+            state: 1,
+            fullZoomMode: "off",
+            hidePending: true,
+            anim: { maxDelay: 200 },
+            loaderMessage: null
+        }
+    };
+    slices.dom.media = slices.dom.image;
+
+    const loader = createMediaLoader(
+        slices as never,
+        globalThis as never,
+        { documentElement: { classList }, fullscreenElement: null } as never,
+        createTestViewerContext({
+            show: (msg) => showCalls.push(msg),
+            setState: (st) => {
+                slices.popup.state = st;
+            },
+            timers: {
+                setTimeout: (name, fn) => {
+                    scheduled.set(name, fn as () => void);
+                    return 1;
+                },
+                setInterval: (name, fn) => {
+                    scheduled.set(name, fn as () => void);
+                    return 1;
+                },
+                requestFrame: () => 1,
+                clear: (name) => scheduled.delete(name),
+                clearAll: () => scheduled.clear(),
+                has: (name) => scheduled.has(name)
+            }
+        })
+    );
+
+    // hide() while state < 3 must cancel preview/resolver/onReady
+    scheduled.set("preview", noop);
+    scheduled.set("resolver", noop);
+    scheduled.set("onReady", noop);
+    loader.hide();
+    assert.deepEqual([...scheduled.keys()], []);
+
+    // reset() must clear preview/resolver/onReady/anim_end and pending media source
+    scheduled.set("preview", noop);
+    scheduled.set("resolver", noop);
+    scheduled.set("onReady", noop);
+    scheduled.set("anim_end", noop);
+    slices.media.source = "https://cdn.example/old.jpg";
+    slices.media.altM2 = "https://cdn.example/old-alt.jpg";
+    loader.reset();
+    assert.deepEqual([...scheduled.keys()], []);
+    assert.equal(slices.media.source, undefined);
+    assert.equal(slices.media.altM2, undefined);
+
+    // Stale image onload while postB is resolving must NOT clear postB's pending resolve object
+    setLegacy(postB, "remaining", { URL: "https://feed.example/post/b", params: {} });
+    slices.popup.hidePending = true;
+    slices.dom.media = slices.dom.image;
+    slices.dom.image.src = "https://cdn.example/post-a.jpg";
+    loader.content_onload.call(slices.dom.image as never);
+    assert.deepEqual(getLegacy(postB, "remaining"), {
+        URL: "https://feed.example/post/b",
+        params: {}
+    });
+
+    // Stale video error after leaving or switching to image must NOT trigger R_load on postB
+    loader.content_onerror(player as never);
+    assert.deepEqual(showCalls, []);
+    assert.deepEqual(getLegacy(postB, "remaining"), {
+        URL: "https://feed.example/post/b",
+        params: {}
+    });
+
+    // stopMedia(true) must clear pending video.js init callback, videojsSrc, and image src
+    let removedSrc = false;
+    let paused = false;
+    slices.dom.image.removeAttribute = () => {
+        removedSrc = true;
+    };
+    player.pause = () => {
+        paused = true;
+    };
+    (slices.media as Record<string, unknown>).onVideojsReady = noop;
+    slices.media.videojsSrc = "https://video.example/pending.mp4";
+    loader.stopMedia(true);
+    assert.equal(removedSrc, true);
+    assert.equal(paused, true);
+    assert.equal((slices.media as Record<string, unknown>).onVideojsReady, null);
+    assert.equal(slices.media.videojsSrc, undefined);
+});

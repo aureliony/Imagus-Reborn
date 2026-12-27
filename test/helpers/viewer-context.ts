@@ -55,6 +55,8 @@ export function createTestViewerContext(overrides: DeepPartial<ViewerContext> = 
             set: noop,
             hide: noop,
             reset: noop,
+            stopMedia: noop,
+            isActiveVideo: () => false,
             content_onready: noop,
             content_onload: noop,
             content_onerror: noop,

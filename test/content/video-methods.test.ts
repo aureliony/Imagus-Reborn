@@ -139,6 +139,72 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
     }
 });
 
+test("video.js ignores stale loadstart and loadedmetadata after hover is cancelled", async () => {
+    const prevWindow = testGlobals.window;
+    const prevChrome = testGlobals.chrome;
+    const prevVideojs = testGlobals.videojs;
+    const prevCfg = testGlobals.cfg;
+
+    testGlobals.window = testGlobals;
+    testGlobals.chrome = { runtime: { sendMessage: async () => {} } };
+    const stub = createVideojsStub(0);
+    testGlobals.videojs = stub.videojs;
+    testGlobals.cfg = {
+        hz: {
+            autoplay: false,
+            hideControlsDelay: 2000,
+            mediaLoop: "default",
+            mediaVolOrient: "horizontal",
+            mediaVolume: 40
+        }
+    };
+
+    try {
+        const { createVideoMethods } = await import("../../src/content/media/video.ts");
+        const { setCfg } = await import("../../src/common/app.ts");
+        setCfg(testGlobals.cfg as never);
+
+        const showCalls: unknown[] = [];
+        let readyCalls = 0;
+        let pauseCalls = 0;
+        const player = stub.videojs.getPlayer() as Record<string, unknown>;
+        player.pause = () => pauseCalls++;
+        let activeVideo = true;
+        const slices = {
+            dom: { video: { style: {}, parentElement: {} }, popup: { rotationDeg: 0 } },
+            hover: {},
+            media: {} as Record<string, unknown>
+        };
+        const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+        const methods = createVideoMethods(
+            slices as never,
+            createTestViewerContext({
+                show: (msg) => showCalls.push(msg),
+                modules: {
+                    mediaLoader: {
+                        isActiveVideo: () => activeVideo,
+                        content_onready: () => readyCalls++
+                    }
+                }
+            })
+        );
+        await methods.openVideojs("https://example.com/stale.mp4");
+
+        // Hover was cancelled before loadstart/loadedmetadata fired
+        activeVideo = false;
+        stub.emitPlayer("loadstart");
+        stub.emitPlayer("loadedmetadata");
+        assert.deepEqual(showCalls, []);
+        assert.equal(readyCalls, 0);
+        assert.equal(pauseCalls, 2);
+    } finally {
+        testGlobals.window = prevWindow;
+        testGlobals.chrome = prevChrome;
+        testGlobals.videojs = prevVideojs;
+        testGlobals.cfg = prevCfg;
+    }
+});
+
 interface FakeVjsTarget {
     name: string;
     listeners: Map<string, Set<(event: unknown) => void>>;
