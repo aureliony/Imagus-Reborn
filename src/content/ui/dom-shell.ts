@@ -4,44 +4,21 @@ import { cfg, sendCommand } from "../../common/app.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
 import { pdsp } from "../runtime/utils.ts";
 import { ensureTargetState, setLegacy } from "../resolver/rule-host.ts";
+import type { ViewerContext } from "../viewer-context.ts";
 
 /**
  * Owns popup shadow-DOM creation, style/animation metrics, CSS/JS injection,
  * and toast messages.
  */
-interface DomShellDeps {
-    timers: {
-        setTimeout(name: string, fn: () => void, ms: number): void;
-        clear(name: string): void;
-    };
-    content_onerror: EventListener;
-    content_onload: EventListener;
-    isVideo(): boolean;
-    setCursorHint(show?: boolean | Event | null): void;
-    resize(mode?: string | number | boolean | null): void;
-    createCAP(): void;
-    galleryClick: EventListener;
-    reset(): void;
-}
-
 export type DomShellViewer = Pick<ViewerSlices, "dom" | "popup">;
 
 export function createDomShell(
     slices: DomShellViewer,
     win: Window,
     doc: Document,
-    {
-        timers,
-        content_onerror,
-        content_onload,
-        isVideo,
-        setCursorHint,
-        resize,
-        createCAP,
-        galleryClick,
-        reset
-    }: DomShellDeps
+    ctx: ViewerContext
 ) {
+    const { timers, modules } = ctx;
     function injectCss(text?: string, inHead?: boolean) {
         if (!text) return;
         const style = doc.createElement("style");
@@ -197,8 +174,17 @@ export function createDomShell(
 
         img.alt = "";
         img.id = "imagus-img";
-        img.addEventListener("error", content_onerror);
-        img.addEventListener("load", content_onload);
+        img.addEventListener("error", (event) =>
+            modules.mediaLoader.content_onerror(slices.dom.image, event)
+        );
+        img.addEventListener("load", (event) => {
+            if (slices.dom.image) {
+                modules.mediaLoader.content_onload.call(
+                    slices.dom.image as HTMLImageElement,
+                    event
+                );
+            }
+        });
         preview.id = "imagus-preview";
         postview.id = "imagus-postview";
         div.appendChild(postview);
@@ -214,14 +200,14 @@ export function createDomShell(
         if (idleDelay >= 50) {
             div.cursor_hide = function () {
                 if (slices.dom.media) slices.dom.media.style.cursor = "none";
-                setCursorHint(false);
+                modules.cursor.setCursorHint(false);
                 timers.clear("cursor_hide");
             };
             div.addEventListener("mousemove", function (event: MouseEvent) {
                 if (
                     !(event.target instanceof Node) ||
                     !slices.dom.media?.contains(event.target) ||
-                    (isVideo() &&
+                    (modules.events.methods.isVideo() &&
                         slices.dom.videojs &&
                         slices.dom.videojs.clientHeight - 35 < (event.offsetY || 0))
                 ) {
@@ -246,7 +232,7 @@ export function createDomShell(
         root.addEventListener("fullscreenchange", () => {
             div.classList.toggle("fs", doc.fullscreenElement === root);
             computeStyles();
-            resize(slices.popup.resizeMode || false);
+            modules.fullzoom.resize(slices.popup.resizeMode || false);
         });
 
         docEl.appendChild(ldr);
@@ -256,7 +242,7 @@ export function createDomShell(
         injectCss(typeof __IMAGUS_STYLES_CSS__ === "string" ? __IMAGUS_STYLES_CSS__ : "");
         injectCss(cfg.hz.customCss);
         computeStyles();
-        createCAP();
+        modules.caption.createCAP();
         root.style.display = "";
 
         if (doc.querySelector("embed, object")) {
@@ -276,13 +262,13 @@ export function createDomShell(
         glr.style.display = "none";
         div.appendChild(glr);
         glr.addEventListener("mousedown", pdsp, true);
-        glr.addEventListener("click", galleryClick, true);
+        glr.addEventListener("click", (event) => modules.gallery.galleryClick(event), true);
 
         // append message container
         msg.id = "imagus-message-area";
         docEl.appendChild(msg);
 
-        if (!slices.popup.iFrame) reset();
+        if (!slices.popup.iFrame) modules.mediaLoader.reset();
     }
 
     function showMsg(text: string) {

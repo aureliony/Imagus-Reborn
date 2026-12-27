@@ -115,18 +115,8 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
             hover: {},
             media: {}
         };
-        const methods = createVideoMethods(
-            slices as never,
-            {
-                injectCss: () => {},
-                injectJs: async () => {},
-                content_onready() {},
-                content_onerror() {},
-                updateCaption() {},
-                onWinResize() {},
-                show() {}
-            } as never
-        );
+        const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+        const methods = createVideoMethods(slices as never, createTestViewerContext());
         await methods.openVideojs("https://example.com/v.m3u8");
 
         // Enter fullscreen from level 0 -> auto (-1)

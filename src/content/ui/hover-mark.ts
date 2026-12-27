@@ -1,7 +1,8 @@
 "use strict";
 
 import { cfg } from "../../common/app.ts";
-import type { DomRefs, HoverState, PopupState, TimerRegistry } from "../../types/viewer.ts";
+import type { ViewerContext } from "../viewer-context.ts";
+import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
 
 /**
  * Manages the styled hover outline/overlay that tracks the hovered element
@@ -14,14 +15,15 @@ export function createHoverMarkMethods(
         popup: Pick<PopupState, "x" | "y">;
     },
     win: Window,
-    { timers, create }: { timers: TimerRegistry; create(): void }
+    ctx: ViewerContext
 ) {
+    const { timers, modules } = ctx;
     // where the pointer was when the page began moving under it
     let hoverMarkScrollPointer: { x: number; y: number } | null = null;
 
     const hoverMark = {
         showHVR: function (visible = true, target?: Node | null) {
-            create();
+            modules.domShell.create();
             if (!slices.dom.hoverMark) return;
             timers.clear("hvr_hide");
             if (!visible) {

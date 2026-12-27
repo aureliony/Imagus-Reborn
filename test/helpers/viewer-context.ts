@@ -184,6 +184,7 @@ export function createTestViewerContext(overrides: DeepPartial<ViewerContext> = 
         onMessage: overrides.onMessage ?? noop,
         hostFind: overrides.hostFind ?? (() => false),
         hostSet: overrides.hostSet ?? noop,
-        hostPreload: overrides.hostPreload ?? noop
+        hostPreload: overrides.hostPreload ?? noop,
+        withRuleTarget: overrides.withRuleTarget ?? ((_target, fn) => fn())
     };
 }

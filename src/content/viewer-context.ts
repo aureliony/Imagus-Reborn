@@ -167,4 +167,5 @@ export interface ViewerContext {
     hostFind(trg: unknown, x?: number, y?: number, srcOnly?: boolean): unknown;
     hostSet(src: unknown): unknown;
     hostPreload(src: unknown): unknown;
+    withRuleTarget<T>(target: HTMLElement | null, fn: () => T): T;
 }

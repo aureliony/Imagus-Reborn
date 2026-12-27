@@ -4,15 +4,8 @@ import { cfg } from "../../common/app.ts";
 import { isVideoControlBarTarget } from "../runtime/utils.ts";
 import { computeLoaderLayout } from "../media/positioning.ts";
 import { getTargetState } from "../resolver/rule-host.ts";
+import type { ViewerContext } from "../viewer-context.ts";
 import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
-
-interface CursorDeps {
-    isDisabled(): boolean;
-    getElementFromPoint(x: number, y: number): Element | null;
-    getWinSize(): [number, number];
-    create(): void;
-    shouldScroll(e: Event | null, target: Element | null): number;
-}
 
 /**
  * Manages the popup cursor style, HD crosshair cursor, and floating cursor hint.
@@ -28,8 +21,9 @@ export function createCursorMethods(
     },
     win: Window,
     doc: Document,
-    { isDisabled, getElementFromPoint, getWinSize, create, shouldScroll }: CursorDeps
+    ctx: ViewerContext
 ) {
+    const { isDisabled, getElementFromPoint, modules } = ctx;
     return {
         HD_cursor: function (reset?: boolean) {
             if (
@@ -74,10 +68,10 @@ export function createCursorMethods(
                 if (slices.dom.cursorIndicator) slices.dom.cursorIndicator.textContent = "";
                 return;
             }
-            create();
+            modules.domShell.create();
             if (!slices.dom.cursorIndicator) return;
 
-            const [winW, winH] = getWinSize();
+            const [winW, winH] = modules.events.getWinSize();
             const mouseEv = event && typeof event === "object" && "clientX" in event ? event : null;
             const posX = mouseEv?.clientX !== undefined ? mouseEv.clientX : slices.popup.x;
             const posY = mouseEv?.clientY !== undefined ? mouseEv.clientY : slices.popup.y;
@@ -138,7 +132,7 @@ export function createCursorMethods(
                         slices.dom.cursorIndicator.classList.add("show");
                 }
             } else {
-                const scroll = shouldScroll(activeEv, target);
+                const scroll = modules.events.methods.shouldScroll(activeEv, target);
                 if (scroll === 0 && slices.popup.fullZoomMode === "off") {
                     slices.dom.cursorIndicator.classList.remove("show");
                     return;

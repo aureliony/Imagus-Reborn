@@ -1,6 +1,7 @@
 "use strict";
 
 import { cfg } from "../../common/app.ts";
+import type { ViewerContext } from "../viewer-context.ts";
 import { normalizeMediaUrl } from "../runtime/utils.ts";
 import { ensureTargetState, getTargetState } from "../resolver/rule-host.ts";
 import type { VideoJsPlayer, VideoSource, ViewerSlices } from "../../types/viewer.ts";
@@ -227,26 +228,8 @@ export function registerManualQualityButton(
 
 type VideoViewer = Pick<ViewerSlices, "dom" | "hover" | "media">;
 
-export function createVideoMethods(
-    slices: VideoViewer,
-    {
-        injectCss,
-        injectJs,
-        onWinResize,
-        show,
-        content_onready,
-        content_onerror,
-        updateCaption
-    }: {
-        injectCss: (text?: string, inHead?: boolean) => void;
-        injectJs: (file: string) => Promise<void>;
-        onWinResize: () => void;
-        show: (flag?: boolean) => void;
-        content_onready: (e?: Event) => void;
-        content_onerror: (e?: Event) => void;
-        updateCaption: (e?: Event) => void;
-    }
-) {
+export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
+    const { modules } = ctx;
     const videoMethods = {
         openVideojs: async function (src: string, sources: VideoSource[] = []) {
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
@@ -276,7 +259,7 @@ export function createVideoMethods(
 
             if (slices.dom.video) slices.dom.video.style.display = "";
             try {
-                await injectJs("lib/videojs_mod.js");
+                await modules.domShell.injectJs("lib/videojs_mod.js");
             } catch (err) {
                 slices.media.videojsLoading = false;
                 throw err;
@@ -286,7 +269,7 @@ export function createVideoMethods(
                 return;
             }
             if (typeof __imagusVideojsCss === "string" && __imagusVideojsCss) {
-                injectCss(__imagusVideojsCss);
+                modules.domShell.injectCss(__imagusVideojsCss);
             }
             const playerOptions = {
                 autoplay: cfg.hz.autoplay ? "any" : false,
@@ -363,7 +346,7 @@ export function createVideoMethods(
                 };
 
                 player.on("loadstart", () => {
-                    show(true);
+                    ctx.show(true);
                     if (!player._qualitySwitch) {
                         player.muted(false);
                     }
@@ -414,8 +397,8 @@ export function createVideoMethods(
                         }
                     }
 
-                    content_onready(e);
-                    updateCaption(e);
+                    modules.mediaLoader.content_onready();
+                    modules.caption.updateCaption(e);
 
                     player._isAudio = player.videoHeight() === 0;
                     player.audioPosterMode(player._isAudio);
@@ -433,7 +416,7 @@ export function createVideoMethods(
                     player.userActive(false);
                 });
 
-                player.on("error", content_onerror);
+                player.on("error", (e) => modules.mediaLoader.content_onerror(player, e));
 
                 qLevels.on("change", () => {
                     if (qLevels.length > 0) slices.media.manualQualityBtn?.hide?.();
@@ -470,7 +453,7 @@ export function createVideoMethods(
                         delete mqSelector.selectedIndexPrevious;
                     }
                 });
-                player.on("timeupdate", updateCaption);
+                player.on("timeupdate", (e) => modules.caption.updateCaption(e));
 
                 player.volume((cfg.hz.mediaVolume ?? 100) / 100);
 
@@ -485,7 +468,7 @@ export function createVideoMethods(
                 width || slices.media.player.videoWidth(),
                 height || slices.media.player.videoHeight()
             );
-            onWinResize();
+            modules.events.methods.onWinResize();
         },
 
         // Gives the player the video's size for layout, turned with the video, so the pop-up takes

@@ -2,17 +2,15 @@
 
 import { buildNodes, cfg } from "../../common/app.ts";
 import { resolveExtensionEntry } from "../extension/extension-tags.ts";
-import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl } from "./video.ts";
+import type { ViewerContext } from "../viewer-context.ts";
 import type {
     AlbumEntry,
     DomRefs,
     HoverState,
-    MediaCache,
     MediaPlaybackState,
-    PopupState,
-    TimerRegistry
+    PopupState
 } from "../../types/viewer.ts";
 
 export function createGalleryMethods(
@@ -22,34 +20,9 @@ export function createGalleryMethods(
         media: Pick<MediaPlaybackState, "player">;
         popup: Pick<PopupState, "fullZoomMode" | "galleryState" | "state">;
     },
-    {
-        cache,
-        timers,
-        resetNode,
-        hideCaption,
-        prepareCaption,
-        set,
-        _preload,
-        fzEnable,
-        httpPrepend,
-        show
-    }: {
-        cache: MediaCache;
-        timers: TimerRegistry;
-        resetNode(node: HTMLElement | null, keepAlbum?: boolean): void;
-        hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
-        prepareCaption(
-            trg: HTMLElement,
-            caption?: string,
-            parsedExt?: ParsedExtensionCaption | null
-        ): void;
-        set(src: unknown): void;
-        _preload(src: unknown): void;
-        fzEnable(): void;
-        httpPrepend(url: string): string;
-        show(msg: string): void;
-    }
+    ctx: ViewerContext
 ) {
+    const { cache, timers, modules } = ctx;
     const galleryMethods = {
         album: function (idx: string | number | boolean, manual?: boolean) {
             let stateVal: number;
@@ -119,13 +92,13 @@ export function createGalleryMethods(
             const current = resolvedExt?.entry ?? entry;
 
             galleryMethods.gallery(1);
-            resetNode(slices.hover.target, true);
-            hideCaption({ resetTime: true });
+            modules.resolver.resetNode(slices.hover.target, true);
+            modules.caption.hideCaption({ resetTime: true });
             if (slices.dom.caption?.firstChild) {
                 slices.dom.caption.firstChild.textContent = targetIdx + " / " + (album.length - 1);
             }
-            prepareCaption(slices.hover.target, entry[1], resolvedExt?.ext ?? null);
-            set(current[0]);
+            modules.caption.prepareCaption(slices.hover.target, entry[1], resolvedExt?.ext ?? null);
+            ctx.hostSet(current[0]);
 
             stateVal =
                 (stateVal <= targetIdx && !(stateVal === 1 && targetIdx === album.length - 1)) ||
@@ -137,7 +110,7 @@ export function createGalleryMethods(
             while (index++ <= until) {
                 const next = album[targetIdx + index * stateVal] as AlbumEntry | undefined;
                 if (!next || targetIdx + index * stateVal < 1) return;
-                _preload(next[0]);
+                ctx.hostPreload(next[0]);
             }
         },
 
@@ -158,9 +131,9 @@ export function createGalleryMethods(
                     galleryMethods.album(0);
                 }
             } else {
-                fzEnable();
+                modules.fullzoom.fzEnable();
                 slices.media.player?.pause();
-                resetNode(slices.hover.target, true);
+                modules.resolver.resetNode(slices.hover.target, true);
 
                 if (!glr.childElementCount) {
                     const nodes = [];
@@ -173,7 +146,7 @@ export function createGalleryMethods(
                         const preview = entry[2];
                         if (Array.isArray(src)) src = src[0];
                         if (!src && !preview) continue;
-                        if (src && src[0] === "#") src = httpPrepend(src.slice(1));
+                        if (src && src[0] === "#") src = modules.resolver.httpPrepend(src.slice(1));
                         const video =
                             Boolean(src && isVideoUrl(src)) ||
                             Boolean(resolvedExt?.ext?.tags.some((tag) => tag.type === "videojs"));
@@ -225,7 +198,7 @@ export function createGalleryMethods(
                 slices.dom.popup.style.setProperty("--gallery-grid-size", `${gridSize}px`);
                 glr._height = Math.floor(Math.min(rows * cellSize, window.innerHeight / 1.2)) + 16;
                 glr._width = Math.floor(Math.min(cols * cellSize, window.innerWidth / 1.2)) + 16;
-                set(
+                ctx.hostSet(
                     `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${glr._width}" height="${glr._height}"></svg>`
                 );
             }
@@ -245,14 +218,14 @@ export function createGalleryMethods(
         hiResToggle: function (event?: KeyboardEvent) {
             const hdToggle = getTargetState(slices.hover.target)?.hdToggleSources;
             if (slices.hover.target && hdToggle) {
-                hideCaption();
+                modules.caption.hideCaption();
                 ensureTargetState(slices.hover.target).isHd = !getTargetState(slices.hover.target)
                     ?.isHd;
                 const stack =
                     getLegacy(slices.hover.target, "candidates") ||
                     getLegacy(slices.hover.target, "remaining");
                 setLegacy(slices.hover.target, "candidates", undefined);
-                set(hdToggle);
+                ctx.hostSet(hdToggle);
                 ensureTargetState(slices.hover.target).hdToggleSources = stack;
             }
             if (event?.shiftKey) {
@@ -273,7 +246,7 @@ export function createGalleryMethods(
                 return false;
             const ratio = slices.dom.image.naturalWidth / slices.dom.image.naturalHeight;
             if ((ratio < 1 ? 1 / ratio : ratio) < (cfg.hz.hiResOnFZ ?? 0)) return false;
-            show("load");
+            ctx.show("load");
             galleryMethods.hiResToggle();
             return true;
         }

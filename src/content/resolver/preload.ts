@@ -3,7 +3,8 @@
 import { cfg } from "../../common/app.ts";
 import { SVG_RE } from "../runtime/utils.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "./rule-host.ts";
-import type { HoverState, PopupState, TimerRegistry } from "../../types/viewer.ts";
+import type { ViewerContext } from "../viewer-context.ts";
+import type { HoverState, PopupState } from "../../types/viewer.ts";
 
 /**
  * Manages background image preloading and the eager page preload queue.
@@ -16,20 +17,16 @@ export function createPreloadMethods(
         hover: Pick<HoverState, "preloading" | "resolveDelay">;
     },
     doc: Document,
+    ctx: ViewerContext,
     {
-        timers,
-        httpPrepend,
-        find,
         ImageCtor = Image,
         ObserverCtor = typeof MutationObserver !== "undefined" ? MutationObserver : undefined
     }: {
-        timers: TimerRegistry;
-        httpPrepend(url: string): string;
-        find(node: HTMLElement): unknown;
         ImageCtor?: typeof Image;
         ObserverCtor?: typeof MutationObserver;
-    }
+    } = {}
 ) {
+    const { timers, modules } = ctx;
     let domObserver: MutationObserver | null = null;
 
     function enqueueFromRoot(root: HTMLElement) {
@@ -71,7 +68,7 @@ export function createPreloadMethods(
                 getTargetState(node)?.thumb
             )
                 continue;
-            if ((src = find(node))) {
+            if ((src = ctx.withRuleTarget(node, () => ctx.hostFind(node)))) {
                 setLegacy(node, "remaining", src);
                 if (Array.isArray(src)) {
                     const img = new ImageCtor();
@@ -119,7 +116,7 @@ export function createPreloadMethods(
                 }
                 if (isHDUrl) url = url.slice(1);
                 if (url.indexOf("&amp;") !== -1) url = url.replace(/&amp;/g, "&");
-                new ImageCtor().src = url[1] === "/" ? httpPrepend(url) : url;
+                new ImageCtor().src = url[1] === "/" ? modules.resolver.httpPrepend(url) : url;
                 return;
             }
         },

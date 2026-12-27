@@ -333,7 +333,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
         if (msg) {
             if (popup.state === 2 && cfg.hz.waitHide) return;
-            viewportDimensions();
+            modules.events.viewportDimensions();
             if (popup.state < 3 || popup.loaderMessage) {
                 popup.loaderMessage = null;
                 win.addEventListener("wheel", modules.events.methods.onWheel as EventListener, {
@@ -693,8 +693,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 { dom, hover, popup },
                 {
                     cache: mediaCache,
-                    onMouseDown,
-                    onContextMenu,
+                    onMouseDown: modules.events.onMouseDown,
+                    onContextMenu: modules.events.onContextMenu,
                     create: () => modules.domShell.create(),
                     reset: () => modules.mediaLoader.reset(),
                     resetNode: (node) => modules.resolver.resetNode(node),
@@ -801,7 +801,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 initOnMouseMoveEnd();
                 return;
             }
-            viewportDimensions();
+            modules.events.viewportDimensions();
             Port.listen(onMessage);
         }
         const listenerMethod: "removeEventListener" | "addEventListener" = deinit
@@ -825,9 +825,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
         doc[listenerMethod]("visibilitychange", modules.events.methods.onVisibilityChange, true);
         win[listenerMethod]("blur", modules.events.methods.onBlur, true);
-        win[listenerMethod]("contextmenu", onContextMenu as EventListener, true);
+        win[listenerMethod]("contextmenu", modules.events.onContextMenu as EventListener, true);
         win[listenerMethod]("mouseover", modules.events.methods.onMouseOver as EventListener, true);
-        win[listenerMethod]("mousedown", onMouseDown as EventListener, true);
+        win[listenerMethod]("mousedown", modules.events.onMouseDown as EventListener, true);
         win[listenerMethod]("mouseup", modules.events.releaseFreeze, true);
         win[listenerMethod]("dragend", modules.events.releaseFreeze, true);
         if (!popup.iFrame) win[listenerMethod]("resize", modules.events.methods.onWinResize);
@@ -940,7 +940,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         onMessage: (msg) => onMessage(msg),
         hostFind: (trg, x, y, srcOnly) => hostFind(trg, x, y, srcOnly),
         hostSet: (src) => hostSet(src),
-        hostPreload: (src) => hostPreload(src)
+        hostPreload: (src) => hostPreload(src),
+        withRuleTarget: (target, fn) => withRuleTarget(target, fn)
     };
     const { modules } = ctx;
 
@@ -957,24 +958,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
     });
     Object.assign(ctx.actions, mediaActions);
 
-    modules.domShell = createDomShell({ dom, popup }, win, doc, {
-        timers,
-        content_onerror: (event) => modules.mediaLoader.content_onerror(dom.image, event),
-        content_onload: (event) =>
-            dom.image &&
-            modules.mediaLoader.content_onload.call(dom.image as HTMLImageElement, event),
-        isVideo: () => modules.events.methods.isVideo(),
-        setCursorHint: (show) => modules.cursor.setCursorHint(show),
-        resize: (mode) => modules.fullzoom.resize(mode),
-        createCAP: () => modules.caption.createCAP(),
-        galleryClick: (event) => modules.gallery.galleryClick(event),
-        reset: () => modules.mediaLoader.reset()
-    });
-    const { injectCss, injectJs } = modules.domShell;
-
+    modules.domShell = createDomShell({ dom, popup }, win, doc, ctx);
     modules.events = createEventController({ dom, hover, input, media, popup }, win, doc, ctx);
-    const { onMouseDown, onContextMenu, viewportDimensions } = modules.events;
-
     ctx.shortcutActions = createShortcutActions({ dom, hover, input, media, popup }, win, ctx);
 
     const ruleCfg = createRuleConfigView(() => cfg);
@@ -1047,84 +1032,16 @@ globalThis.getMainWorldVar = getMainWorldVar;
     ruleGlobals.platform = createRulePlatformGlobal(runtimePlatform);
     ruleGlobals.app = ruleApp;
 
-    modules.caption = createCaptionMethods({ dom, hover, media, popup }, win, doc, {
-        cache: mediaCache,
-        timers,
-        create: () => modules.domShell.create(),
-        popupRotation: () => modules.video.popupRotation(),
-        show: (msg) => show(msg)
-    });
-
-    modules.cursor = createCursorMethods({ dom, hover, popup }, win, doc, {
-        isDisabled,
-        getElementFromPoint,
-        getWinSize: modules.events.getWinSize,
-        create: () => modules.domShell.create(),
-        shouldScroll: (e, target) => modules.events.methods.shouldScroll(e, target)
-    });
-
-    modules.hoverMark = createHoverMarkMethods({ dom, hover, popup }, win, {
-        timers,
-        create: () => modules.domShell.create()
-    });
-
-    modules.preload = createPreloadMethods({ hover, popup }, doc, {
-        timers,
-        httpPrepend: (url) => modules.resolver.httpPrepend(url),
-        find: (node) => withRuleTarget(node, () => hostFind(node))
-    });
-
-    modules.gallery = createGalleryMethods(
-        { dom, hover, media, popup },
-        {
-            cache: mediaCache,
-            timers,
-            resetNode: (node, keepAlbum) => modules.resolver.resetNode(node, keepAlbum),
-            hideCaption: (opts) => modules.caption.hideCaption(opts),
-            prepareCaption: (trg, text, parsedExt) =>
-                modules.caption.prepareCaption(trg, text, parsedExt),
-            set: (src) => hostSet(src),
-            _preload: (src) => hostPreload(src),
-            fzEnable: () => modules.fullzoom.fzEnable(),
-            httpPrepend: (url) => modules.resolver.httpPrepend(url),
-            show: (msg) => show(msg)
-        }
-    );
-
-    modules.video = createVideoMethods(
-        { dom, hover, media },
-        {
-            injectCss,
-            injectJs,
-            onWinResize: () => modules.events.methods.onWinResize(),
-            show: (flag) => show(flag),
-            content_onready: () => modules.mediaLoader.content_onready(),
-            content_onerror: (e) => modules.mediaLoader.content_onerror(media.player, e as Event),
-            updateCaption: (e) => modules.caption.updateCaption(e)
-        }
-    );
-
+    modules.caption = createCaptionMethods({ dom, hover, media, popup }, win, doc, ctx);
+    modules.cursor = createCursorMethods({ dom, hover, popup }, win, doc, ctx);
+    modules.hoverMark = createHoverMarkMethods({ dom, hover, popup }, win, ctx);
+    modules.preload = createPreloadMethods({ hover, popup }, doc, ctx);
+    modules.gallery = createGalleryMethods({ dom, hover, media, popup }, ctx);
+    modules.video = createVideoMethods({ dom, hover, media }, ctx);
     modules.fullzoom = createFullzoomMethods({ dom, hover, media, popup }, win, doc, ctx);
-
-    modules.resolver = createResolverMethods({ dom, hover, popup }, win, doc, {
-        cache: mediaCache,
-        timers,
-        ruleHost: ruleHost.host,
-        isDisabled,
-        isUrlIgnored,
-        getElementsFromPoint,
-        getWinSize: modules.events.getWinSize,
-        isEnlargeable: (img, src, isContainer) =>
-            modules.mediaLoader.isEnlargeable(img as never, src as never, isContainer),
-        onMessage: (msg) => onMessage(msg),
-        prepareCaption: (trg, text) => modules.caption.prepareCaption(trg, text),
-        showMsg: (msg) => modules.domShell.showMsg(msg)
-    });
-
+    modules.resolver = createResolverMethods({ dom, hover, popup }, win, doc, ctx, ruleHost.host);
     modules.shortcuts = createShortcutMethods({ dom, hover, input, media, popup }, win, ctx);
-
     modules.extensionUi = createExtensionUi({ dom, media }, win, doc);
-
     modules.mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, ctx);
 
     startHandshake();

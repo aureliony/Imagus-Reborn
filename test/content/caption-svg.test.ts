@@ -44,11 +44,12 @@ test("updateCaption reads natural dimensions for SVG media", async () => {
         }
     };
 
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const methods = createCaptionMethods(
         slices as never,
         {} as never,
         {} as never,
-        { cache, timers, create: () => {}, popupRotation: () => 0, show: () => {} } as never
+        createTestViewerContext({ cache, timers })
     );
     assert.doesNotThrow(() => methods.updateCaption());
     assert.equal(sizeEl.textContent, "320×240");
@@ -60,15 +61,8 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     const app = await import("../../src/common/app.ts");
     app.setCfg({ hz: { capWH: true, capText: true, capFlashCount: 0 } } as never);
     const { createCaptionMethods } = await import("../../src/content/ui/caption.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
-    const nullDeps = {
-        cache: createMediaCache(),
-        timers: createTimerRegistry(),
-        create: () => {},
-        popupRotation: () => 0,
-        show: () => {}
-    };
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+    const nullCtx = createTestViewerContext();
 
     const nullSlices = {
         dom: { caption: null, captionTime: null },
@@ -80,7 +74,7 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
         nullSlices as never,
         {} as never,
         {} as never,
-        nullDeps as never
+        nullCtx
     );
     assert.doesNotThrow(() => nullMethods.hideCaption({ resetBadge: true, resetTime: true }));
     assert.doesNotThrow(() => nullMethods.toggleCaptionWrap());
@@ -96,13 +90,16 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
         media: {},
         popup: {}
     };
-    const deps = {
-        ...nullDeps,
-        show: () => {
-            shown++;
-        }
-    };
-    const methods = createCaptionMethods(slices as never, {} as never, {} as never, deps as never);
+    const methods = createCaptionMethods(
+        slices as never,
+        {} as never,
+        {} as never,
+        createTestViewerContext({
+            show: () => {
+                shown++;
+            }
+        })
+    );
 
     methods.hideCaption({ resetBadge: true, resetTime: true });
     assert.equal(cap.style.display, "none");

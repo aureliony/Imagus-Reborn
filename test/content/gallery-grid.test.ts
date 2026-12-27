@@ -13,9 +13,8 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
         setCfg({ hz: { galleryGridSize: 150 } } as never);
         const { createGalleryMethods } = await import("../../src/content/media/gallery.ts");
         const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-        const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+        const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
         const cache = createMediaCache();
-        const timers = createTimerRegistry();
         cache.setAlbum("a1", [
             1,
             ["https://example.com/1.jpg"],
@@ -45,13 +44,7 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
         };
         const { gallery } = createGalleryMethods(
             slices as never,
-            {
-                cache,
-                timers,
-                fzEnable() {},
-                resetNode() {},
-                set() {}
-            } as never
+            createTestViewerContext({ cache })
         );
         gallery(2);
 

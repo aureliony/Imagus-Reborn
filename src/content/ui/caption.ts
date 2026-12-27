@@ -4,14 +4,8 @@ import { buildNodes, cfg } from "../../common/app.ts";
 import { parseExtensionTags } from "../extension/extension-tags.ts";
 import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
-import type {
-    DomRefs,
-    HoverState,
-    MediaCache,
-    MediaPlaybackState,
-    PopupState,
-    TimerRegistry
-} from "../../types/viewer.ts";
+import type { ViewerContext } from "../viewer-context.ts";
+import type { DomRefs, HoverState, MediaPlaybackState, PopupState } from "../../types/viewer.ts";
 
 export function createCaptionMethods(
     slices: {
@@ -22,20 +16,9 @@ export function createCaptionMethods(
     },
     _win: Window,
     doc: Document,
-    {
-        cache,
-        timers,
-        create,
-        popupRotation,
-        show
-    }: {
-        cache: MediaCache;
-        timers: TimerRegistry;
-        create(): void;
-        popupRotation(): number;
-        show(msg?: string): void;
-    }
+    ctx: ViewerContext
 ) {
+    const { cache, timers, modules } = ctx;
     const captionMethods = {
         createCAP: function () {
             if (slices.dom.caption) return;
@@ -67,7 +50,7 @@ export function createCaptionMethods(
             }
             ensureTargetState(cap).isPopup = true;
             setLegacy(cap, "candidates", true);
-            create();
+            modules.domShell.create();
             const capStyle = cfg.hz.capStyle;
             slices.popup.palette.wh_fg = capStyle ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
             slices.popup.palette.wh_fg_hd = capStyle ? "rgb(255, 0, 0)" : "rgb(120, 210, 255)";
@@ -125,7 +108,7 @@ export function createCaptionMethods(
 
         getCapHeight() {
             return slices.dom.caption?.overhead &&
-                !popupRotation() &&
+                !modules.video.popupRotation() &&
                 slices.dom.caption.state !== 0 &&
                 (slices.dom.caption.state === 2 ||
                     (getLegacy(slices.hover.target, "caption") && cfg.hz.capText) ||
@@ -190,7 +173,7 @@ export function createCaptionMethods(
             slices.dom.caption.state = captionState;
             captionMethods.hideCaption();
             captionMethods.updateCaption();
-            show();
+            ctx.show();
             return true;
         },
 
@@ -271,7 +254,7 @@ export function createCaptionMethods(
                     textEl.style.display = "inline";
                 } else textEl.style.display = "none";
             }
-            cap.style.display = popupRotation() ? "none" : "block";
+            cap.style.display = modules.video.popupRotation() ? "none" : "block";
         }
     };
     return captionMethods;

@@ -41,8 +41,7 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
         }
     });
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     const received: Array<{ cmd: string; params: { url: string[] } }> = [];
     const slices = {
@@ -54,21 +53,12 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
         slices as never,
         globalThis as never,
         { body: {} } as never,
-        {
-            cache: createMediaCache(),
-            timers: createTimerRegistry(),
-            isDisabled: () => false,
-            isUrlIgnored: () => false,
-            getElementsFromPoint: () => [],
-            getWinSize: () => [1920, 1080],
-            isEnlargeable: () => false,
+        createTestViewerContext({
             onMessage: async (msg: unknown) => {
                 received.push(msg as (typeof received)[number]);
                 return "https://example.com/full.jpg";
-            },
-            prepareCaption: () => {},
-            showMsg: () => {}
-        }
+            }
+        })
     );
 
     const ret = resolver.resolve(
@@ -174,20 +164,24 @@ test("openVideojs() retries after being deinited during injectJs", async () => {
         hover: {},
         media: {}
     };
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const video = createVideoMethods(
         slices as never,
-        {
-            injectCss: () => {},
-            injectJs: () => {
-                injectCalls++;
-                if (injectCalls === 1) {
-                    return new Promise<void>((resolve) => {
-                        resolveFirst = resolve;
-                    });
+        createTestViewerContext({
+            modules: {
+                domShell: {
+                    injectJs: () => {
+                        injectCalls++;
+                        if (injectCalls === 1) {
+                            return new Promise<void>((resolve) => {
+                                resolveFirst = resolve;
+                            });
+                        }
+                        return new Promise<void>(() => {});
+                    }
                 }
-                return new Promise<void>(() => {});
             }
-        } as never
+        })
     );
 
     const loadPromise = video.openVideojs("https://example.com/clip.mp4");

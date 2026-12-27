@@ -43,10 +43,12 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
         }
     };
 
-    const hoverMark = createHoverMarkMethods(slices as never, win as never, {
-        timers,
-        create() {}
-    });
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+    const hoverMark = createHoverMarkMethods(
+        slices as never,
+        win as never,
+        createTestViewerContext({ timers })
+    );
     // Simulate a scroll listener previously attached while visible
     win.addEventListener("scroll", hoverMark.followHVR);
 

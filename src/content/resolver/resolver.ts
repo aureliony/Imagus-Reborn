@@ -23,44 +23,21 @@ import {
     setLegacy
 } from "./rule-host.ts";
 import type { ExtractedImages, ResolverSieveRule, ResolverTarget } from "./resolver-dom.ts";
-import type { MediaCache, TimerRegistry, ViewerSlices } from "../../types/viewer.ts";
+import type { ViewerContext } from "../viewer-context.ts";
+import type { ViewerSlices } from "../../types/viewer.ts";
 
 export type { ExtractedImages, ResolverSieveRule, ResolverTarget };
 
 type ResolverViewer = Pick<ViewerSlices, "dom" | "hover" | "popup">;
 
-interface ResolverDeps {
-    cache: MediaCache;
-    timers: TimerRegistry;
-    ruleHost?: object;
-    isDisabled(): boolean;
-    isUrlIgnored(url: string, ...args: unknown[]): boolean;
-    getElementsFromPoint(x: number, y: number): Element[];
-    getWinSize(): [number, number];
-    isEnlargeable(img: unknown, src?: unknown, isContainer?: boolean): boolean;
-    onMessage(msg: unknown): unknown;
-    prepareCaption(trg: HTMLElement, caption: unknown): void;
-    showMsg(msg: string): void;
-}
-
 export function createResolverMethods(
     slices: ResolverViewer,
     win: Window & typeof globalThis,
     doc: Document,
-    {
-        cache,
-        timers,
-        ruleHost = slices,
-        isDisabled,
-        isUrlIgnored,
-        getElementsFromPoint,
-        getWinSize,
-        isEnlargeable,
-        onMessage,
-        prepareCaption,
-        showMsg
-    }: ResolverDeps
+    ctx: ViewerContext,
+    ruleHost: object = slices
 ) {
+    const { cache, timers, isDisabled, isUrlIgnored, getElementsFromPoint, modules } = ctx;
     const ruleCfg = createRuleConfigView(() => cfg);
 
     const resolverMethods = {
@@ -93,7 +70,7 @@ export function createResolverMethods(
         getImages: function (el: ResolverTarget): ExtractedImages | null {
             return extractElementImages(el, {
                 win,
-                getWinSize,
+                getWinSize: modules.events.getWinSize,
                 normalizeURL: resolverMethods.normalizeURL,
                 httpsRe: slices.hover.httpsRe
             });
@@ -185,7 +162,7 @@ export function createResolverMethods(
                 } catch (ex: unknown) {
                     const msg = ex instanceof Error ? ex.message : String(ex);
                     console.error(cfg.app?.name + ": " + param + " - " + msg);
-                    if (cfg.hz.debugRules) showMsg("❌ " + msg);
+                    if (cfg.hz.debugRules) modules.domShell.showMsg("❌ " + msg);
                     return false;
                 }
             }
@@ -248,7 +225,7 @@ export function createResolverMethods(
             else if (rule.skip_resolve)
                 if (typeof sieveArr[ruleId].res === "function") {
                     params.url = [URL];
-                    onMessage({
+                    ctx.onMessage({
                         cmd: "resolved",
                         id: slices.hover.resolving.push(trg) - 1,
                         m: false,
@@ -617,13 +594,16 @@ export function createResolverMethods(
                 if (SVG_RE.test(trg.currentSrc || trg.src || "")) break imgFallbackCheck;
                 const bestSrc = findBestSrcsetCandidate(trg, resolverMethods.normalizeURL);
                 let chosenSrc: string | null = null;
-                if (bestSrc.src && isEnlargeable(trg, bestSrc)) chosenSrc = bestSrc.src;
-                else if (isEnlargeable(trg)) chosenSrc = trg.currentSrc || trg.src || null;
+                if (bestSrc.src && modules.mediaLoader.isEnlargeable(trg, bestSrc))
+                    chosenSrc = bestSrc.src;
+                else if (modules.mediaLoader.isEnlargeable(trg))
+                    chosenSrc = trg.currentSrc || trg.src || null;
                 const overflow = findOverflowParent(trg, {
                     doc,
                     win,
                     hasChosenSrc: Boolean(chosenSrc),
-                    isEnlargeable
+                    isEnlargeable: (img, src, isContainer) =>
+                        modules.mediaLoader.isEnlargeable(img, src, isContainer)
                 });
                 const prevFallback = getLegacy(trg, "fallbackZoom");
                 if (overflow.overflowParent) {
@@ -661,7 +641,10 @@ export function createResolverMethods(
                 if (use_img === 2) ensureTargetState(trg).thumbOk = true;
                 ensureTargetState(trg).thumb = imgs;
             } else if (use_img === 3) ensureTargetState(trg).thumb = true;
-            extractCaption(trg, n, imgs, { isDisabled, prepareCaption });
+            extractCaption(trg, n, imgs, {
+                isDisabled,
+                prepareCaption: (t, text) => modules.caption.prepareCaption(t, text)
+            });
             if (attrModNode) resolverMethods.listen_attr_changes(attrModNode);
             return ret;
         }

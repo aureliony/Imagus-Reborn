@@ -14,8 +14,7 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
     const { ensureTargetState } = await import("../../src/content/resolver/rule-host.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const slices = {
         dom: { helperLink: { href: "" } },
         hover: {
@@ -31,18 +30,12 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
         getComputedStyle: () => ({})
     };
     const doc = { body: {} };
-    const { find } = createResolverMethods(slices as never, win as never, doc as never, {
-        cache: createMediaCache(),
-        timers: createTimerRegistry(),
-        isDisabled: () => false,
-        isUrlIgnored: () => false,
-        getElementsFromPoint: () => [],
-        getWinSize: () => [1920, 1080],
-        isEnlargeable: () => false,
-        onMessage: () => {},
-        prepareCaption: () => {},
-        showMsg: () => {}
-    });
+    const { find } = createResolverMethods(
+        slices as never,
+        win as never,
+        doc as never,
+        createTestViewerContext()
+    );
 
     assert.doesNotThrow(() => {
         const syntheticTarget = { href: "https://example.com/step1", IMGS_TRG: {} };
@@ -62,8 +55,7 @@ test("resolver.find() matches img rules, picks largest srcset candidate, and ext
     } as never);
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     const captions: unknown[] = [];
     const slices = {
@@ -81,19 +73,25 @@ test("resolver.find() matches img rules, picks largest srcset candidate, and ext
         getComputedStyle: () => ({})
     };
     const doc = { body: {}, baseURI: "https://example.com/" };
-    const { find } = createResolverMethods(slices as never, win as never, doc as never, {
-        cache: createMediaCache(),
-        timers: createTimerRegistry(),
-        isDisabled: () => false,
-        isUrlIgnored: () => false,
-        getElementsFromPoint: () => [],
-        getWinSize: () => [1920, 1080],
-        isEnlargeable: (_el: unknown, candidate?: { naturalWidth?: number }) =>
-            Boolean(candidate && (candidate.naturalWidth ?? 0) >= 800),
-        onMessage: () => {},
-        prepareCaption: (_trg: unknown, text: unknown) => captions.push(text),
-        showMsg: () => {}
-    });
+    const { find } = createResolverMethods(
+        slices as never,
+        win as never,
+        doc as never,
+        createTestViewerContext({
+            modules: {
+                mediaLoader: {
+                    isEnlargeable: (_el: unknown, candidate?: unknown) =>
+                        Boolean(
+                            candidate &&
+                            ((candidate as { naturalWidth?: number }).naturalWidth ?? 0) >= 800
+                        )
+                },
+                caption: {
+                    prepareCaption: (_trg: unknown, text: unknown) => captions.push(text)
+                }
+            }
+        })
+    );
 
     // Image rule match + title caption extraction
     const imgTarget: Record<string, unknown> = {
@@ -183,8 +181,7 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
     const { getTargetState } = await import("../../src/content/resolver/rule-host.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     let elsAtPoint: FakeHTMLElement[] = [];
     const slices = {
@@ -203,18 +200,14 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
         getComputedStyle: () => ({})
     };
     const doc = { body: new FakeHTMLElement("body"), baseURI: "https://feed.example/" };
-    const { find } = createResolverMethods(slices as never, win as never, doc as never, {
-        cache: createMediaCache(),
-        timers: createTimerRegistry(),
-        isDisabled: () => false,
-        isUrlIgnored: () => false,
-        getElementsFromPoint: () => elsAtPoint as never,
-        getWinSize: () => [1920, 1080],
-        isEnlargeable: () => false,
-        onMessage: () => {},
-        prepareCaption: () => {},
-        showMsg: () => {}
-    });
+    const { find } = createResolverMethods(
+        slices as never,
+        win as never,
+        doc as never,
+        createTestViewerContext({
+            getElementsFromPoint: () => elsAtPoint as never
+        })
+    );
 
     // Build non-anchor overlay with 4 non-anchor parents so find() falls back to trg
     const overlay = new FakeHTMLElement("div");

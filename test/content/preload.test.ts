@@ -21,15 +21,14 @@ test("_preload picks HD URL when hiRes is true, decodes &amp;, and skips non-str
         popup: { state: 1 },
         hover: {}
     };
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const { _preload } = createPreloadMethods(
         slices as never,
         {} as never,
-        {
-            timers: createTimerRegistry(),
-            ImageCtor: FakeImage as never,
-            httpPrepend: (u: string) => "https:" + u,
-            find: () => null
-        } as never
+        createTestViewerContext({
+            modules: { resolver: { httpPrepend: (u: string) => "https:" + u } }
+        }),
+        { ImageCtor: FakeImage as never }
     );
 
     _preload([
@@ -87,16 +86,19 @@ test("preload() observes DOM additions via MutationObserver and disconnects on p
         clearInterval() {}
     } as never);
 
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const { preload } = createPreloadMethods(
         slices as never,
         { body } as never,
-        {
+        createTestViewerContext({
             timers,
+            hostFind: (node: unknown) => (node as { href?: string }).href,
+            modules: { resolver: { httpPrepend: (url: string) => "https:" + url } }
+        }),
+        {
             ImageCtor: FakeImage as never,
-            ObserverCtor: FakeMutationObserver as never,
-            httpPrepend: (url: string) => "https:" + url,
-            find: (node: { href?: string }) => node.href
-        } as never
+            ObserverCtor: FakeMutationObserver as never
+        }
     );
 
     preload();
