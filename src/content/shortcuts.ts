@@ -254,7 +254,7 @@ export function createShortcutMethods(
 
         loadKeymap: function () {
             slices.input.keymap = Keybindings.createKeymap(cfg.keybindings);
-            // [EXT] in Imagus-Sieve-RuBoard/update.txt reads `cfg.keys.hz_open` ("" disables its
+            // [EXT] in Imagus-Sieve-RuBoard reads `cfg.keys.hz_open` ("" disables its
             // duplicate open-tab handler).
             cfg.keys = Object.freeze({ hz_open: "" });
         }

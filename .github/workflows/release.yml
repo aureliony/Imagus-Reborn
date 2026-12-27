@@ -19,7 +19,14 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v7
               with:
-                  submodules: true
+                  persist-credentials: false
+
+            - name: Checkout sieve repository
+              uses: actions/checkout@v7
+              with:
+                  repository: ${{ secrets.SIEVE_REPO }}
+                  ssh-key: ${{ secrets.SIEVE_DEPLOY_KEY }}
+                  path: Imagus-Sieve-RuBoard
                   persist-credentials: false
 
             - name: Setup pnpm

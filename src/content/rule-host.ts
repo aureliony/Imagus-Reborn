@@ -5,7 +5,7 @@ import type { DomRefs, HoverState, MediaCache, MediaPlaybackState } from "../typ
 /**
  * Thin compatibility facade exposed as `this` to compiled rules in
  * `sieve.json` (verified against both local 675-rule and upstream 850-rule
- * `update.txt` sieves).
+ * `Imagus-Sieve-RuBoard` sieves).
  *
  * Keeps arbitrary per-rule scratch fields and monkey-patch overrides isolated
  * from internal viewer modules.

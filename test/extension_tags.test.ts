@@ -292,10 +292,15 @@ test("sanitizeSidebarCss scopes bare selectors, preserves nested CSS, and strips
     assert.ok(evil.includes("h1 { font-size: 16px; }"));
 });
 
-test("parseExtensionTags handles literal extension tags extracted from update.txt", () => {
-    const updatePath = path.resolve("Imagus-Sieve-RuBoard/update.txt");
-    if (!fs.existsSync(updatePath)) return;
-    const data = JSON.parse(fs.readFileSync(updatePath, "utf8")) as Record<
+test("parseExtensionTags handles literal extension tags extracted from Imagus-Sieve-RuBoard", () => {
+    const sieveDir = path.resolve("Imagus-Sieve-RuBoard");
+    if (!fs.existsSync(sieveDir)) return;
+    const match = fs
+        .readdirSync(sieveDir)
+        .filter((name) => /^Imagus_sieve_.*\.json$/.test(name))
+        .sort()[0];
+    if (!match) return;
+    const data = JSON.parse(fs.readFileSync(path.join(sieveDir, match), "utf8")) as Record<
         string,
         Record<string, unknown>
     >;

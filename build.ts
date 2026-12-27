@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild, type BuildOptions } from "esbuild";
 import { zipSync } from "fflate";
+import { applySievePatches, type SievePatchMap } from "./src/common/sieve-patch.ts";
 
 interface BuildEntry {
     in: string;
@@ -25,7 +26,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(__dirname, "src");
 const BUILD = path.join(__dirname, "build");
 const BASE_MANIFEST_PATH = path.join(SRC, "manifest.json");
-const SIEVE_SOURCE_PATH = path.join(__dirname, "Imagus-Sieve-RuBoard", "update.txt");
+const SIEVE_DIR = path.join(__dirname, "Imagus-Sieve-RuBoard");
+const SIEVE_FILE_PATTERN = /^Imagus_sieve_.*\.json$/;
+const SIEVE_PATCHES_PATH = path.join(SIEVE_DIR, "patches.json");
 
 const args = new Set(process.argv.slice(2));
 const isWatch = args.has("--watch");
@@ -183,15 +186,39 @@ function copyStaticTree(srcDir: string, destDir: string, excludedFiles: Set<stri
     });
 }
 
-function copySieve(outDir: string): void {
-    if (!fs.existsSync(SIEVE_SOURCE_PATH)) {
+function findSieveSourcePath(): string {
+    if (!fs.existsSync(SIEVE_DIR)) {
         throw new Error(
-            `Missing ${SIEVE_SOURCE_PATH}. Run "git submodule update --init" to fetch Imagus-Sieve-RuBoard.`
+            `Missing ${SIEVE_DIR}. Clone your sieve repository into Imagus-Sieve-RuBoard/ before building.`
         );
     }
+    const matches = fs
+        .readdirSync(SIEVE_DIR)
+        .filter((name) => SIEVE_FILE_PATTERN.test(name))
+        .sort();
+    if (matches.length !== 1) {
+        throw new Error(
+            `Expected exactly 1 file matching ${SIEVE_FILE_PATTERN} in ${SIEVE_DIR}, found ${matches.length}${matches.length ? ` (${matches.join(", ")})` : ""}.`
+        );
+    }
+    return path.join(SIEVE_DIR, matches[0]);
+}
+
+function copySieve(outDir: string): void {
+    const sieveSourcePath = findSieveSourcePath();
     const dest = path.join(outDir, "data", "sieve.json");
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(SIEVE_SOURCE_PATH, dest);
+    if (!fs.existsSync(SIEVE_PATCHES_PATH)) {
+        fs.copyFileSync(sieveSourcePath, dest);
+        return;
+    }
+    const rawSieve = JSON.parse(fs.readFileSync(sieveSourcePath, "utf8")) as Record<
+        string,
+        Record<string, unknown>
+    >;
+    const patches = JSON.parse(fs.readFileSync(SIEVE_PATCHES_PATH, "utf8")) as SievePatchMap;
+    const patched = applySievePatches(rawSieve, patches);
+    writeJson(dest, patched);
 }
 
 function writeJson(filePath: string, data: unknown): void {
