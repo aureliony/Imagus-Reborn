@@ -1,7 +1,5 @@
 "use strict";
 
-import { sendCommand } from "../common/app.ts";
-
 export type OptionDataHandler = (
     data: unknown,
     options: { clear: boolean; overwrite: boolean }
@@ -159,8 +157,7 @@ export const color_trans = function (
 export const download = function (data: string, filename?: string, exportAsText?: boolean): void {
     const link = document.createElement("a");
     if (exportAsText) {
-        sendCommand({
-            cmd: "open",
+        chrome.tabs.create({
             url: "data:text/plain;charset=utf-8," + encodeURIComponent(data)
         });
         return;

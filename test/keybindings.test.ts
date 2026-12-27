@@ -229,13 +229,13 @@ test("resolution follows priority and context", () => {
         "media.forward"
     );
     assert.equal(keymap.resolve("Space", visibleImage), null);
-    assert.equal(keymap.resolve("shift+alt+D", stateFlags)?.action.id, "general.toggleSite");
+    assert.equal(keymap.resolve("shift+alt+L", stateFlags)?.action.id, "general.preload");
 });
 
 test("resolution matches chords exactly without falling back on Shift", () => {
     const keymap = Keybindings.createKeymap({});
     assert.equal(keymap.resolve("shift+Q", visibleImage), null);
-    assert.equal(keymap.resolve("shift+O", visibleImage)?.action.id, "open.backgroundTab");
+    assert.equal(keymap.resolve("shift+O", visibleImage), null);
     assert.equal(keymap.resolve("shift+1", visibleVideo)?.action.id, "media.jumpTo10");
     assert.equal(keymap.resolve("shift+1", visibleImage), null);
     assert.equal(keymap.resolve("ctrl+shift+S", visibleImage), null);

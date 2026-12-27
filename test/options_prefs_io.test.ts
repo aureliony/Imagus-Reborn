@@ -3,20 +3,9 @@ import test from "node:test";
 import {
     formatGrantEntries,
     formatPrefSnapshot,
-    formatSendToHosts,
     getDefaultSelectIndex,
-    parseGrantEntries,
-    parseSendToHosts
+    parseGrantEntries
 } from "../src/options/prefs-io.ts";
-
-test("formatSendToHosts and parseSendToHosts round-trip pipe-delimited host pairs", () => {
-    const hosts = [
-        ["+Google", "https://images.google.com/search?q=%url"],
-        ["TinEye", "https://tineye.com/search?url=%url"]
-    ];
-    const text = formatSendToHosts(hosts);
-    assert.deepEqual(parseSendToHosts(text + "\nmalformed-line\n"), hosts);
-});
 
 test("formatGrantEntries and parseGrantEntries handle comments, plain rules, and regex validation", () => {
     const entries = [

@@ -21,10 +21,8 @@ import { ImprtHandler } from "./importer.ts";
 import {
     formatGrantEntries,
     formatPrefSnapshot,
-    formatSendToHosts,
     getDefaultSelectIndex,
-    parseGrantEntries,
-    parseSendToHosts
+    parseGrantEntries
 } from "./prefs-io.ts";
 import type { GrantRecord } from "./prefs-io.ts";
 
@@ -103,13 +101,7 @@ const load = function () {
             prefs[pref[0]] = val && typeof val === "object" ? val : {};
         }
         const group = prefs[pref[0]] as Record<string, unknown>;
-        if (pref[0] === "tls" && pref[1] === "sendToHosts") {
-            const hosts = group[pref[1]];
-            if (Array.isArray(hosts)) {
-                fld.rows = hosts.length || 1;
-                fld.value = fld.defValue = formatSendToHosts(hosts as string[][]);
-            }
-        } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
+        if (pref[0] === "grants" || pref[0] === "grantUrls") {
             fld.value = fld.defValue = formatGrantEntries(
                 (Array.isArray(group) ? group : []) as GrantRecord[]
             );
@@ -155,10 +147,7 @@ const save = async function () {
         if (fld.readOnly) continue;
         const pref = fld.name.split("_");
         if (!prefs[pref[0]]) prefs[pref[0]] = {};
-        if (pref[0] === "tls" && pref[1] === "sendToHosts") {
-            const tlsObj = prefs.tls as Record<string, unknown>;
-            tlsObj[pref[1]] = parseSendToHosts(fld.value);
-        } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
+        if (pref[0] === "grants" || pref[0] === "grantUrls") {
             const parsed = parseGrantEntries(fld.value);
             prefs[pref[0]] = parsed;
             if (fld.value === "") continue;
@@ -467,17 +456,6 @@ window.addEventListener(
 
         const menu = $("nav_menu") as NavMenuElement | null;
         processLNG(document.querySelectorAll("body"));
-        const sendToHostsTa = document.querySelector<HTMLTextAreaElement>(
-            'textarea[name="tls_sendToHosts"]'
-        );
-        if (sendToHostsTa) {
-            sendToHostsTa.oninput = function () {
-                sendToHostsTa.rows = Math.min(
-                    (sendToHostsTa.value.match(/(?:\n|\r\n?)/g) || []).length + 1,
-                    10
-                );
-            };
-        }
         if (menu) {
             menu.onclick = function (e: MouseEvent) {
                 const target = e.target as HTMLAnchorElement | null;

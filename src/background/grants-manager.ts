@@ -31,27 +31,14 @@ export function normalizeStoredGrants(
 
 export function createGrantsManager({
     state,
-    updatePrefs,
-    deinitTabs
+    updatePrefs
 }: {
     state: ServiceRuntimeState;
     updatePrefs: (prefs?: Record<string, unknown> | null) => Promise<void>;
-    deinitTabs: () => Promise<void>;
+    deinitTabs?: () => Promise<void>;
 }) {
     function isBlocked(url?: string): boolean {
         return isGrantBlocked(url || "", state.cachedPrefs.grants);
-    }
-
-    async function addGrantUrl(str: string | null | undefined): Promise<void> {
-        if (!str) return;
-        const stored = (await cfg.get("grantUrls")) as { grantUrls?: GrantRule[] };
-        const grantUrls = stored.grantUrls ?? [];
-
-        const match = /(!{1,2}):(.+)/.exec(str);
-        if (!match) return;
-        grantUrls.push({ op: match[1], url: match[2] });
-        await updatePrefs({ grantUrls });
-        deinitTabs();
     }
 
     async function addOriginGrant(url?: string): Promise<void> {
@@ -93,7 +80,6 @@ export function createGrantsManager({
 
     return {
         isBlocked,
-        addGrantUrl,
         addOriginGrant,
         removeOriginGrant
     };

@@ -4,7 +4,6 @@ import { platform } from "../common/app.ts";
 import * as Keybindings from "../common/keybindings.ts";
 import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
 import { transformToAsync } from "./async_transform.ts";
-import { createDownloadManager } from "./downloads.ts";
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
 import { handleResolve } from "./resolve.ts";
 import { cacheSieve, updateSieve } from "./sieve-store.ts";
@@ -81,6 +80,16 @@ export function createServiceWorker() {
         return sender.url.startsWith(chrome.runtime.getURL(""));
     }
 
+    function isHttpUrl(raw: unknown): raw is string {
+        if (typeof raw !== "string" || !raw) return false;
+        try {
+            const protocol = new URL(raw).protocol;
+            return protocol === "http:" || protocol === "https:";
+        } catch {
+            return false;
+        }
+    }
+
     const _ = function (msg: string): string {
         try {
             return chrome.i18n.getMessage(msg) || msg;
@@ -90,21 +99,12 @@ export function createServiceWorker() {
     };
 
     const SCRIPT_MESSAGE_KEYS = [
-        "INVALID_URL",
-        "DOWNLOAD_FAILED",
         "HIDE_TOOLBAR",
-        "SAVE",
-        "OPEN_IN_NEW_TAB",
         "GALLERY",
         "GOTO_SEARCH",
         "ROTATE_RIGHT",
-        "PREFERENCES",
-        "CANNOT_FIND_URL",
-        "ADD_TO_IGNORE_LIST",
         "COPY_URL",
         "COPY_CAPTION",
-        "DOWNLOAD_START",
-        "DOWNLOAD_DONE",
         "COPY_IMG",
         "COPY_IMG_START",
         "COPY_IMG_DONE",
@@ -127,63 +127,6 @@ export function createServiceWorker() {
     }
 
     const registerContentScripts = createUserScriptRegistrar();
-    const downloads = createDownloadManager({
-        state,
-        manifestName: manifest.name,
-        platform
-    });
-
-    async function toggleIgnoreElementMenu(enabled?: boolean) {
-        if (!chrome.contextMenus) return;
-
-        enabled ??= state.cachedPrefs?.hz?.grantUrlsEnabled !== false;
-
-        try {
-            await chrome.contextMenus.remove("ignore-element");
-        } catch {
-            // It's fine if the menu doesn't exist yet.
-        }
-
-        if (enabled) {
-            chrome.contextMenus.create({
-                id: "ignore-element",
-                title: _("IGNORE_ELEMENT"),
-                contexts: ["page", "link", "image", "video", "audio", "editable"]
-            });
-        }
-    }
-
-    async function openEditSiteRule(tabUrl?: string) {
-        let domain = "";
-        try {
-            const hostname = new URL(tabUrl || "").hostname.toLowerCase().replace(/\.+$/, "");
-            domain = hostname.replace(/^www\./, "").split(".")[0];
-        } catch {
-            // Invalid tab URL; fall back to opening the sieve tab without a filter.
-        }
-
-        let url = `${chrome.runtime.getURL("options/options.html")}#sieve`;
-        if (domain) {
-            url += `?filter=${encodeURIComponent(domain)}&expand=1`;
-        }
-        const { screen } = (await chrome.storage.local.get("screen")) as {
-            screen?: {
-                availLeft: number;
-                availTop: number;
-                availWidth: number;
-                availHeight: number;
-            };
-        };
-        const pos = screen
-            ? {
-                  left: screen.availLeft + Math.round(screen.availWidth / 2),
-                  top: screen.availTop,
-                  width: Math.round(screen.availWidth / 2),
-                  height: screen.availHeight
-              }
-            : {};
-        chrome.windows.create({ type: "popup", url, ...pos });
-    }
 
     const runUpdateSieve = (updateState?: boolean) =>
         updateSieve(
@@ -272,7 +215,6 @@ export function createServiceWorker() {
             cacheSieve(state, changes.sieve);
         }
         await cfg.set(changes);
-        await toggleIgnoreElementMenu(state.cachedPrefs?.hz?.grantUrlsEnabled);
         let needsSieveUpdate = false;
         if (!prefs.sieve) {
             const data = await cfg.get("sieve");
@@ -397,44 +339,6 @@ export function createServiceWorker() {
         });
     }
 
-    function openUrl(
-        msg: { url?: string | string[]; tab?: Record<string, unknown>; [key: string]: unknown },
-        sender: chrome.runtime.MessageSender | null
-    ) {
-        const urls = Array.isArray(msg.url) ? msg.url : [msg.url];
-        const active = msg.active !== undefined ? Boolean(msg.active) : !msg.nf;
-        for (const url of urls) {
-            if (!url || typeof url !== "string") continue;
-            if (msg.inWindow) {
-                chrome.windows
-                    .create({
-                        type: "popup",
-                        url,
-                        top: msg.top as number | undefined,
-                        left: msg.left as number | undefined,
-                        width: msg.width as number | undefined,
-                        height: msg.height as number | undefined
-                    })
-                    .catch(() => {
-                        chrome.windows.create({
-                            type: "popup",
-                            url
-                        });
-                    });
-            } else {
-                const tabOptions: chrome.tabs.CreateProperties = { url, active };
-                if (sender?.tab?.id) {
-                    tabOptions.openerTabId = sender.tab.id;
-                    tabOptions.index = sender.tab.index + 1;
-                }
-                chrome.tabs.create(tabOptions).catch(() => {
-                    delete tabOptions.openerTabId;
-                    chrome.tabs.create(tabOptions);
-                });
-            }
-        }
-    }
-
     function onMessage(
         message: unknown,
         sender: chrome.runtime.MessageSender | null,
@@ -450,15 +354,9 @@ export function createServiceWorker() {
                     else prefsReady.finally(() => initTab(sender, sendResponse));
                 }
                 return true;
-            case "toggle":
-                if (sender?.tab) toggleTab(sender.tab);
-                break;
             case "get_status":
                 if (sender) sendStatus(sender, sendResponse);
                 return true;
-            case "ignore_url":
-                grants.addGrantUrl(msg.grantString as string | undefined);
-                break;
             case "deinit_tabs":
                 deinitTabs();
                 break;
@@ -492,25 +390,10 @@ export function createServiceWorker() {
             case "loadScripts":
                 registerContentScripts();
                 break;
-            case "download":
-                downloads.download(msg, sender?.tab, sendResponse);
-                return true;
             case "history":
                 if (chrome.extension?.inIncognitoContext || sender?.tab?.incognito) break;
-                if (msg.manual) {
-                    chrome.history.getVisits({ url: msg.url ?? "" }, function (hv) {
-                        if (hv.length) chrome.history.deleteUrl({ url: msg.url ?? "" });
-                        else chrome.history.addUrl({ url: msg.url ?? "" });
-                    });
-                } else {
-                    chrome.history.addUrl({ url: msg.url ?? "" });
-                }
-                break;
-            case "options":
-                chrome.runtime.openOptionsPage();
-                break;
-            case "edit_site_rule":
-                openEditSiteRule(sender?.tab?.url);
+                if (!isHttpUrl(msg.url)) break;
+                chrome.history.addUrl({ url: msg.url });
                 break;
             case "get_file":
                 if (!msg.file || !ALLOWED_GET_FILES.has(msg.file)) {
@@ -552,9 +435,6 @@ export function createServiceWorker() {
                     });
                 }
                 break;
-            case "open":
-                openUrl(msg, sender);
-                break;
             case "resolve":
                 if (!prefsReadyDone) {
                     prefsReady.finally(() => handleResolve(msg, sendResponse, state));
@@ -564,8 +444,6 @@ export function createServiceWorker() {
         }
         return false;
     }
-
-    chrome.downloads.onChanged.addListener(downloads.handleDownloadChanged);
 
     // Disable/enable Imagus on icon click.
     chrome.action.onClicked.addListener(toggleTab);
@@ -611,51 +489,6 @@ export function createServiceWorker() {
     // Keep the service worker alive.
     setInterval(chrome.runtime.getPlatformInfo, 25_000);
 
-    if (chrome.contextMenus) {
-        let toolbarMenuSetup = Promise.resolve();
-
-        async function setupToolbarMenus() {
-            toolbarMenuSetup = toolbarMenuSetup.then(async () => {
-                for (const id of ["open-options", "edit-site-rule"]) {
-                    try {
-                        await chrome.contextMenus.remove(id);
-                    } catch {
-                        // It's fine if the menu item doesn't exist yet.
-                    }
-                }
-
-                chrome.contextMenus.create({
-                    id: "open-options",
-                    title: _("OPTIONS"),
-                    contexts: ["action"]
-                });
-                chrome.contextMenus.create({
-                    id: "edit-site-rule",
-                    title: _("EDIT_SITE_RULE"),
-                    contexts: ["action"]
-                });
-            });
-            return toolbarMenuSetup;
-        }
-
-        chrome.runtime.onInstalled.addListener(() => {
-            setupToolbarMenus();
-            // Add on-page context menu to ignore elements (if enabled in settings).
-            toggleIgnoreElementMenu();
-        });
-        setupToolbarMenus();
-
-        chrome.contextMenus.onClicked.addListener((info, tab) => {
-            if (info.menuItemId === "open-options") {
-                chrome.runtime.openOptionsPage();
-            } else if (info.menuItemId === "edit-site-rule") {
-                openEditSiteRule(tab?.url);
-            } else if (info.menuItemId === "ignore-element" && tab?.id) {
-                sendTabMessage(tab.id, { cmd: "ignore_element" }, { frameId: info.frameId });
-            }
-        });
-    }
-
     cfg.get("open_settings", ({ open_settings }) => {
         if (open_settings) {
             cfg.remove("open_settings");
@@ -676,7 +509,6 @@ export function createServiceWorker() {
     return {
         onMessage,
         updatePrefs,
-        download: downloads.download,
         sendStatus,
         toggleTab,
         cacheSieve: (newSieve: unknown) => cacheSieve(state, newSieve),

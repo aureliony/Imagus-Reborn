@@ -31,7 +31,6 @@
 		"mediaLoop": "default",
 		"invertWheel": false,
 		"smoothScroll": false,
-		"saveDir": "",
 		"galleryGridSize": 150,
 		"scrollDelay": 0,
 		"pileWheel": 1,
@@ -49,7 +48,7 @@
 		"fzOnPress": 1,
 		"lockedZoom": 1,
 		"toolbar": 1,
-		"toolbarButtons": "XSOCFTIG#RP",
+		"toolbarButtons": "XCFTIG#R",
 		"resizeModeType": "orig",
 		"follow": true,
 		"move": true,
@@ -64,15 +63,7 @@
 	},
 	"tls": {
 		"advanced": false,
-		"opzoom": true,
-		"sendToHosts": [
-			["+Google Lens", "https://lens.google.com/uploadbyurl?url=%url"],
-			["TinEye", "https://www.tineye.com/search?sort=size&order=desc&url=%url"],
-			["Bing", "https://www.bing.com/images/searchbyimage?cbir=sbi&imgurl=%url"],
-			["Yandex", "https://yandex.com/images/search?rpt=imageview&url=%url"],
-			["ZXing QRCode", "https://zxing.org/w/decode?full=true&u=%url"],
-			["ImgOps", "https://imgops.com/%raw_url"]
-		]
+		"opzoom": true
 	},
 	"keybindings": {},
 	"grants": [],

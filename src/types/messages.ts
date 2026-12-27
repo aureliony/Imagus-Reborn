@@ -15,22 +15,6 @@ export interface ResolvedContentMessage {
     params: ResolveParams;
 }
 
-export interface DownloadCommandMessage {
-    cmd: "download";
-    url?: string;
-    priorityExt?: string;
-    ext?: string;
-    filename?: string;
-    pageDomain?: string;
-    linkDomain?: string;
-    fileDomain?: string;
-    alterDownload?: boolean;
-    urlName?: string;
-    blob?: Blob;
-    tabId?: number;
-    [key: string]: unknown;
-}
-
 export interface HelloContentMessage {
     cmd: "hello";
     isIframe: boolean;
@@ -68,9 +52,7 @@ export interface ToFrameMessage {
 
 export type BackgroundRequest =
     | { cmd: "hello" }
-    | { cmd: "toggle" }
     | { cmd: "get_status" }
-    | { cmd: "ignore_url"; grantString?: string }
     | { cmd: "deinit_tabs" }
     | { cmd: "cfg_get"; keys: string | string[] }
     | { cmd: "cfg_del"; keys: string | string[] }
@@ -78,25 +60,11 @@ export type BackgroundRequest =
     | { cmd: "savePrefs"; prefs?: Record<string, unknown> }
     | { cmd: "update_sieve" }
     | { cmd: "loadScripts" }
-    | DownloadCommandMessage
-    | { cmd: "history"; url: string; manual?: boolean }
-    | { cmd: "options" }
-    | { cmd: "edit_site_rule" }
+    | { cmd: "history"; url: string }
     | { cmd: "get_file"; file: string }
     | { cmd: "transform_to_async"; code: string }
     | FromFrameMessage
     | ToFrameMessage
-    | {
-          cmd: "open";
-          url?: string | string[];
-          active?: boolean;
-          nf?: boolean;
-          inWindow?: boolean;
-          width?: number;
-          height?: number;
-          top?: number;
-          left?: number;
-      }
     | { cmd: "resolve"; url: string; params: ResolveParams; id: number };
 
 export type BackgroundCommand = BackgroundRequest["cmd"];
@@ -108,7 +76,6 @@ export interface BackgroundReplyMap {
     getLocaleList: string;
     savePrefs: void | { error: string };
     update_sieve: { updated_sieve?: Record<string, unknown>; error?: string };
-    download: { cmd: "download_done" | "download_failed" } | DownloadCommandMessage;
     get_file: string | null;
     transform_to_async: { code?: string; error?: string };
     resolve: ResolvedContentMessage;
@@ -120,7 +87,6 @@ export type ReplyOf<K extends BackgroundCommand> = K extends keyof BackgroundRep
 
 export type TabPushMessage =
     | { cmd: "reinit" }
-    | { cmd: "ignore_element" }
     | { cmd: "disable"; isIframe?: boolean }
     | { cmd: "enable"; isIframe?: boolean }
     | { cmd: "new_frame"; frameId?: number }
@@ -128,8 +94,4 @@ export type TabPushMessage =
     | FromFrameMessage
     | ToFrameMessage;
 
-export type ContentMessage =
-    | TabPushMessage
-    | ResolvedContentMessage
-    | DownloadCommandMessage
-    | { cmd: "download_done" | "download_failed" };
+export type ContentMessage = TabPushMessage | ResolvedContentMessage;

@@ -17,8 +17,6 @@ interface DomShellDeps {
     rotate(cw?: boolean): void;
     copyImg(): void;
     copyUrls(e?: Event | null, caption?: boolean): void;
-    openTab(e?: Event | null, how?: string): void;
-    download(): void;
     gallery(): void;
     runShortcutAction(action: string): void;
     toggleFullscreen(): void;
@@ -44,8 +42,6 @@ export function createDomShell(
         rotate,
         copyImg,
         copyUrls,
-        openTab,
-        download,
         gallery,
         runShortcutAction,
         toggleFullscreen,
@@ -164,9 +160,6 @@ export function createDomShell(
         const target = event.target instanceof Element ? event.target : null;
         const action = target?.closest<HTMLElement>("[data-action]")?.dataset?.action;
         if (event.type === "mousedown") {
-            if ("button" in event && event.button === 1 && action === "open") {
-                openTab(event);
-            }
             return pdsp(event);
         }
 
@@ -177,23 +170,14 @@ export function createDomShell(
             case "gallery":
                 gallery();
                 break;
-            case "download":
-                download();
-                break;
             case "goto":
                 runShortcutAction("album.jump");
-                break;
-            case "preferences":
-                sendCommand({ cmd: "options" });
                 break;
             case "rotate":
                 rotate(true);
                 break;
             case "fullscreen":
                 toggleFullscreen();
-                break;
-            case "open":
-                openTab(event);
                 break;
             case "copy":
                 copyUrls(event);
@@ -364,18 +348,6 @@ export function createDomShell(
                     { tag: "span", attrs: { class: "icon-close" } }
                 ]
             },
-            S: {
-                tag: "button",
-                attrs: { class: "icon-download", "data-action": "download", title: _("SAVE") }
-            },
-            O: {
-                tag: "button",
-                attrs: {
-                    class: "icon-open",
-                    "data-action": "open",
-                    title: _("OPEN_IN_NEW_TAB")
-                }
-            },
             C: {
                 tag: "button",
                 attrs: { class: "icon-copy", "data-action": "copy", title: _("COPY_URL") }
@@ -418,14 +390,6 @@ export function createDomShell(
                     class: "icon-fullscreen",
                     "data-action": "fullscreen",
                     title: _("FULLSCREEN")
-                }
-            },
-            P: {
-                tag: "button",
-                attrs: {
-                    class: "icon-preferences",
-                    "data-action": "preferences",
-                    title: _("PREFERENCES")
                 }
             }
         };

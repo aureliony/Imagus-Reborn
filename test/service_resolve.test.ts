@@ -289,7 +289,11 @@ test("onMessage returns false for fire-and-forget commands and allowlists get_fi
     });
 
     assert.equal(
-        sw.onMessage({ cmd: "options" }, { url: "https://example.com", tab: { id: 1 } }, () => {}),
+        sw.onMessage(
+            { cmd: "history", url: "https://example.com" },
+            { url: "https://example.com", tab: { id: 1 } },
+            () => {}
+        ),
         false
     );
     assert.equal(

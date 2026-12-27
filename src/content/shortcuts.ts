@@ -274,9 +274,6 @@ interface ShortcutActionsDeps {
     rotate(deg: boolean): void;
     copyImg(): void;
     copyUrls(e?: ShortcutEvent): void;
-    openTab(e?: ShortcutEvent, how?: string): void;
-    download(msg: null, e?: ShortcutEvent): void;
-    imageSendTo(sf: { url?: string; active?: boolean }): void;
     setResizeMode(mode: string, e?: ShortcutEvent): void;
     album(idx: string | number | boolean, manual?: boolean): void;
     cycleCaptionState(): boolean;
@@ -284,7 +281,6 @@ interface ShortcutActionsDeps {
     fzEnable(e?: { shiftKey?: boolean }): void;
     gallery(): void;
     hiResToggle(e?: { shiftKey?: boolean }): void;
-    history(auto?: boolean): void;
     isFullscreenVideo(): boolean;
     pauseScope: ListenerScope;
     onKeyupPause(e: Event): void;
@@ -310,9 +306,6 @@ export function createShortcutActions(
         rotate,
         copyImg,
         copyUrls,
-        openTab,
-        download,
-        imageSendTo,
         setResizeMode,
         album,
         cycleCaptionState,
@@ -320,7 +313,6 @@ export function createShortcutActions(
         fzEnable,
         gallery,
         hiResToggle,
-        history,
         isFullscreenVideo,
         pauseScope,
         onKeyupPause,
@@ -368,14 +360,6 @@ export function createShortcutActions(
         },
         "general.preload": function () {
             preload();
-        },
-        "general.toggleSite": function () {
-            sendCommand({ cmd: "toggle" });
-        },
-        "save.save": function (e: ShortcutEvent) {
-            if (!e.repeat) {
-                download(null, e);
-            }
         },
         "save.copyImage": function () {
             copyImg();
@@ -529,37 +513,6 @@ export function createShortcutActions(
         },
         "caption.cycle": function () {
             cycleCaptionState();
-        },
-        "general.history": function () {
-            history(false);
-        },
-        "general.autoHistory": function () {
-            history(true);
-        },
-        "open.sendTo": function () {
-            if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
-                imageSendTo({ url: slices.dom.CNT.src, active: true });
-        },
-        "open.sendToBackground": function () {
-            if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
-                imageSendTo({ url: slices.dom.CNT.src, active: false });
-        },
-        "open.tab": function (e: ShortcutEvent) {
-            openTab(e, "tab");
-        },
-        "open.backgroundTab": function (e: ShortcutEvent) {
-            openTab(e, "bg");
-        },
-        "open.window": function (e: ShortcutEvent) {
-            openTab(e, "popup");
-        },
-        "general.preferences": function () {
-            sendCommand({ cmd: "options" });
-            if (!slices.popup.fullZm) reset();
-        },
-        "general.editSiteRule": function () {
-            sendCommand({ cmd: "edit_site_rule" });
-            if (!slices.popup.fullZm) reset();
         },
         "media.mute": function () {
             if (slices.dom.CNT !== slices.dom.VIDEOJS || !slices.media.PLAYER) return false;

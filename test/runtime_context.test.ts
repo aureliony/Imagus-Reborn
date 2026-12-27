@@ -21,7 +21,10 @@ test("sendRuntimeMessage swallows sync and async Extension context invalidated e
         runtime.sendMessage = async () => {
             throw new Error("Extension context invalidated.");
         };
-        assert.equal(await sendRuntimeMessage({ cmd: "options" }), undefined);
+        assert.equal(
+            await sendRuntimeMessage({ cmd: "history", url: "https://example.com" }),
+            undefined
+        );
         assert.equal(await sendCommand({ cmd: "cfg_get", keys: ["hz"] }), undefined);
 
         runtime.sendMessage = () => {

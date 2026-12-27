@@ -102,13 +102,6 @@ const ACTION_DEFS: KeybindingAction[] = [
         defaults: ["shift+alt+L"]
     },
     {
-        id: "general.toggleSite",
-        group: "general",
-        labelMessage: "SC_ACTION_GENERAL_TOGGLE_SITE",
-        when: "",
-        defaults: ["shift+alt+D"]
-    },
-    {
         id: "view.fullscreen",
         group: "view",
         labelMessage: "SC_FULLSCREEN",
@@ -416,69 +409,6 @@ const ACTION_DEFS: KeybindingAction[] = [
         labelMessage: "SC_ACTION_CAPTION_CYCLE",
         when: "popup",
         defaults: ["shift+C"]
-    },
-    {
-        id: "general.history",
-        group: "general",
-        labelMessage: "SC_ACTION_GENERAL_HISTORY",
-        when: "popup",
-        defaults: ["H"]
-    },
-    {
-        id: "general.autoHistory",
-        group: "general",
-        labelMessage: "SC_ACTION_GENERAL_AUTO_HISTORY",
-        when: "popup",
-        defaults: ["shift+H"]
-    },
-    {
-        id: "open.sendTo",
-        group: "open",
-        labelMessage: "SC_ACTION_OPEN_SEND_TO",
-        when: "popup && image",
-        defaults: ["S"]
-    },
-    {
-        id: "open.sendToBackground",
-        group: "open",
-        labelMessage: "SC_ACTION_OPEN_SEND_TO_BACKGROUND",
-        when: "popup && image",
-        defaults: ["shift+S"]
-    },
-    {
-        id: "open.tab",
-        group: "open",
-        labelMessage: "SC_ACTION_OPEN_TAB",
-        when: "popup",
-        defaults: ["O"]
-    },
-    {
-        id: "open.backgroundTab",
-        group: "open",
-        labelMessage: "SC_ACTION_OPEN_BACKGROUND_TAB",
-        when: "popup",
-        defaults: ["shift+O", "ctrl+shift+O"]
-    },
-    {
-        id: "open.window",
-        group: "open",
-        labelMessage: "SC_ACTION_OPEN_WINDOW",
-        when: "visible",
-        defaults: ["ctrl+O"]
-    },
-    {
-        id: "general.preferences",
-        group: "general",
-        labelMessage: "SC_PREFS",
-        when: "popup",
-        defaults: ["P"]
-    },
-    {
-        id: "general.editSiteRule",
-        group: "general",
-        labelMessage: "SC_ACTION_EDIT_SITE_RULE",
-        when: "",
-        defaults: []
     },
     {
         id: "media.mute",

@@ -287,26 +287,20 @@ export function createMediaLoader(
             slices.dom.POSTVIEW?.classList.remove("show");
         },
 
-        history: function (manual?: boolean) {
+        history: function () {
             let url: unknown;
             let depth: number;
             let node: (HTMLElement & { href?: string | { baseVal?: string } }) | null;
             if (!slices.dom.CNT || !slices.hover.TRG || chrome?.extension?.inIncognitoContext)
                 return;
-            if (manual) {
-                cfg.hz.history = !cfg.hz.history;
-                return;
-            }
-            const isManual = manual !== undefined;
-            if (!isManual && slices.hover.TRG.IMGS_nohistory) return;
+            if (slices.hover.TRG.IMGS_nohistory) return;
             if (slices.hover.TRG.IMGS_album) {
                 const album = cache.getAlbum(slices.hover.TRG.IMGS_album) as
                     | (AlbumList & { in_history?: boolean })
                     | undefined;
                 if (album) {
-                    if (!isManual && (album.in_history || (album.length > 4 && album[0] === 1)))
-                        return;
-                    album.in_history = !album.in_history;
+                    if (album.in_history || (album.length > 4 && album[0] === 1)) return;
+                    album.in_history = true;
                 }
             }
             node = slices.hover.TRG;
@@ -324,8 +318,7 @@ export function createMediaLoader(
                     | null) &&
                 node.nodeType === 1
             );
-            if (typeof url === "string" && url)
-                sendCommand({ cmd: "history", url, manual: isManual });
+            if (typeof url === "string" && url) sendCommand({ cmd: "history", url });
         },
 
         isEnlargeable: function (

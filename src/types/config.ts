@@ -151,7 +151,6 @@ export interface HzConfig {
     resizeModeType?: string;
     lockedZoom?: number;
     galleryGridSize?: number;
-    saveDir?: string;
     toolbarButtons?: string;
     grantUrlsEnabled?: boolean;
     autoplay?: boolean;
@@ -177,7 +176,6 @@ export interface HzConfig {
 
 export interface TlsConfig {
     opzoom?: boolean;
-    sendToHosts?: Array<[string, string]>;
     [key: string]: unknown;
 }
 

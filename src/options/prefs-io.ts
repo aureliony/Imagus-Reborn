@@ -14,20 +14,6 @@ const rgxGrant = /^(?:(;.+)|([!~]{1,2}):(.+))/;
 /**
  * Pure serialization/parsing helpers for options textareas (zero DOM/chrome dependencies).
  */
-export function formatSendToHosts(hosts: string[][]): string {
-    return hosts.map((pair) => pair.join("|")).join("\n");
-}
-
-export function parseSendToHosts(text: string): string[][] {
-    const lines = text.trim().split(rgxNewLine);
-    const list: string[][] = [];
-    for (let index = 0; index < lines.length; ++index) {
-        const pair = lines[index].split("|");
-        if (pair.length === 2) list.push(pair);
-    }
-    return list;
-}
-
 export function formatGrantEntries(entries: GrantRecord[]): string {
     return entries
         .map((grant) =>

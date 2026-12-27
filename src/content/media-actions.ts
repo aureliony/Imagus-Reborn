@@ -1,18 +1,6 @@
 "use strict";
 
-import { cfg, platform, sendCommand, sendCommandToListener } from "../common/app.ts";
-import type { DownloadCommandMessage } from "../types/messages.ts";
-import { rgxHash } from "./utils.ts";
 import type { MediaCache, TimerRegistry, ViewerSlices } from "../types/viewer.ts";
-
-interface SendToPayload {
-    url?: string;
-    name?: string;
-    host?: number;
-    active?: boolean;
-}
-
-type DownloadMessage = Omit<DownloadCommandMessage, "cmd"> & { cmd: "download" };
 
 type MediaActionViewer = Pick<ViewerSlices, "dom" | "hover" | "media" | "popup">;
 
@@ -26,7 +14,6 @@ interface MediaActionDeps {
     showMsg(msg: string): void;
     m_move(xyImg?: Array<number | boolean | null>): void;
     isVideo(): boolean;
-    reset(): void;
 }
 
 async function canvasToPng(
@@ -134,26 +121,6 @@ export function copyTextToClipboard(text: string, doc: Document = document): voi
     copyTextFallback(text, doc);
 }
 
-export function imageSendTo(sf: SendToPayload, translate: (msg: string) => string): void {
-    if ((!sf.url && !sf.name) || (sf.url && !sf.url.startsWith("http"))) {
-        const scheme = typeof sf.url === "string" ? sf.url.slice(0, sf.url.indexOf(":") + 1) : "";
-        alert(translate("INVALID_URL") + (scheme ? ": " + scheme : ""));
-        return;
-    }
-    const urls: string[] = [];
-    const hosts = cfg.tls.sendToHosts ?? [];
-    for (let index = 0; index < hosts.length; ++index) {
-        if (sf.host === index || (sf.host === undefined && hosts[index][0][0] === "+")) {
-            urls.push(
-                hosts[index][1]
-                    .replace("%url", encodeURIComponent(sf.url || ""))
-                    .replace("%raw_url", sf.url || "")
-            );
-        }
-    }
-    sendCommand({ cmd: "open", url: urls, active: sf.active });
-}
-
 export function createMediaActionHelpers(
     slices: MediaActionViewer,
     win: Window,
@@ -167,8 +134,7 @@ export function createMediaActionHelpers(
         show,
         showMsg,
         m_move,
-        isVideo,
-        reset
+        isVideo
     }: MediaActionDeps
 ) {
     const flip = function (ori?: boolean) {
@@ -299,165 +265,6 @@ export function createMediaActionHelpers(
         return urls;
     };
 
-    // `how` is "tab", "bg" (background tab), or "popup" (popup window).  Without it, the
-    // toolbar click's button and modifiers decide.
-    const openTab = async function (e?: MouseEvent | KeyboardEvent | null, how?: string) {
-        let src = getSrc();
-        const trgHref =
-            slices.hover.TRG &&
-            "href" in slices.hover.TRG &&
-            typeof slices.hover.TRG.href === "string"
-                ? slices.hover.TRG.href
-                : undefined;
-        if (slices.popup.galleryState === 2 && trgHref) {
-            src = trgHref;
-        }
-        if (src) {
-            src = src.replace(rgxHash, "");
-            if (isVideo() && slices.media.PLAYER) {
-                src += "#imagus_time=" + Math.floor(slices.media.PLAYER.currentTime());
-            }
-            const btn = e && "button" in e ? e.button : undefined;
-            how ??=
-                (e?.shiftKey && btn === undefined) || (e?.ctrlKey && btn === 0) || btn === 1
-                    ? "bg"
-                    : (e?.shiftKey && btn === 0) || e?.ctrlKey
-                      ? "popup"
-                      : "tab";
-
-            if (how === "bg") {
-                sendCommand({ cmd: "open", url: src, active: false });
-            } else if (how === "popup") {
-                const width =
-                    slices.media.PLAYER?.videoWidth() ||
-                    slices.dom.CNT?.naturalWidth ||
-                    slices.dom.CNT?.clientWidth ||
-                    0;
-                const height =
-                    slices.media.PLAYER?.videoHeight() ||
-                    slices.dom.CNT?.naturalHeight ||
-                    slices.dom.CNT?.clientHeight ||
-                    0;
-                sendCommand({
-                    cmd: "open",
-                    url: src,
-                    active: true,
-                    inWindow: true,
-                    width: Math.min(width, window.screen.width),
-                    height: Math.min(height, window.screen.height),
-                    top: Math.max(0, Math.floor((window.screen.height - height) / 2)),
-                    left: Math.max(0, Math.floor((window.screen.width - width) / 2))
-                });
-            } else {
-                sendCommand({ cmd: "open", url: src, active: true });
-            }
-
-            if (how !== "bg") reset();
-        }
-    };
-
-    async function download(msg?: DownloadMessage) {
-        if (!msg) showMsg(_("DOWNLOAD_START"));
-        let src = msg?.url || getSrc();
-
-        if (slices.popup.galleryState === 2) {
-            const album = cache.getAlbum(slices.hover.TRG?.IMGS_album) || [];
-            if (album.length) {
-                const idx = album[0] as number;
-                const entry = album[idx] as unknown[] | undefined;
-                if (entry?.[0]) {
-                    const candidate = Array.isArray(entry[0]) ? entry[0][0] : entry[0];
-                    if (typeof candidate === "string") src = candidate;
-                }
-            }
-        }
-
-        if (!src || typeof src !== "string") return;
-
-        if (msg?.alterDownload) {
-            try {
-                let resp = await fetch(src);
-                if (!resp.ok) {
-                    resp = await fetch(src, { credentials: "include" });
-                }
-                if (!resp.ok) {
-                    throw new Error(`${resp.status} ${resp.statusText}`);
-                }
-                const blob = await resp.blob();
-                msg.url = URL.createObjectURL(blob);
-                msg.urlName = src
-                    .slice(src.lastIndexOf("/") + 1)
-                    .split("#")[0]
-                    .split("?")[0];
-                if (platform === "firefox") {
-                    msg.blob = blob;
-                }
-
-                sendCommandToListener(msg);
-            } catch (e) {
-                const errMsg = e instanceof Error ? e.message : String(e);
-                showMsg(_("DOWNLOAD_FAILED") + ": " + errMsg);
-            }
-        } else {
-            const album = cache.getAlbum(slices.hover.TRG?.IMGS_album) || [];
-            const activeEntry = album.length
-                ? (album[album[0] as number] as unknown[] | undefined)
-                : undefined;
-            const filename = album.length
-                ? activeEntry?.[3]
-                : slices.hover.TRG?.IMGS_filename ||
-                  slices.dom.CNT?.filename ||
-                  slices.dom.VID?.filename ||
-                  slices.dom.IMG?.filename;
-
-            const topDomain = /^.*?((?:[^./]*\.)?(?:[^./]{2,3}\.)?[^./?#]+)($|\?|\/|#).*/;
-            const urlPrefix = /^(https?:\/\/)?(www\.)?/;
-            const getDomain = (rawUrl: unknown) => {
-                if (typeof rawUrl !== "string" || !rawUrl) return "";
-                try {
-                    return new URL(rawUrl).hostname
-                        .replace(urlPrefix, "")
-                        .replace(topDomain, "$1")
-                        .toLowerCase();
-                } catch {
-                    return "";
-                }
-            };
-            const trgHref =
-                slices.hover.TRG &&
-                "href" in slices.hover.TRG &&
-                typeof slices.hover.TRG.href === "string"
-                    ? slices.hover.TRG.href
-                    : "";
-            const resolvedObj = slices.hover.TRG?.IMGS_c_resolved as { URL?: string } | undefined;
-            const link =
-                trgHref ||
-                (typeof slices.hover.TRG?.IMGS_c === "string" ? slices.hover.TRG.IMGS_c : "") ||
-                resolvedObj?.URL ||
-                "";
-
-            const pageDomain = getDomain(win.location.href);
-            const linkDomain = getDomain(link);
-            const fileDomain = getDomain(src);
-
-            const hasAudio =
-                slices.dom.CNT &&
-                "audio" in slices.dom.CNT &&
-                Boolean((slices.dom.CNT as { audio?: unknown }).audio);
-            const type = isVideo() ? "video" : hasAudio ? "audio" : "img";
-            sendCommandToListener({
-                cmd: "download",
-                url: src,
-                priorityExt: src.match(/#([\da-z]{3,4})$/)?.[1],
-                ext: { img: "jpg", video: "mp4", audio: "mp3" }[type],
-                filename: typeof filename === "string" ? filename : undefined,
-                pageDomain,
-                linkDomain,
-                fileDomain
-            });
-        }
-    }
-
     return {
         flip,
         rotate,
@@ -465,8 +272,6 @@ export function createMediaActionHelpers(
         copyToClipboard,
         copyUrls,
         getSrc,
-        getAlbumClean,
-        openTab,
-        download
+        getAlbumClean
     };
 }

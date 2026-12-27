@@ -22,7 +22,7 @@ import {
     stepMediaFrame as stepMediaFrameHelper,
     createVideoMethods
 } from "./video.ts";
-import { imageSendTo as imageSendToHelper, createMediaActionHelpers } from "./media-actions.ts";
+import { createMediaActionHelpers } from "./media-actions.ts";
 import { createCaptionMethods } from "./caption.ts";
 import { createGalleryMethods } from "./gallery.ts";
 import { createFullzoomMethods } from "./fullzoom.ts";
@@ -122,8 +122,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         return false;
     };
 
-    const imageSendTo = (sf: { url?: string; active?: boolean }) => imageSendToHelper(sf, _);
-
     const checkIMG = (node: Element) => checkIMGHelper(node, doc);
 
     function getElementFromPoint(x: number, y: number) {
@@ -137,8 +135,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
     let rotate: ReturnType<typeof createMediaActionHelpers>["rotate"];
     let copyImg: ReturnType<typeof createMediaActionHelpers>["copyImg"];
     let copyUrls: ReturnType<typeof createMediaActionHelpers>["copyUrls"];
-    let openTab: ReturnType<typeof createMediaActionHelpers>["openTab"];
-    let download: ReturnType<typeof createMediaActionHelpers>["download"];
     let shortcutActions: ReturnType<typeof createShortcutActions>;
 
     const mediaCache = createMediaCache();
@@ -611,32 +607,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     delete trg.IMGS_c_resolved;
                 } else show("R_res");
             }
-        } else if (payload.cmd === "ignore_element") {
-            let url = resolver.find(
-                (hover.TRG || input.contextEvent?.target) as never,
-                input.contextEvent?.clientX,
-                input.contextEvent?.clientY,
-                true
-            );
-            if (!url) {
-                window.alert(_("CANNOT_FIND_URL"));
-                return;
-            }
-            const prompted = window.prompt(_("ADD_TO_IGNORE_LIST"), `!:${url}`);
-            if (!prompted) return;
-            url = prompted;
-            const grant = /(!{1,2}):(.+)/.exec(prompted);
-            if (!grant) return;
-
-            sendCommand({
-                cmd: "ignore_url",
-                grantString: prompted
-            });
-
-            cfg.grantUrls ||= [];
-            cfg.grantUrls.push({ op: grant[1], url: grant[2] });
-            const targetToReset = (input.contextEvent?.target as HTMLElement | null) || hover.TRG;
-            if (targetToReset) resolver.resetNode(targetToReset);
         } else if (payload.cmd === "reinit") {
             mediaLoader.reset();
             resolver.resetAllNodes();
@@ -657,12 +627,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (popup.state === -1) {
                 setState(0, true);
             }
-        } else if (payload.cmd === "download") {
-            void download(payload);
-        } else if (payload.cmd === "download_done") {
-            domShell.showMsg(_("DOWNLOAD_DONE"));
-        } else if (payload.cmd === "download_failed") {
-            domShell.showMsg(_("DOWNLOAD_FAILED"));
         } else if (payload.cmd === "new_frame") {
             sendCommand({
                 cmd: "to_frame",
@@ -877,7 +841,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     let shortcuts: ReturnType<typeof createShortcutMethods>;
     let extensionUi: ReturnType<typeof createExtensionUi>;
 
-    ({ flip, rotate, copyImg, copyUrls, openTab, download } = createMediaActionHelpers(
+    ({ flip, rotate, copyImg, copyUrls } = createMediaActionHelpers(
         { dom, hover, media, popup },
         win,
         doc,
@@ -890,8 +854,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             show: () => show(),
             showMsg: (msg) => domShell.showMsg(msg),
             m_move: (xyImg) => events.methods.m_move(xyImg as never),
-            isVideo: () => events.methods.isVideo(),
-            reset: () => mediaLoader.reset()
+            isVideo: () => events.methods.isVideo()
         }
     ));
 
@@ -901,8 +864,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         rotate,
         copyImg,
         copyUrls,
-        openTab,
-        download,
         gallery: () => gallery.gallery(),
         runShortcutAction: (action) => shortcuts.runShortcutAction(action),
         toggleFullscreen: () => fullzoom.toggleFullscreen(),
@@ -969,13 +930,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         rotate,
         copyImg,
         copyUrls: (e) => copyUrls(e as Event | null | undefined),
-        openTab: (e, how) => {
-            void openTab(e as MouseEvent | KeyboardEvent | null | undefined, how);
-        },
-        download: (msg) => {
-            void download(msg ?? undefined);
-        },
-        imageSendTo,
         setResizeMode: (mode, e) => fullzoom.setResizeMode(mode, e as Event | null | undefined),
         album: (idx, manual) => gallery.album(idx, manual),
         cycleCaptionState: () => caption.cycleCaptionState(),
@@ -983,7 +937,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         fzEnable: (e) => fullzoom.fzEnable(e as MouseEvent | KeyboardEvent | null | undefined),
         gallery: () => gallery.gallery(),
         hiResToggle: (e) => gallery.hiResToggle(e as KeyboardEvent | undefined),
-        history: (auto) => mediaLoader.history(auto),
         isFullscreenVideo: () => events.methods.isFullscreenVideo(),
         pauseScope,
         onKeyupPause: (e) => shortcuts.keyup_pause(e as unknown as KeyboardEvent),
