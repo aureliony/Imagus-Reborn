@@ -200,9 +200,6 @@ importers:
       ace-builds:
         specifier: ^1.45.2
         version: 1.45.2
-      acorn:
-        specifier: ^8.19.2
-        version: 8.19.2
       data-uri-to-buffer:
         specifier: ^8.0.0
         version: 8.0.0
@@ -234,6 +231,12 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      acorn:
+        specifier: ^8.19.2
+        version: 8.19.2
+      astring:
+        specifier: ^1.9.0
+        version: 1.9.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -838,6 +841,10 @@ packages:
     resolution: {integrity: sha512-pJQUBZEv9kWNfW0yfklM1K2zD3Gl77YYrD9ngesrxzkk5DNLsID/ZsOAaP0g0CI1oA0cwu5wbYwwtE+oT4+eFg==}
     engines: {node: ^22.13.0 || >=24}
 
+  astring@1.9.0:
+    resolution: {integrity: sha512-LElXdjswlqjWrPpJFg1Fx4wpkOCxj1TDHlSV4PlaRxHGWko024xICaa97ZkMfs6DRKlCguiAI+rbXv5GWwXIkg==}
+    hasBin: true
+
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
@@ -1408,6 +1415,8 @@ snapshots:
       '@videojs/vhs-utils': 4.1.3
       global: 4.4.0
       pkcs7: 1.0.4
+
+  astring@1.9.0: {}
 
   balanced-match@4.0.4: {}
 
