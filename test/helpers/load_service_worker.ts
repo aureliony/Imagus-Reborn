@@ -65,7 +65,11 @@ export interface LoadedServiceWorker {
             headers?: unknown,
             cb?: (res?: unknown) => void
         ): unknown;
-        sendStatus(tabId: number, status?: unknown): void;
+        onUserScriptMessage(
+            msg: unknown,
+            sender?: unknown,
+            sendResponse?: (res?: unknown) => void
+        ): boolean | undefined;
         toggleTab(tab: Record<string, unknown>): void;
         cacheSieve(newSieve: unknown): unknown;
         grantsIsBlocked(url: string): boolean;

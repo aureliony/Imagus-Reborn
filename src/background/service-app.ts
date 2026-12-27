@@ -73,6 +73,15 @@ export function createServiceWorker() {
     }
 
     const ALLOWED_GET_FILES = new Set(["lib/videojs_mod.js"]);
+    const USER_SCRIPT_ALLOWED_CMDS = new Set([
+        "hello",
+        "history",
+        "get_file",
+        "transform_to_async",
+        "from_frame",
+        "to_frame",
+        "resolve"
+    ]);
 
     function isExtensionPageSender(sender: chrome.runtime.MessageSender | null): boolean {
         if (!sender?.url) return false;
@@ -272,20 +281,6 @@ export function createServiceWorker() {
         }
     }
 
-    async function sendStatus(
-        sender: chrome.runtime.MessageSender,
-        sendResponse: (response?: unknown) => void
-    ) {
-        if (!prefsReadyDone) await prefsReady;
-        const resp = {
-            cmd: grants.isBlocked(sender.tab?.url) ? "disable" : "enable",
-            isIframe: !!sender.frameId
-        };
-        if (typeof sendResponse === "function") {
-            sendResponse(resp);
-        }
-    }
-
     function updateBadge(tabId: number, tabUrl?: string) {
         if (!tabUrl) return;
         if (grants.isBlocked(tabUrl)) {
@@ -346,29 +341,10 @@ export function createServiceWorker() {
                     else prefsReady.finally(() => initTab(sender, sendResponse));
                 }
                 return true;
-            case "get_status":
-                if (sender) sendStatus(sender, sendResponse);
-                return true;
             case "deinit_tabs":
+                if (!isExtensionPageSender(sender)) return false;
                 deinitTabs();
                 break;
-            case "cfg_get": {
-                const keys = Array.isArray(msg.keys) ? msg.keys : [msg.keys];
-                cfg.get(keys as string[], function (data) {
-                    sendResponse({ cfg: data });
-                });
-                return true;
-            }
-            case "cfg_del": {
-                const keys = Array.isArray(msg.keys) ? msg.keys : [msg.keys];
-                cfg.remove(keys as string[]);
-                break;
-            }
-            case "getLocaleList":
-                fetch("/data/locales.json")
-                    .then((resp) => resp.text())
-                    .then((resp) => sendResponse(resp));
-                return true;
             case "savePrefs":
                 if (!isExtensionPageSender(sender)) return false;
                 updatePrefs(msg.prefs as Record<string, unknown> | undefined)
@@ -380,6 +356,7 @@ export function createServiceWorker() {
                 runUpdateSieve().then((res) => sendResponse(res));
                 return true;
             case "loadScripts":
+                if (!isExtensionPageSender(sender)) return false;
                 registerContentScripts();
                 break;
             case "history":
@@ -475,8 +452,18 @@ export function createServiceWorker() {
             chrome.runtime.openOptionsPage();
         }
     });
+    function onUserScriptMessage(
+        message: unknown,
+        sender: chrome.runtime.MessageSender | null,
+        sendResponse: (response?: unknown) => void
+    ) {
+        const msg = message as BackgroundRequest;
+        if (!msg?.cmd || !USER_SCRIPT_ALLOWED_CMDS.has(msg.cmd)) return false;
+        return onMessage(message, sender, sendResponse);
+    }
+
     chrome.runtime.onMessage?.addListener(onMessage);
-    chrome.runtime.onUserScriptMessage?.addListener(onMessage);
+    chrome.runtime.onUserScriptMessage?.addListener(onUserScriptMessage);
 
     // Keep the service worker alive.
     setInterval(chrome.runtime.getPlatformInfo, 25_000);
@@ -500,8 +487,8 @@ export function createServiceWorker() {
 
     return {
         onMessage,
+        onUserScriptMessage,
         updatePrefs,
-        sendStatus,
         toggleTab,
         cacheSieve: (newSieve: unknown) => cacheSieve(state, newSieve),
         grantsIsBlocked: grants.isBlocked,

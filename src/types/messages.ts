@@ -52,11 +52,7 @@ export interface ToFrameMessage {
 
 export type BackgroundRequest =
     | { cmd: "hello" }
-    | { cmd: "get_status" }
     | { cmd: "deinit_tabs" }
-    | { cmd: "cfg_get"; keys: string | string[] }
-    | { cmd: "cfg_del"; keys: string | string[] }
-    | { cmd: "getLocaleList" }
     | { cmd: "savePrefs"; prefs?: Record<string, unknown> }
     | { cmd: "update_sieve" }
     | { cmd: "loadScripts" }
@@ -71,9 +67,6 @@ export type BackgroundCommand = BackgroundRequest["cmd"];
 
 export interface BackgroundReplyMap {
     hello: HelloContentMessage;
-    get_status: { cmd: "disable" | "enable"; isIframe: boolean };
-    cfg_get: { cfg: Record<string, unknown> };
-    getLocaleList: string;
     savePrefs: void | { error: string };
     update_sieve: { updated_sieve?: Record<string, unknown>; error?: string };
     get_file: string | null;

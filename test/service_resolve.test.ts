@@ -109,19 +109,6 @@ test("updatePrefs preserves falsy primitive top-level prefs", async () => {
     assert.equal((sw.cachedPrefs.tls as { opzoom?: boolean }).opzoom, false);
 });
 
-test("sendStatus reads isIframe from sender.frameId rather than sender.tab.frameId", async () => {
-    const { sw } = await loadServiceWorker();
-    sw.cachedPrefs.grants = [];
-    let reply: SwReply | undefined;
-    await (sw.sendStatus as (...args: unknown[]) => unknown)(
-        { frameId: 3, tab: { id: 1, url: "https://example.com/" } },
-        (r: SwReply) => {
-            reply = r;
-        }
-    );
-    assert.equal(reply?.isIframe, true);
-});
-
 test("resolve() handles empty or whitespace-only URL without throwing", async () => {
     const { sw } = await loadServiceWorker();
     sw.cachedPrefs.sieve = [{ res: true }];
@@ -296,14 +283,30 @@ test("onMessage returns false for fire-and-forget commands and allowlists get_fi
         ),
         false
     );
-    assert.equal(
-        sw.onMessage(
-            { cmd: "cfg_del", keys: ["hz"] },
-            { url: "https://example.com", tab: { id: 1 } },
-            () => {}
-        ),
-        false
-    );
+    for (const cmd of ["deinit_tabs", "loadScripts", "savePrefs", "update_sieve"]) {
+        assert.equal(
+            sw.onMessage({ cmd }, { url: "https://example.com", tab: { id: 1 } }, () => {}),
+            false
+        );
+        assert.equal(
+            sw.onUserScriptMessage(
+                { cmd },
+                { url: "https://example.com", tab: { id: 1 } },
+                () => {}
+            ),
+            false
+        );
+    }
+    for (const cmd of ["get_status", "cfg_get", "cfg_del", "getLocaleList"]) {
+        assert.equal(
+            sw.onUserScriptMessage(
+                { cmd },
+                { url: "chrome-extension://test-id/options/options.html", id: "test-id" },
+                () => {}
+            ),
+            false
+        );
+    }
     assert.equal(
         sw.onMessage(
             { cmd: "get_file", file: "content/styles.css" },
@@ -408,7 +411,7 @@ test("updatePrefs() preserves cachedPrefs.sieve while awaiting storage and resol
     assert.equal(replies[0].m, null);
 });
 
-test("hello, get_status, resolve, and transform_to_async wait for startup readiness", async () => {
+test("hello, resolve, and transform_to_async wait for startup readiness", async () => {
     let releaseDefaults!: () => void;
     let releaseAsyncReq!: () => void;
     const { sw } = await loadServiceWorker({
@@ -446,17 +449,11 @@ test("hello, get_status, resolve, and transform_to_async wait for startup readin
     });
 
     const helloReplies: SwReply[] = [];
-    const statusReplies: SwReply[] = [];
     const transformReplies: SwReply[] = [];
     const helloRet = sw.onMessage(
         { cmd: "hello" },
         { frameId: 0, tab: { id: 1, url: "https://blocked.example/page" } },
         (r) => helloReplies.push(r as SwReply)
-    );
-    const statusRet = sw.onMessage(
-        { cmd: "get_status" },
-        { frameId: 0, tab: { id: 1, url: "https://blocked.example/page" } },
-        (r) => statusReplies.push(r as SwReply)
     );
     const transformRet = sw.onMessage(
         { cmd: "transform_to_async", code: "const x = 1;" },
@@ -465,7 +462,6 @@ test("hello, get_status, resolve, and transform_to_async wait for startup readin
     );
 
     assert.equal(helloRet, true);
-    assert.equal(statusRet, true);
     assert.equal(transformRet, true);
 
     releaseDefaults();
@@ -476,9 +472,6 @@ test("hello, get_status, resolve, and transform_to_async wait for startup readin
     assert.equal(helloReplies[0].disabled, true);
     assert.ok(Array.isArray(helloReplies[0].prefs?.sieve));
     assert.equal(helloReplies[0].prefs?.sieve?.length, 1);
-
-    assert.equal(statusReplies.length, 1);
-    assert.equal(statusReplies[0].cmd, "disable");
 
     assert.equal(transformReplies.length, 1);
     assert.equal(transformReplies[0].error, undefined);

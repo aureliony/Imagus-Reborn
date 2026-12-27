@@ -15,7 +15,7 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
                         ? "/*js*/"
                         : message.cmd === "transform_to_async"
                           ? { code: "async () => {}" }
-                          : { cfg: { hz: {} } };
+                          : { cmd: "hello", isIframe: false, disabled: false, prefs: { hz: {} } };
                 if (typeof callback === "function") {
                     callback(response);
                     return undefined;
@@ -34,13 +34,18 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
     assert.deepEqual(transformed, { code: "async () => {}" });
 
     let cbResult: unknown = null;
-    sendCommand({ cmd: "cfg_get", keys: ["hz"] }, (resp) => {
+    sendCommand({ cmd: "hello" }, (resp) => {
         cbResult = resp;
     });
-    assert.deepEqual(cbResult, { cfg: { hz: {} } });
+    assert.deepEqual(cbResult, {
+        cmd: "hello",
+        isIframe: false,
+        disabled: false,
+        prefs: { hz: {} }
+    });
 
     assert.deepEqual(
         sent.map((entry) => entry.cmd),
-        ["get_file", "transform_to_async", "cfg_get"]
+        ["get_file", "transform_to_async", "hello"]
     );
 });

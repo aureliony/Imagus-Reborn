@@ -215,13 +215,19 @@ export const Port: {
 };
 
 export async function readCfg() {
-    const resp = await sendCommand({
-        cmd: "cfg_get",
-        keys: ["hz", "keybindings", "keys", "tls", "grants", "grantUrls", "sieve"]
-    });
-
-    if (!resp?.cfg) return;
-    setCfg(resp.cfg as AppConfig);
+    const keys = ["hz", "keybindings", "keys", "tls", "grants", "grantUrls", "sieve"];
+    const items: Record<string, unknown> = await chrome.storage.local.get(keys);
+    const parsed: Record<string, unknown> = {};
+    for (const key in items) {
+        const raw = items[key];
+        if (!raw) continue;
+        try {
+            parsed[key] = JSON.parse(raw as string);
+        } catch {
+            // Skip malformed storage entries.
+        }
+    }
+    setCfg(parsed as AppConfig);
 }
 
 export const shortcut: {

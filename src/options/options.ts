@@ -204,7 +204,7 @@ const prefs = function (
         const opts = typeof options === "object" && options ? options : {};
         (async () => {
             if (opts.clear) {
-                await sendCommand({ cmd: "cfg_del", keys: Object.keys(data) });
+                await chrome.storage.local.remove(Object.keys(data));
             }
             await sendCommand({ cmd: "savePrefs", prefs: data as Record<string, unknown> });
             location.reload();
@@ -375,53 +375,59 @@ window.onhashchange = function () {
                 const el = $(args[0] === "0" ? "app_installed" : "app_updated");
                 if (el) el.style.display = "block";
             }
-            sendCommand({ cmd: "getLocaleList" })?.then((response) => {
-                if (!response) return;
-                const locales: Array<Record<string, unknown>> = [];
-                const locales_json = JSON.parse(response) as Record<string, LocaleInfo>;
-                for (const alpha2 in locales_json) {
-                    if (alpha2 === "_") continue;
-                    const info = locales_json[alpha2];
-                    const td2: { tag: string; nodes?: unknown[]; text?: string } = { tag: "td" };
-                    locales.push({
-                        tag: "tr",
-                        nodes: [
-                            {
-                                tag: "td",
-                                attrs: info["%"] ? { title: info["%"] + "%" } : null,
-                                text: alpha2 + ", " + info.name
-                            },
-                            td2
-                        ]
-                    });
-                    if (info.translators) {
-                        const nodes: unknown[] = [];
-                        td2.nodes = nodes;
-                        info.translators.forEach((el, idx) => {
-                            const label =
-                                (el.name || el.fullname || "") +
-                                    (el.fullname && el.name ? " (" + el.fullname + ")" : "") ||
-                                el.email ||
-                                el.web ||
-                                "";
-                            if (idx) nodes.push(", ");
-                            nodes.push(
-                                el.email || el.web
-                                    ? {
-                                          tag: "a",
-                                          attrs: { href: el.email ? "mailto:" + el.email : el.web },
-                                          text: label
-                                      }
-                                    : label
-                            );
+            fetch("/data/locales.json")
+                .then((resp) => resp.text())
+                .then((response) => {
+                    if (!response) return;
+                    const locales: Array<Record<string, unknown>> = [];
+                    const locales_json = JSON.parse(response) as Record<string, LocaleInfo>;
+                    for (const alpha2 in locales_json) {
+                        if (alpha2 === "_") continue;
+                        const info = locales_json[alpha2];
+                        const td2: { tag: string; nodes?: unknown[]; text?: string } = {
+                            tag: "td"
+                        };
+                        locales.push({
+                            tag: "tr",
+                            nodes: [
+                                {
+                                    tag: "td",
+                                    attrs: info["%"] ? { title: info["%"] + "%" } : null,
+                                    text: alpha2 + ", " + info.name
+                                },
+                                td2
+                            ]
                         });
-                    } else td2.text = "anonymous";
-                }
-                buildNodes(
-                    $("locales_table"),
-                    locales as unknown as Parameters<typeof buildNodes>[1]
-                );
-            });
+                        if (info.translators) {
+                            const nodes: unknown[] = [];
+                            td2.nodes = nodes;
+                            info.translators.forEach((el, idx) => {
+                                const label =
+                                    (el.name || el.fullname || "") +
+                                        (el.fullname && el.name ? " (" + el.fullname + ")" : "") ||
+                                    el.email ||
+                                    el.web ||
+                                    "";
+                                if (idx) nodes.push(", ");
+                                nodes.push(
+                                    el.email || el.web
+                                        ? {
+                                              tag: "a",
+                                              attrs: {
+                                                  href: el.email ? "mailto:" + el.email : el.web
+                                              },
+                                              text: label
+                                          }
+                                        : label
+                                );
+                            });
+                        } else td2.text = "anonymous";
+                    }
+                    buildNodes(
+                        $("locales_table"),
+                        locales as unknown as Parameters<typeof buildNodes>[1]
+                    );
+                });
         }
     } else if (hash === "sieve" && SieveUI.loaded) {
         $("sieve_search")?.focus();

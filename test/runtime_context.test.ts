@@ -25,7 +25,7 @@ test("sendRuntimeMessage swallows sync and async Extension context invalidated e
             await sendRuntimeMessage({ cmd: "history", url: "https://example.com" }),
             undefined
         );
-        assert.equal(await sendCommand({ cmd: "cfg_get", keys: ["hz"] }), undefined);
+        assert.equal(await sendCommand({ cmd: "transform_to_async", code: "" }), undefined);
 
         runtime.sendMessage = () => {
             throw new Error("Unexpected failure");
