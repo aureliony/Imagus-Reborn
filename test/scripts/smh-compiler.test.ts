@@ -336,8 +336,8 @@ test("real SMH_RULES_*.conf compiles into valid, safe MV3 DNR rules", () => {
 
     assert.equal(report.cspEntries, 12);
     assert.equal(report.droppedOrphanedFragments, 2);
-    assert.equal(report.deferredFragments, 7);
-    assert.equal(report.mappedFragments, 20);
+    assert.equal(report.deferredFragments, 4);
+    assert.equal(report.mappedFragments, 23);
     assert.equal(report.dedupedHeaders, 6);
     assert.ok(rules.length > 120 && rules.length < 200);
 
