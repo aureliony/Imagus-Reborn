@@ -67,8 +67,7 @@ function recordAsyncFunctionName(
  * Transforms synchronous-XHR sieve JS into valid async/await code via AST mutation
  * and `astring` code generation, eliminating string-offset and ASI hazards.
  */
-export function transformToAsync(code: string): string {
-    const ast = parse(code, PARSE_OPTIONS) as unknown as AstNode;
+function transformAstToAsync(ast: AstNode): string {
     const asyncFuncNames = new Set<string>();
     const asyncFuncs = new Set<AstNode>();
 
@@ -276,9 +275,13 @@ export function needsAsyncTransform(code: string): boolean {
     return astNeedsTransform(parse(code, PARSE_OPTIONS) as unknown as AstNode);
 }
 
+export function transformToAsync(code: string): string {
+    return transformAstToAsync(parse(code, PARSE_OPTIONS) as unknown as AstNode);
+}
+
 export function transformIfNeeded(code: string): string | null {
     if (!/\bXMLHttpRequest\b/.test(code)) return null;
     const ast = parse(code, PARSE_OPTIONS) as unknown as AstNode;
     if (!astNeedsTransform(ast)) return null;
-    return transformToAsync(code);
+    return transformAstToAsync(ast);
 }
