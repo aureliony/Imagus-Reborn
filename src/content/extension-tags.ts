@@ -21,6 +21,15 @@ export interface ParsedExtensionCaption {
 export const DEFAULT_EXT_SVG_PLACEHOLDER =
     'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"></svg>';
 
+const IFRAME_PLACEHOLDER_HEIGHTS = [1440, 1080, 720, 360];
+
+export function createExtSvgPlaceholder(viewportHeight?: number): string {
+    const vh = typeof viewportHeight === "number" && viewportHeight > 0 ? viewportHeight : 0;
+    const height = IFRAME_PLACEHOLDER_HEIGHTS.find((h) => h <= vh) ?? 360;
+    const width = Math.round((height / 9) * 16);
+    return `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"></svg>`;
+}
+
 const EXT_OPEN_RE = /<imagus-extension\b/gi;
 const EXT_CLOSE_RE = /<\/imagus-extension\s*>/i;
 const EXT_DETECT_RE = /<imagus-extension\b/i;
@@ -87,7 +96,8 @@ const NUMERIC_RE = /^\d+(?:\.\d+)?$/;
 
 const UNSAFE_CSS_VALUE_RE =
     /url\s*\(|expression\s*\(|behavior\s*:|-moz-binding|javascript\s*:|vbscript\s*:|@import|\\/i;
-const UNSAFE_AT_RULE_RE = /^@(?:import|charset|namespace|font-face|keyframes|-webkit-keyframes)\b/i;
+const UNSAFE_AT_RULE_RE =
+    /^@(?:import|charset|namespace|font-face|keyframes|-webkit-keyframes|property|layer|page|scope)\b/i;
 
 export function isExtensionUrl(value: unknown): boolean {
     return typeof value === "string" && value.trim().toLowerCase() === "imagus://extension";
@@ -347,7 +357,10 @@ export function parseExtensionTags(rawCaption: string): ParsedExtensionCaption |
  * Resolves a single `[url, caption?, thumb?]` entry that may contain `<imagus-extension>` tags.
  * Returns a non-mutating copy of the entry suitable for `mediaLoader.set()` / `prepareCaption()`.
  */
-export function resolveExtensionEntry(item: unknown): {
+export function resolveExtensionEntry(
+    item: unknown,
+    viewportHeight?: number
+): {
     entry: AlbumEntry;
     ext: ParsedExtensionCaption | null;
 } | null {
@@ -361,7 +374,7 @@ export function resolveExtensionEntry(item: unknown): {
     if (ext.videojsUrl) {
         src = ext.videojsUrl;
     } else if (ext.iframeUrl && !src) {
-        src = DEFAULT_EXT_SVG_PLACEHOLDER;
+        src = createExtSvgPlaceholder(viewportHeight);
     } else if (ext.tags.some((t) => t.type === "videojs" && !t.url) && !src) {
         src = DEFAULT_EXT_SVG_PLACEHOLDER;
     }
@@ -378,6 +391,15 @@ export function splitBannerTextLines(text: string): string[] {
     return String(text ?? "").split(/<br\s*\/?>/i);
 }
 
+function isSafeCssDeclaration(prop: string, val: string): boolean {
+    if (!prop || !val) return false;
+    if (!/^-?[a-z][a-z0-9-]*$/.test(prop)) return false;
+    if (UNSAFE_CSS_VALUE_RE.test(val)) return false;
+    if (prop === "position" && /fixed|sticky/i.test(val)) return false;
+    if (prop === "z-index") return false;
+    return true;
+}
+
 /**
  * Filters an inline `style` attribute to drop dangerous CSS functions/escapes
  * and layout-escape rules (e.g. `position: fixed`).
@@ -389,11 +411,7 @@ export function sanitizeInlineStyle(rawStyle: string): string {
         if (colonIdx === -1) continue;
         const prop = part.slice(0, colonIdx).trim().toLowerCase();
         const val = part.slice(colonIdx + 1).trim();
-        if (!prop || !val) continue;
-        if (!/^-?[a-z][a-z0-9-]*$/.test(prop)) continue;
-        if (UNSAFE_CSS_VALUE_RE.test(val)) continue;
-        if (prop === "position" && /fixed|sticky/i.test(val)) continue;
-        if (prop === "z-index") continue;
+        if (!isSafeCssDeclaration(prop, val)) continue;
         kept.push(`${prop}: ${val}`);
     }
     return kept.join("; ");
@@ -414,15 +432,16 @@ function scopeTopLevelSelector(selectorList: string): string {
 
 /**
  * Sanitizes and scopes `<style>` blocks embedded inside `sidebar` HTML:
- * - Strips comments and unsafe at-rules (`@import`, `@font-face`, `@keyframes`, etc.)
- * - Drops declarations containing `url(...)`, `expression(...)`, `behavior:`, `-moz-binding`, `javascript:`, or `\`
- * - Prefixes top-level selectors without `#imagus-extension` so bare rules like `td { ... }` stay scoped
+ * - Strips comments and unsafe at-rules (`@import`, `@font-face`, `@keyframes`, `@property`, `@layer`, `@page`, `@scope`, etc.)
+ * - Drops declarations containing `url(...)`, `expression(...)`, `behavior:`, `-moz-binding`, `javascript:`, `\`, `position: fixed|sticky`, or `z-index`
+ * - Prefixes top-level selectors (and selectors inside allowed at-rules like `@media`/`@supports`) without `#imagus-extension` so bare rules stay scoped
  * - Preserves nested CSS blocks such as `SteamStore_sidebar`'s `#imagus-extension.imagus-sidebar { h1 { ... } }`
+ * - Respects quoted strings so `;` or `{` inside values like `content: "a{b"` do not split blocks
  */
 export function sanitizeSidebarCss(rawCss: string): string {
     const stripped = rawCss.replace(/\/\*[\s\S]*?\*\//g, "");
 
-    function processBlock(input: string, isTopLevel: boolean): string {
+    function processBlock(input: string, scopeSelectors: boolean): string {
         let out = "";
         let i = 0;
         const len = input.length;
@@ -431,29 +450,56 @@ export function sanitizeSidebarCss(rawCss: string): string {
             while (i < len && /\s/.test(input[i])) i++;
             if (i >= len) break;
 
-            // Find next `;` or `{` at current depth
+            // Find next `;` or `{` at current depth, ignoring quoted strings.
             let j = i;
-            while (j < len && input[j] !== ";" && input[j] !== "{") j++;
+            let quote: string | null = null;
+            let escaped = false;
+            while (j < len) {
+                const ch = input[j];
+                if (quote) {
+                    if (escaped) escaped = false;
+                    else if (ch === "\\") escaped = true;
+                    else if (ch === quote) quote = null;
+                } else if (ch === '"' || ch === "'") {
+                    quote = ch;
+                } else if (ch === ";" || ch === "{") {
+                    break;
+                }
+                j++;
+            }
 
             if (j < len && input[j] === "{") {
                 const header = input.slice(i, j).trim();
-                // Match balanced braces
+                // Match balanced braces, ignoring quoted strings.
                 let depth = 1;
                 let k = j + 1;
+                let innerQuote: string | null = null;
+                let innerEscaped = false;
                 while (k < len && depth > 0) {
-                    if (input[k] === "{") depth++;
-                    else if (input[k] === "}") depth--;
+                    const ch = input[k];
+                    if (innerQuote) {
+                        if (innerEscaped) innerEscaped = false;
+                        else if (ch === "\\") innerEscaped = true;
+                        else if (ch === innerQuote) innerQuote = null;
+                    } else if (ch === '"' || ch === "'") {
+                        innerQuote = ch;
+                    } else if (ch === "{") {
+                        depth++;
+                    } else if (ch === "}") {
+                        depth--;
+                    }
                     k++;
                 }
-                const innerRaw = input.slice(j + 1, k - 1);
+                const innerRaw = depth === 0 ? input.slice(j + 1, k - 1) : input.slice(j + 1);
                 i = k;
 
                 if (!header || UNSAFE_AT_RULE_RE.test(header)) continue;
-                const inner = processBlock(innerRaw, false);
+                const isAtRule = header.startsWith("@");
+                const inner = processBlock(innerRaw, isAtRule);
                 if (!inner) continue;
 
                 const finalHeader =
-                    isTopLevel && !header.startsWith("@") ? scopeTopLevelSelector(header) : header;
+                    scopeSelectors && !isAtRule ? scopeTopLevelSelector(header) : header;
                 if (!finalHeader) continue;
                 out += `${finalHeader} { ${inner} }\n`;
             } else {
@@ -464,9 +510,7 @@ export function sanitizeSidebarCss(rawCss: string): string {
                 if (colonIdx === -1) continue;
                 const prop = decl.slice(0, colonIdx).trim().toLowerCase();
                 const val = decl.slice(colonIdx + 1).trim();
-                if (!prop || !val) continue;
-                if (!/^-?[a-z][a-z0-9-]*$/.test(prop)) continue;
-                if (UNSAFE_CSS_VALUE_RE.test(val)) continue;
+                if (!isSafeCssDeclaration(prop, val)) continue;
                 out += `${prop}: ${val}; `;
             }
         }
@@ -564,6 +608,11 @@ export function sanitizeSidebarDom(
     }
 
     const fragment = targetDoc.createDocumentFragment();
+    const headStyles = parsed.head?.querySelectorAll?.("style") ?? [];
+    for (const el of headStyles) {
+        const safeCss = sanitizeSidebarCss(el.textContent ?? "");
+        if (safeCss) styles.push(safeCss);
+    }
     cleanChildren(parsed.body, fragment);
     return { fragment, styles };
 }

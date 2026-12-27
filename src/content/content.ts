@@ -558,7 +558,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         } else payload.m = mArr[0];
                     }
                     const entry = payload.m as unknown[];
-                    const resolvedExt = resolveExtensionEntry(entry);
+                    const resolvedExt = resolveExtensionEntry(entry, win.innerHeight);
                     const rawCaption = entry[1];
                     const resolvedSrc = resolvedExt ? resolvedExt.entry[0] : entry[0];
                     if (cfg.hz.capText && resolvedSrc) {

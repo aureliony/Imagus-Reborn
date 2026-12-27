@@ -76,7 +76,7 @@ export function createMediaLoader(
 ) {
     const loader = {
         parseExtensionItem(item: unknown) {
-            return resolveExtensionEntry(item)?.entry;
+            return resolveExtensionEntry(item, win.innerHeight)?.entry;
         },
 
         set: function (src: unknown) {

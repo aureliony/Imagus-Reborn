@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import {
     DEFAULT_EXT_SVG_PLACEHOLDER,
+    createExtSvgPlaceholder,
     hasExtensionTags,
     isExtensionUrl,
     normalizeIframeUrl,
@@ -126,6 +127,26 @@ test("resolveExtensionEntry normalizes videojs, iframe, sidebar, and thumb tuple
     ]);
     assert.ok(iframe);
     assert.equal(iframe.entry[0], DEFAULT_EXT_SVG_PLACEHOLDER);
+
+    const iframe1080 = resolveExtensionEntry(
+        ["", '<imagus-extension type="iframe" url="https://example.com/embed"></imagus-extension>'],
+        1080
+    );
+    assert.ok(iframe1080);
+    assert.equal(iframe1080.entry[0], createExtSvgPlaceholder(1080));
+    assert.equal(
+        iframe1080.entry[0],
+        'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"></svg>'
+    );
+    assert.equal(
+        createExtSvgPlaceholder(900),
+        'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"></svg>'
+    );
+    assert.equal(
+        createExtSvgPlaceholder(1600),
+        'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440"></svg>'
+    );
+    assert.equal(createExtSvgPlaceholder(500), DEFAULT_EXT_SVG_PLACEHOLDER);
     assert.equal(iframe.entry[1], "Doc");
 
     const sidebarItem = resolveExtensionEntry([
@@ -225,14 +246,21 @@ test("sanitizeSidebarDom enforces tag/attribute allowlist and scopes styles", ()
         createDocumentFragment: () => makeEl("#fragment")
     } as unknown as Document;
 
+    const parsedHead = {
+        querySelectorAll: (sel: string) =>
+            sel === "style" ? [makeEl("style", {}, [makeText("h1 { color: cyan; }")])] : []
+    };
     const fakeParser = {
-        parseFromString: () => ({ body: parsedBody })
+        parseFromString: () => ({ head: parsedHead, body: parsedBody })
     } as unknown as DOMParser;
 
     const { fragment, styles } = sanitizeSidebarDom("", fakeDoc, fakeParser);
     const out = (fragment as unknown as FakeNode).childNodes;
 
-    assert.deepEqual(styles, ["#imagus-extension td { color: red; }"]);
+    assert.deepEqual(styles, [
+        "#imagus-extension h1 { color: cyan; }",
+        "#imagus-extension td { color: red; }"
+    ]);
     // script, iframe, style, and javascript: img are dropped
     assert.deepEqual(
         out.map((n) => n.localName),
@@ -290,6 +318,23 @@ test("sanitizeSidebarCss scopes bare selectors, preserves nested CSS, and strips
     assert.ok(evil.includes("#imagus-extension.imagus-sidebar"));
     assert.ok(evil.includes("color: white;"));
     assert.ok(evil.includes("h1 { font-size: 16px; }"));
+
+    const hardened = sanitizeSidebarCss(`
+        @property --x { syntax: "<color>"; inherits: false; initial-value: red; }
+        @layer base { td { color: black; } }
+        @page { margin: 0; }
+        @media (min-width: 0) {
+            body { color: lime; position: fixed; z-index: 9999; }
+            .card { position: sticky; content: "a{b;c}"; }
+        }
+    `);
+    assert.ok(!hardened.includes("@property"));
+    assert.ok(!hardened.includes("@layer"));
+    assert.ok(!hardened.includes("@page"));
+    assert.ok(!hardened.includes("position:"));
+    assert.ok(!hardened.includes("z-index"));
+    assert.ok(hardened.includes("#imagus-extension body { color: lime; }"));
+    assert.ok(hardened.includes('#imagus-extension .card { content: "a{b;c}"; }'));
 });
 
 test("parseExtensionTags handles literal extension tags extracted from Imagus-Sieve-RuBoard", () => {
