@@ -40,14 +40,6 @@
     },
     "overrides": [
         {
-            "files": ["src/content/async-request.js"],
-            "rules": {
-                "no-extend-native": "off",
-                "no-redeclare": "off",
-                "no-unused-vars": "off"
-            }
-        },
-        {
             "files": ["src/content/media/video.ts"],
             "globals": {
                 "videojs": "readonly"

@@ -110,6 +110,7 @@ export interface ResolveParams {
         loop_param?: string;
         skip_resolve?: boolean;
         req_res?: unknown;
+        req_res_async?: boolean;
     };
     $?: string[];
     _?: string;

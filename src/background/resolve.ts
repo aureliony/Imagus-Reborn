@@ -5,6 +5,7 @@ import ipaddr from "ipaddr.js";
 import { getDomain } from "tldts";
 import type { RawSieveRule, ResolveParams } from "../types/config.ts";
 import type { ResolvedContentMessage } from "../types/messages.ts";
+import { hashSieveSource } from "../common/sieve-hash.ts";
 import type { ServiceRuntimeState } from "../common/storage.ts";
 
 export const RESOLVE_TIMEOUT_MS = 15_000;
@@ -234,7 +235,20 @@ export function handleResolve(
     }
 
     if (data.params.rule.req_res) {
-        data.params.rule.req_res = state.cachedSieveRes[data.params.rule.id];
+        const rawRes = state.cachedSieveRes[data.params.rule.id];
+        if (typeof rawRes === "string" && state.cachedPrefs.hz?.asyncRules) {
+            const precompiled = state.sieveAsync[hashSieveSource(rawRes)];
+            if (precompiled) {
+                data.params.rule.req_res = precompiled;
+                data.params.rule.req_res_async = true;
+            } else {
+                data.params.rule.req_res = rawRes;
+                delete data.params.rule.req_res_async;
+            }
+        } else {
+            data.params.rule.req_res = rawRes;
+            delete data.params.rule.req_res_async;
+        }
     }
     if (data.params.rule.skip_resolve) {
         data.params.url = [""];

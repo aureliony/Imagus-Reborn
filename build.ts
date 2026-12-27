@@ -4,9 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild, type BuildOptions } from "esbuild";
 import { zipSync } from "fflate";
+import { needsAsyncTransform, transformToAsync } from "./scripts/async-transform.ts";
 import { applySievePatches, type SievePatchMap } from "./scripts/sieve-patch.ts";
 import { compileSmhRules, type RawSmhConfig, type SmhMappings } from "./scripts/smh-compiler.ts";
 import { parseUboFilters } from "./scripts/ubo-filters-parse.ts";
+import { hashSieveSource } from "./src/common/sieve-hash.ts";
 import type { IframeRewriteRule, UboFilterRule } from "./src/types/config.ts";
 
 interface BuildEntry {
@@ -220,12 +222,6 @@ function copyStaticTree(srcDir: string, destDir: string, excludedFiles: Set<stri
     pruneEmptyDirs(destDir);
 }
 
-function copyAsyncRequest(outDir: string): void {
-    const dest = path.join(outDir, "content", "async_request.js");
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(SRC, "content", "async-request.js"), dest);
-}
-
 function findSingleSourcePath(dir: string, pattern: RegExp): string {
     if (!fs.existsSync(dir)) {
         throw new Error(
@@ -303,21 +299,67 @@ function loadSmhRules(): ReturnType<typeof compileSmhRules>["rules"] {
     return rules;
 }
 
-function copySieve(outDir: string): void {
-    const sieveSourcePath = findSieveSourcePath();
-    const dest = path.join(outDir, "data", "sieve.json");
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    if (!fs.existsSync(SIEVE_PATCHES_PATH)) {
-        fs.copyFileSync(sieveSourcePath, dest);
-        return;
-    }
-    const rawSieve = JSON.parse(fs.readFileSync(sieveSourcePath, "utf8")) as Record<
+function loadPatchedSieve(): {
+    sieve: Record<string, Record<string, unknown>>;
+    hasPatches: boolean;
+    sourcePath: string;
+} {
+    const sourcePath = findSieveSourcePath();
+    const rawSieve = JSON.parse(fs.readFileSync(sourcePath, "utf8")) as Record<
         string,
         Record<string, unknown>
     >;
+    if (!fs.existsSync(SIEVE_PATCHES_PATH)) {
+        return { sieve: rawSieve, hasPatches: false, sourcePath };
+    }
     const patches = JSON.parse(fs.readFileSync(SIEVE_PATCHES_PATH, "utf8")) as SievePatchMap;
-    const patched = applySievePatches(rawSieve, patches);
-    writeJson(dest, patched);
+    return { sieve: applySievePatches(rawSieve, patches), hasPatches: true, sourcePath };
+}
+
+function buildSieveAsyncMap(
+    sieve: Record<string, Record<string, unknown>>
+): Record<string, string> {
+    const out: Record<string, string> = {};
+    let matched = 0;
+    for (const [name, rule] of Object.entries(sieve)) {
+        if (!rule || typeof rule.res !== "string" || !rule.res.startsWith(":\n")) continue;
+        const raw = rule.res.slice(2);
+        if (!needsAsyncTransform(raw)) continue;
+        matched++;
+        try {
+            out[hashSieveSource(raw)] = transformToAsync(raw);
+        } catch (err) {
+            throw new Error(
+                `Failed to async-transform sieve rule "${name}": ${err instanceof Error ? err.message : String(err)}`
+            );
+        }
+    }
+    console.log(
+        `Compiled ${Object.keys(out).length} async sieve sidecar entries (${matched} matching rules).`
+    );
+    return out;
+}
+
+function writeSieveData(
+    outDir: string,
+    patched: {
+        sieve: Record<string, Record<string, unknown>>;
+        hasPatches: boolean;
+        sourcePath: string;
+    },
+    sieveAsync: Record<string, string>,
+    smhRules: ReturnType<typeof compileSmhRules>["rules"]
+): void {
+    const dataDir = path.join(outDir, "data");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const sieveDest = path.join(dataDir, "sieve.json");
+    if (patched.hasPatches) {
+        writeJson(sieveDest, patched.sieve);
+    } else {
+        fs.copyFileSync(patched.sourcePath, sieveDest);
+    }
+    writeJson(path.join(dataDir, "sieve-async.json"), sieveAsync);
+    writeJson(path.join(dataDir, "smh-rules.json"), smhRules);
 }
 
 function writeJson(filePath: string, data: unknown): void {
@@ -350,20 +392,16 @@ async function build(): Promise<void> {
     const firefoxManifest = createFirefoxManifest(baseManifest);
     const version = baseManifest.version;
     const smhRules = loadSmhRules();
+    const patchedSieve = loadPatchedSieve();
+    const sieveAsync = buildSieveAsyncMap(patchedSieve.sieve);
 
     // --- Chrome ---
     const chromeDir = path.join(BUILD, "chrome");
     console.log(`\nBundling 'chrome'...`);
     const bundledInputs = await bundleOnce(chromeDir);
-    const excludedFiles = new Set([
-        BASE_MANIFEST_PATH,
-        path.join(SRC, "content", "async-request.js"),
-        ...bundledInputs
-    ]);
+    const excludedFiles = new Set([BASE_MANIFEST_PATH, ...bundledInputs]);
     copyStaticTree(SRC, chromeDir, excludedFiles);
-    copyAsyncRequest(chromeDir);
-    copySieve(chromeDir);
-    writeJson(path.join(chromeDir, "data", "smh-rules.json"), smhRules);
+    writeSieveData(chromeDir, patchedSieve, sieveAsync, smhRules);
     writeJson(path.join(chromeDir, "manifest.json"), baseManifest);
 
     if (!isDev) {
@@ -376,9 +414,7 @@ async function build(): Promise<void> {
     const firefoxDir = path.join(BUILD, "firefox");
     console.log(`\nCopying 'firefox'...`);
     copyStaticTree(SRC, firefoxDir, excludedFiles);
-    copyAsyncRequest(firefoxDir);
-    copySieve(firefoxDir);
-    writeJson(path.join(firefoxDir, "data", "smh-rules.json"), smhRules);
+    writeSieveData(firefoxDir, patchedSieve, sieveAsync, smhRules);
     for (const rel of FIREFOX_BUILT_FILES) {
         const dest = path.join(firefoxDir, rel);
         fs.mkdirSync(path.dirname(dest), { recursive: true });

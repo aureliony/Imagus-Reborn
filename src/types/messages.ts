@@ -54,7 +54,6 @@ export type BackgroundRequest =
     | { cmd: "hello" }
     | { cmd: "history"; url: string }
     | { cmd: "get_file"; file: string }
-    | { cmd: "transform_to_async"; code: string }
     | FromFrameMessage
     | ToFrameMessage
     | { cmd: "resolve"; url: string; params: ResolveParams; id: number };
@@ -64,7 +63,6 @@ export type BackgroundCommand = BackgroundRequest["cmd"];
 export interface BackgroundReplyMap {
     hello: HelloContentMessage;
     get_file: string | null;
-    transform_to_async: { code?: string; error?: string };
     resolve: ResolvedContentMessage;
 }
 

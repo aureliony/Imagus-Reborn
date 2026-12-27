@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { loadServiceWorker, captureUnhandledRejections } from "../helpers/load-service-worker.ts";
+import { hashSieveSource } from "../../src/common/sieve-hash.ts";
 
 const defaults = JSON.parse(
     fs.readFileSync(new URL("../../src/data/defaults.json", import.meta.url), "utf8")
@@ -13,6 +14,7 @@ interface SwReply {
     isIframe?: boolean;
     disabled?: boolean;
     prefs?: { sieve?: unknown[] };
+    params?: { rule?: { req_res?: unknown; req_res_async?: boolean } };
     cmd?: string;
     error?: string;
     code?: string;
@@ -411,16 +413,21 @@ test("updatePrefs() preserves cachedPrefs.sieve while awaiting storage and resol
     assert.equal(replies[0].m, null);
 });
 
-test("hello, resolve, and transform_to_async wait for startup readiness", async () => {
+test("hello and resolve wait for startup readiness and attach precompiled async sieve sidecar", async () => {
+    const rawRes = "const x = 1;";
+    const precompiled = "/*PRECOMPILED*/\nconst x = 1;";
+    const sidecar = { [hashSieveSource(rawRes)]: precompiled };
     let releaseDefaults!: () => void;
-    let releaseAsyncReq!: () => void;
+    let releaseSidecar!: () => void;
     const { sw } = await loadServiceWorker({
         waitForInit: false,
         storageData: {
-            hz: JSON.stringify(defaults.hz),
+            hz: JSON.stringify({ ...plain(defaults.hz), asyncRules: true }),
             tls: JSON.stringify(defaults.tls),
             grants: JSON.stringify([{ op: "!", url: "blocked.example/" }]),
-            sieve: JSON.stringify({ r1: { link: "^example\\.com/", res: "" } })
+            sieve: JSON.stringify({
+                r1: { link: "^example\\.com/", res: `:\n${rawRes}` }
+            })
         },
         fetchImpl: async (url) => {
             if (url.endsWith("/defaults.json")) {
@@ -434,38 +441,48 @@ test("hello, resolve, and transform_to_async wait for startup readiness", async 
                     headers: { get: () => "application/json" }
                 };
             }
-            if (url.endsWith("/content/async_request.js")) {
+            if (url.endsWith("/data/sieve-async.json")) {
                 await new Promise<void>((resolve) => {
-                    releaseAsyncReq = resolve;
+                    releaseSidecar = resolve;
                 });
                 return {
                     ok: true,
-                    text: async () => "/*ASYNC_REQ*/",
-                    headers: { get: () => "application/javascript" }
+                    json: async () => sidecar,
+                    text: async () => JSON.stringify(sidecar),
+                    headers: { get: () => "application/json" }
                 };
             }
-            return { ok: true, text: async () => "", headers: { get: () => "text/plain" } };
+            return {
+                ok: true,
+                text: async () => "<html></html>",
+                headers: { get: () => "text/html" }
+            };
         }
     });
 
     const helloReplies: SwReply[] = [];
-    const transformReplies: SwReply[] = [];
+    const resolveReplies: SwReply[] = [];
     const helloRet = sw.onMessage(
         { cmd: "hello" },
         { frameId: 0, tab: { id: 1, url: "https://blocked.example/page" } },
         (r) => helloReplies.push(r as SwReply)
     );
-    const transformRet = sw.onMessage(
-        { cmd: "transform_to_async", code: "const x = 1;" },
+    const resolveRet = sw.onMessage(
+        {
+            cmd: "resolve",
+            id: 42,
+            url: "https://example.com/item",
+            params: { rule: { id: 0, req_res: true, skip_resolve: true } }
+        },
         { frameId: 0, tab: { id: 1, url: "https://example.com/" } },
-        (r) => transformReplies.push(r as SwReply)
+        (r) => resolveReplies.push(r as SwReply)
     );
 
     assert.equal(helloRet, true);
-    assert.equal(transformRet, true);
+    assert.equal(resolveRet, true);
 
     releaseDefaults();
-    releaseAsyncReq();
+    releaseSidecar();
     await new Promise((r) => setTimeout(r, 30));
 
     assert.equal(helloReplies.length, 1);
@@ -473,9 +490,45 @@ test("hello, resolve, and transform_to_async wait for startup readiness", async 
     assert.ok(Array.isArray(helloReplies[0].prefs?.sieve));
     assert.equal(helloReplies[0].prefs?.sieve?.length, 1);
 
-    assert.equal(transformReplies.length, 1);
-    assert.equal(transformReplies[0].error, undefined);
-    assert.match(transformReplies[0].code ?? "", /^\/\*ASYNC_REQ\*\//);
+    assert.equal(resolveReplies.length, 1);
+    assert.equal(resolveReplies[0].params?.rule?.req_res, precompiled);
+    assert.equal(resolveReplies[0].params?.rule?.req_res_async, true);
+
+    // Turning off hz.asyncRules sends untransformed source without req_res_async.
+    const hz = sw.cachedPrefs.hz as Record<string, unknown>;
+    hz.asyncRules = false;
+    const rawReplies: SwReply[] = [];
+    sw.onMessage(
+        {
+            cmd: "resolve",
+            id: 43,
+            url: "https://example.com/item",
+            params: { rule: { id: 0, req_res: true, req_res_async: true, skip_resolve: true } }
+        },
+        { frameId: 0, tab: { id: 1, url: "https://example.com/" } },
+        (r) => rawReplies.push(r as SwReply)
+    );
+    assert.equal(rawReplies.length, 1);
+    assert.equal(rawReplies[0].params?.rule?.req_res, rawRes);
+    assert.equal(rawReplies[0].params?.rule?.req_res_async, undefined);
+
+    // Hash mismatch (e.g., edited built-in rule) also skips precompiled sidecar.
+    hz.asyncRules = true;
+    sw.cachedSieveRes[0] = "const edited = 2;";
+    const editedReplies: SwReply[] = [];
+    sw.onMessage(
+        {
+            cmd: "resolve",
+            id: 44,
+            url: "https://example.com/item",
+            params: { rule: { id: 0, req_res: true, req_res_async: true, skip_resolve: true } }
+        },
+        { frameId: 0, tab: { id: 1, url: "https://example.com/" } },
+        (r) => editedReplies.push(r as SwReply)
+    );
+    assert.equal(editedReplies.length, 1);
+    assert.equal(editedReplies[0].params?.rule?.req_res, "const edited = 2;");
+    assert.equal(editedReplies[0].params?.rule?.req_res_async, undefined);
 });
 
 test("concurrent updatePrefs() calls serialize without clobbering sibling prefs", async () => {

@@ -3,7 +3,6 @@
 import { platform } from "../common/app.ts";
 import { mergePrefs } from "../common/prefs.ts";
 import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
-import { transformToAsync } from "./async-transform.ts";
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
 import { handleResolve } from "./resolve.ts";
 import { cacheSieve, updateSieve } from "../common/sieve-store.ts";
@@ -16,8 +15,9 @@ export function createServiceWorker() {
     const manifest = chrome.runtime.getManifest();
     const state = createRuntimeState();
     let prefsReadyDone = false;
+    let sieveAsyncReadyDone = false;
     let prefsReady: Promise<void> = Promise.resolve();
-    let asyncRequestReady: Promise<void> = Promise.resolve();
+    let sieveAsyncReady: Promise<void> = Promise.resolve();
     let updatePrefsQueue: Promise<void> = Promise.resolve();
     const userScriptPorts = new Map<string, chrome.runtime.Port>();
 
@@ -325,23 +325,6 @@ export function createServiceWorker() {
                     .then((text) => sendResponse(text))
                     .catch(() => sendResponse(null));
                 return true;
-            case "transform_to_async": {
-                const replyTransform = () => {
-                    try {
-                        if (!state.asyncRequest) throw new Error("Async request code not loaded");
-                        const code = transformToAsync(msg.code ?? "");
-                        sendResponse({ code: state.asyncRequest + code });
-                    } catch (error: unknown) {
-                        sendResponse({ error: errMsg(error) });
-                    }
-                };
-                if (state.asyncRequest) {
-                    replyTransform();
-                    break;
-                }
-                asyncRequestReady.then(replyTransform);
-                return true;
-            }
             case "from_frame":
                 if (sender?.tab?.id === undefined) break;
                 sendTabMessage(sender.tab.id, { ...msg, frameId: sender.frameId }, { frameId: 0 });
@@ -359,8 +342,8 @@ export function createServiceWorker() {
                 });
                 break;
             case "resolve":
-                if (!prefsReadyDone) {
-                    prefsReady.finally(() =>
+                if (!prefsReadyDone || !sieveAsyncReadyDone) {
+                    Promise.all([prefsReady, sieveAsyncReady]).finally(() =>
                         handleResolve(msg, sendResponse, state, sender?.tab?.url)
                     );
                     return true;
@@ -437,14 +420,19 @@ export function createServiceWorker() {
         }
     });
 
-    // This will be used as substitution for XMLHttpRequest.
-    asyncRequestReady = fetch(`${chrome.runtime.getURL("/content/async_request.js")}`)
-        .then((resp) => resp.text())
-        .then((text) => {
-            state.asyncRequest = text;
+    // Precompiled async XHR transforms for built-in sieve rules.
+    sieveAsyncReady = fetch(`${chrome.runtime.getURL("/data/sieve-async.json")}`)
+        .then((resp) => (resp.ok ? resp.json() : null))
+        .then((map) => {
+            if (map && typeof map === "object" && !Array.isArray(map)) {
+                state.sieveAsync = map as Record<string, string>;
+            }
         })
         .catch(() => {
-            // Leave state.asyncRequest empty so transform_to_async reports the error cleanly.
+            // Leave state.sieveAsync empty so rules fall back to untransformed code.
+        })
+        .finally(() => {
+            sieveAsyncReadyDone = true;
         });
 
     return {

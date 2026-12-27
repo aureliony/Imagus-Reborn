@@ -13,8 +13,8 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
                 const response =
                     message.cmd === "get_file"
                         ? "/*js*/"
-                        : message.cmd === "transform_to_async"
-                          ? { code: "async () => {}" }
+                        : message.cmd === "resolve"
+                          ? { cmd: "resolved", id: 1, m: null, params: { rule: { id: 0 } } }
                           : { cmd: "hello", isIframe: false, disabled: false, prefs: { hz: {} } };
                 if (typeof callback === "function") {
                     callback(response);
@@ -30,8 +30,18 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
     const fileText = await sendCommand({ cmd: "get_file", file: "lib/videojs_mod.js" });
     assert.equal(fileText, "/*js*/");
 
-    const transformed = await sendCommand({ cmd: "transform_to_async", code: "() => {}" });
-    assert.deepEqual(transformed, { code: "async () => {}" });
+    const resolved = await sendCommand({
+        cmd: "resolve",
+        id: 1,
+        url: "https://example.com/",
+        params: { rule: { id: 0 } }
+    });
+    assert.deepEqual(resolved, {
+        cmd: "resolved",
+        id: 1,
+        m: null,
+        params: { rule: { id: 0 } }
+    });
 
     let cbResult: unknown = null;
     sendCommand({ cmd: "hello" }, (resp) => {
@@ -46,6 +56,6 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
 
     assert.deepEqual(
         sent.map((entry) => entry.cmd),
-        ["get_file", "transform_to_async", "hello"]
+        ["get_file", "resolve", "hello"]
     );
 });

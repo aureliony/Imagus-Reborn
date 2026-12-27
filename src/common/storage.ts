@@ -17,14 +17,14 @@ export interface ServicePrefs {
 export interface ServiceRuntimeState {
     cachedSieveRes: unknown[];
     cachedPrefs: ServicePrefs;
-    asyncRequest: string;
+    sieveAsync: Record<string, string>;
 }
 
 export function createRuntimeState(): ServiceRuntimeState {
     return {
         cachedSieveRes: [],
         cachedPrefs: {},
-        asyncRequest: ""
+        sieveAsync: {}
     };
 }
 

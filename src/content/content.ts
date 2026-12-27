@@ -54,6 +54,7 @@ import type { RulePortShim } from "./resolver/rule-host.ts";
 import { createListenerScope } from "./runtime/listener-scope.ts";
 import { isExtensionUrl, resolveExtensionEntry } from "./extension/extension-tags.ts";
 import { createExtensionUi } from "./extension/extension-ui.ts";
+import { createAsyncXhrClass, forEachAsync, mapAsync } from "./runtime/async-xhr.ts";
 import { getUboCssForHost } from "../common/ubo-filters.ts";
 
 // Keep helper reachable for function-compiled sieve rules.
@@ -79,17 +80,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         return;
     }
 
-    async function transformToAsync(code: string): Promise<string> {
-        const match = /\bXMLHttpRequest\b[\s\S]+\.open\(.+,.+,/.exec(code);
-        if (!cfg.hz.asyncRules || !match) return code;
-
-        const result = await sendCommand({ cmd: "transform_to_async", code });
-        if (result?.error) {
-            throw new Error(result.error);
-        }
-
-        return result?.code ?? code;
-    }
+    const AsyncXMLHttpRequest = createAsyncXhrClass(win);
 
     const uboCss =
         typeof __IMAGUS_UBO_FILTERS__ !== "undefined" && Array.isArray(__IMAGUS_UBO_FILTERS__)
@@ -497,17 +488,26 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
                         const AsyncFunction = async function () {}.constructor;
                         const debug = cfg.hz.debugRules ? "debugger;\n" : "";
-                        try {
-                            // TODO: this async translation and all related code can be removed when
-                            // XMLHttpRequest is replaced with fetch in all rules
-                            const asyncCode = await transformToAsync(payload.params.rule.req_res);
-                            rule.res = AsyncFunction("$", `${debug}${asyncCode}`);
-                        } catch (ex: unknown) {
-                            const errMsg = ex instanceof Error ? ex.message : String(ex);
-                            if (cfg.hz.debugRules) domShell.showMsg("❓ " + errMsg);
+                        if (payload.params.rule.req_res_async === true) {
+                            const fn = AsyncFunction(
+                                "$",
+                                "XMLHttpRequest",
+                                "__imagusMapAsync",
+                                "__imagusForEachAsync",
+                                `${debug}${payload.params.rule.req_res}`
+                            );
+                            rule.res = function (this: unknown, params: unknown) {
+                                return fn.call(
+                                    this,
+                                    params,
+                                    AsyncXMLHttpRequest,
+                                    mapAsync,
+                                    forEachAsync
+                                );
+                            };
+                        } else {
                             rule.res = AsyncFunction("$", `${debug}${payload.params.rule.req_res}`);
                         }
-                        if (trg !== hover.TRG) return;
                     }
                     hover.node = trg;
                     payload.m = await (

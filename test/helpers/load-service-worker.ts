@@ -188,12 +188,22 @@ export async function loadServiceWorker({
         ...(declarativeNetRequest ? { declarativeNetRequest } : {})
     };
 
-    const defaultFetch = async () => ({
-        ok: true,
-        headers: { get: () => "application/json" },
-        text: async () => JSON.stringify(defaults),
-        json: async () => plain(defaults)
-    });
+    const defaultFetch = async (url: string) => {
+        if (url.endsWith("/data/sieve-async.json")) {
+            return {
+                ok: true,
+                headers: { get: () => "application/json" },
+                text: async () => "{}",
+                json: async () => ({})
+            };
+        }
+        return {
+            ok: true,
+            headers: { get: () => "application/json" },
+            text: async () => JSON.stringify(defaults),
+            json: async () => plain(defaults)
+        };
+    };
 
     const context = vm.createContext({
         chrome,
