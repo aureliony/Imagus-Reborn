@@ -111,3 +111,33 @@ test("transformToAsync does not double-wrap already-awaited optional chains", ()
     const transformed = transformToAsync(code);
     assert.doesNotMatch(transformed, /\bawait\s+\(await\s+/);
 });
+
+test("transformToAsync avoids leading parentheses on statement awaits (ASI safety)", async () => {
+    const code = `
+const load = (url) => {
+    const x = new XMLHttpRequest()
+    x.open("GET", url, false)
+    x.setRequestHeader("Accept", "application/json")
+    x.send()
+    return x.responseText
+}
+const items = Object.assign([{ send: async () => 1 }], {
+    async forEachAsync(cb) {
+        for (const item of this) await cb(item);
+    }
+})
+const runAll = () => {
+    const tag = "ok"
+    items.forEach(async (item) => { await item.send() })
+    return tag
+}
+return (async () => [await load("https://example.com/asi"), await runAll()])()
+`;
+    class HeaderXHR extends FakeXHR {
+        setRequestHeader(_k: string, _v: string) {}
+    }
+    const transformed = transformToAsync(code);
+    assert.doesNotMatch(transformed, /^\s*\(await /m);
+    const result = await new Function("XMLHttpRequest", transformed)(HeaderXHR);
+    assert.deepEqual(result, ["body:https://example.com/asi", "ok"]);
+});

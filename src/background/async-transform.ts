@@ -26,6 +26,11 @@ export function transformToAsync(code: string): string {
     let changed = true;
     let iterations = 0;
 
+    function wrapAwait(expr: string, parent: AstNode | null): string {
+        // Avoid leading `(` on statement-level awaits so ASI still terminates the previous line.
+        return parent?.type === "ExpressionStatement" ? `await ${expr}` : `(await ${expr})`;
+    }
+
     function isNodeAwaited(parent: AstNode | null, grandparent: AstNode | null): boolean {
         return (
             parent?.type === "AwaitExpression" ||
@@ -150,7 +155,7 @@ export function transformToAsync(code: string): string {
                 edits.push({
                     start: node.start,
                     end: node.end,
-                    replacement: `(await ${transformed.slice(node.start, node.end)})`
+                    replacement: wrapAwait(transformed.slice(node.start, node.end), parent)
                 });
                 makeEnclosingAsync(enclosingFunc);
                 return;
@@ -191,7 +196,7 @@ export function transformToAsync(code: string): string {
                         edits.push({
                             start: node.start,
                             end: node.end,
-                            replacement: `(await ${newCall})`
+                            replacement: wrapAwait(newCall, parent)
                         });
                     }
                     makeEnclosingAsync(enclosingFunc);
@@ -210,7 +215,7 @@ export function transformToAsync(code: string): string {
                 edits.push({
                     start: node.start,
                     end: node.end,
-                    replacement: `(await ${transformed.slice(node.start, node.end)})`
+                    replacement: wrapAwait(transformed.slice(node.start, node.end), parent)
                 });
                 makeEnclosingAsync(enclosingFunc);
             }
