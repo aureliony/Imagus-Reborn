@@ -8,7 +8,14 @@ import type {
     MediaPlaybackState,
     PopupState
 } from "../types/viewer.ts";
-import { Port, cfg, setCfg, getMainWorldVar, sendCommand } from "../common/app.ts";
+import {
+    Port,
+    cfg,
+    setCfg,
+    getMainWorldVar,
+    platform as runtimePlatform,
+    sendCommand
+} from "../common/app.ts";
 import { matches as matchesGrant } from "../common/grants.ts";
 import {
     shouldResetForStyleChange,
@@ -38,7 +45,8 @@ import { onIframeMessage } from "./iframe-bridge.ts";
 import { createDomShell } from "./dom-shell.ts";
 import { createMediaLoader } from "./media-loader.ts";
 import { createEventController } from "./events.ts";
-import { createRuleHost } from "./rule-host.ts";
+import { createRuleHost, createRulePlatformGlobal, createRulePortShim } from "./rule-host.ts";
+import type { RulePortShim } from "./rule-host.ts";
 import { createListenerScope } from "./listener-scope.ts";
 import { isExtensionUrl, resolveExtensionEntry } from "./extension-tags.ts";
 import { createExtensionUi } from "./extension-ui.ts";
@@ -576,7 +584,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         (rule.loop &&
                             rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
                 ) {
-                    payload.m = resolver.find({ href: payload.m, IMGS_TRG: trg } as never);
+                    payload.m = hostFind({ href: payload.m, IMGS_TRG: trg });
                     if (payload.m === null || payload.m === 1) return payload.m;
                     else if (payload.m === false) {
                         if (!payload.return_url) show("R_res");
@@ -586,9 +594,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 if (payload.return_url) return payload.m;
                 if (trg === hover.TRG)
                     if (trg.IMGS_album) gallery.album(payload.idx || "1");
-                    else mediaLoader.set(payload.m);
+                    else hostSet(payload.m);
                 else {
-                    if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) preload._preload(payload.m);
+                    if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
                     trg.IMGS_c_resolved = payload.m;
                 }
             } else if (payload.return_url) {
@@ -596,7 +604,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 return payload.m;
             } else if (trg === hover.TRG) {
                 if (trg.IMGS_fallback_zoom) {
-                    mediaLoader.set(trg.IMGS_fallback_zoom);
+                    hostSet(trg.IMGS_fallback_zoom);
                     delete trg.IMGS_fallback_zoom;
                     return;
                 }
@@ -611,6 +619,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             resolver.resetAllNodes();
             ruleHost.resetExtension();
             ruleHost.clearScratch();
+            rulePort.reset();
             mediaCache.clear();
             init(null, true);
             window.addEventListener("mousemove", onInitMouseMove, true);
@@ -648,7 +657,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     show: (msg) => show(msg),
                     showMsg: (msg) => domShell.showMsg(msg),
                     album: (idx) => gallery.album(idx),
-                    set: (src) => mediaLoader.set(src),
+                    set: (src) => hostSet(src),
                     runShortcutAction: (action, e) =>
                         shortcuts.runShortcutAction(action, e as never),
                     key_action: (e) => shortcuts.key_action(e as never),
@@ -709,6 +718,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     return;
                 }
                 setCfg(e.prefs as AppConfig);
+                ruleApp.name = cfg?.app?.name ?? "";
                 if (cfg && !isDisabled() && cfg.hz.actTrigger === "0")
                     setCfg(null as unknown as AppConfig);
                 if (e.disabled) {
@@ -881,10 +891,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
         rotate,
         getElementsFromPoint,
         checkIMG,
-        _preload: (src) => preload._preload(src),
+        _preload: (src) => hostPreload(src),
         album: (idx, manual) => gallery.album(idx, manual),
         create: () => domShell.create(),
-        find: (trg, x, y, srcOnly) => resolver.find(trg, x, y, srcOnly),
+        find: (trg, x, y, srcOnly) => hostFind(trg, x, y, srcOnly),
         onFzDragEnd: () => fullzoom.fzDragEnd(),
         gallery: (state) => gallery.gallery(state),
         getCapHeight: () => caption.getCapHeight(),
@@ -901,7 +911,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         resolve: (url, rule, trg, nowait) => resolver.resolve(url, rule as never, trg, nowait),
         runShortcutAction: (action, e) =>
             shortcuts.runShortcutAction(action, e as KeyboardEvent | MouseEvent | undefined),
-        set: (src) => mediaLoader.set(src),
+        set: (src) => hostSet(src),
         setCursor: (c) => cursor.setCursor(c),
         setCursorHint: (show, target, hint) => cursor.setCursorHint(show, target, hint),
         show: (msg) => show(msg),
@@ -962,6 +972,38 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
     );
 
+    const hostFind = (trg: unknown, x?: number, y?: number, srcOnly?: boolean) =>
+        (ruleHost.host.find as (...args: unknown[]) => unknown).call(
+            ruleHost.host,
+            trg,
+            x,
+            y,
+            srcOnly
+        );
+    const hostSet = (src: unknown) =>
+        (ruleHost.host.set as (src: unknown) => unknown).call(ruleHost.host, src);
+    const hostPreload = (src: unknown) =>
+        (ruleHost.host._preload as (src: unknown) => unknown).call(ruleHost.host, src);
+
+    // Scoped globals consumed by upstream sieve rules in the isolated USER_SCRIPT world.
+    const rulePort = createRulePortShim(
+        (msg, onReply) => {
+            sendCommand(msg as never, onReply as never);
+        },
+        (msg) => {
+            void onMessage(msg);
+        }
+    );
+    const ruleApp = { name: "" };
+    const ruleGlobals = globalThis as typeof globalThis & {
+        Port?: RulePortShim;
+        platform?: { firefox: boolean };
+        app?: { name: string };
+    };
+    ruleGlobals.Port = rulePort.port;
+    ruleGlobals.platform = createRulePlatformGlobal(runtimePlatform);
+    ruleGlobals.app = ruleApp;
+
     caption = createCaptionMethods({ dom, hover, media, popup }, win, doc, {
         cache: mediaCache,
         timers,
@@ -986,7 +1028,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     preload = createPreloadMethods({ hover, popup }, doc, {
         timers,
         httpPrepend: (url) => resolver.httpPrepend(url),
-        find: (node) => resolver.find(node as never)
+        find: (node) => hostFind(node)
     });
 
     gallery = createGalleryMethods(
@@ -998,8 +1040,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
             hideCaption: (opts) => caption.hideCaption(opts),
             prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
-            set: (src) => mediaLoader.set(src),
-            _preload: (src) => preload._preload(src),
+            set: (src) => hostSet(src),
+            _preload: (src) => hostPreload(src),
             fzEnable: () => fullzoom.fzEnable(),
             httpPrepend: (url) => resolver.httpPrepend(url),
             show: (msg) => show(msg)

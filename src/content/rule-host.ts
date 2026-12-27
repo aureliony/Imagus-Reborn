@@ -119,17 +119,75 @@ export function createRuleHost(
 
     function resetExtension() {
         slices.media.EXTENSION = undefined;
-        for (const key of overrides.keys()) {
-            if (key.endsWith("_original")) {
-                overrides.delete(key.slice(0, -9));
-                overrides.delete(key);
-            }
-        }
+        overrides.clear();
     }
 
     return {
         host,
         resetExtension,
         clearScratch: () => scratch.clear()
+    };
+}
+
+export interface RulePortShim {
+    send(message: unknown): void;
+    listen(callback?: ((message: unknown) => void) | null): void;
+}
+
+/**
+ * Scoped global `Port` shim for legacy sieve rules (e.g. lazy-loading albums)
+ * that call `Port.send({ cmd: "resolve", ... })` and `Port.listen(cb)`.
+ * Exposes no raw `chrome.runtime.Port` and drops every command except `resolve`.
+ */
+export function createRulePortShim(
+    sendResolve: (message: Record<string, unknown>, onReply: (reply: unknown) => void) => void,
+    fallbackListener: (message: unknown) => void
+) {
+    let customListener: ((message: unknown) => void) | null = null;
+
+    const port: RulePortShim = {
+        send(message: unknown) {
+            if (
+                !message ||
+                typeof message !== "object" ||
+                (message as { cmd?: unknown }).cmd !== "resolve"
+            ) {
+                return;
+            }
+            sendResolve(message as Record<string, unknown>, (reply) => {
+                if (customListener) {
+                    customListener(reply);
+                } else {
+                    fallbackListener(reply);
+                }
+            });
+        },
+        listen(callback?: ((message: unknown) => void) | null) {
+            customListener = typeof callback === "function" ? callback : null;
+        }
+    };
+
+    return {
+        port,
+        reset() {
+            customListener = null;
+        }
+    };
+}
+
+/**
+ * Exposes `platform.firefox` as `true` only when running on Firefox AND
+ * `content.XMLHttpRequest` is actually present, so rules that guard
+ * `new content.XMLHttpRequest()` fall back safely to standard `XMLHttpRequest`.
+ */
+export function createRulePlatformGlobal(
+    currentPlatform: "firefox" | "chrome",
+    scope: { content?: { XMLHttpRequest?: unknown } } = globalThis as {
+        content?: { XMLHttpRequest?: unknown };
+    }
+): { firefox: boolean } {
+    return {
+        firefox:
+            currentPlatform === "firefox" && typeof scope.content?.XMLHttpRequest === "function"
     };
 }
