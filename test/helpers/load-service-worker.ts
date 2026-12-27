@@ -45,6 +45,13 @@ export interface LoadServiceWorkerOptions {
     consoleImpl?: Partial<Console>;
     storageData?: Record<string, unknown>;
     configureWorldImpl?: (options: unknown) => Promise<void>;
+    declarativeNetRequest?: {
+        getEnabledRulesets: () => Promise<string[]>;
+        updateEnabledRulesets: (options: {
+            enableRulesetIds?: string[];
+            disableRulesetIds?: string[];
+        }) => Promise<void>;
+    };
     waitForInit?: boolean;
 }
 
@@ -80,6 +87,8 @@ export interface LoadedServiceWorker {
         onMessage: FakeEvent;
         onUserScriptMessage: FakeEvent;
         onInstalled: FakeEvent;
+        onStartup: FakeEvent;
+        storageOnChanged: FakeEvent;
         onChanged: FakeEvent;
         onDeterminingFilename: FakeEvent;
         onActivated: FakeEvent;
@@ -94,12 +103,15 @@ export async function loadServiceWorker({
     consoleImpl,
     storageData = {},
     configureWorldImpl,
+    declarativeNetRequest,
     waitForInit = true
 }: LoadServiceWorkerOptions = {}): Promise<LoadedServiceWorker> {
     const noop = () => {};
     const onMessage = makeEvent();
     const onUserScriptMessage = makeEvent();
     const onInstalled = makeEvent();
+    const onStartup = makeEvent();
+    const storageOnChanged = makeEvent();
     const onChanged = makeEvent();
     const onDeterminingFilename = makeEvent();
     const onActivated = makeEvent();
@@ -115,7 +127,7 @@ export async function loadServiceWorker({
             onUserScriptConnect: makeEvent(),
             onUserScriptMessage,
             onInstalled,
-            onStartup: makeEvent(),
+            onStartup,
             onConnect: makeEvent(),
             onSuspend: makeEvent(),
             sendMessage: async () => ({}),
@@ -136,7 +148,7 @@ export async function loadServiceWorker({
                 }
             },
             session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
-            onChanged: makeEvent()
+            onChanged: storageOnChanged
         },
         tabs: {
             onRemoved: makeEvent(),
@@ -172,7 +184,8 @@ export async function loadServiceWorker({
             erase: noop
         },
         history: { addUrl: historyAddUrlImpl || (async () => {}), getVisits: async () => [] },
-        windows: { create: async () => ({}) }
+        windows: { create: async () => ({}) },
+        ...(declarativeNetRequest ? { declarativeNetRequest } : {})
     };
 
     const defaultFetch = async () => ({
@@ -228,6 +241,8 @@ globalThis.__sw = createServiceWorker();`,
             onMessage,
             onUserScriptMessage,
             onInstalled,
+            onStartup,
+            storageOnChanged,
             onChanged,
             onDeterminingFilename,
             onActivated

@@ -124,6 +124,7 @@ export interface UboFilterRule {
     css: string;
 }
 
+
 export interface HzConfig {
     deactivate?: number;
     actTrigger?: string;
@@ -150,6 +151,7 @@ export interface HzConfig {
     debugRules?: boolean;
     asyncRules?: boolean;
     nativeUboFilters?: boolean;
+    nativeSmhRules?: boolean;
     fzDefault?: boolean;
     fzMode?: number;
     fzOnPress?: number;

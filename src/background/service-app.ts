@@ -9,6 +9,7 @@ import { handleResolve } from "./resolve.ts";
 import { cacheSieve, updateSieve } from "../common/sieve-store.ts";
 import { cfg, createRuntimeState, errMsg } from "../common/storage.ts";
 import type { ServicePrefs } from "../common/storage.ts";
+import { createSmhRulesManager } from "./smh-rules.ts";
 import { createUserScriptRegistrar } from "../common/user-scripts.ts";
 
 export function createServiceWorker() {
@@ -113,6 +114,8 @@ export function createServiceWorker() {
     }
 
     const registerContentScripts = createUserScriptRegistrar();
+    const smhRules = createSmhRulesManager();
+    const syncSmhRules = () => smhRules.sync(Boolean(state.cachedPrefs.hz?.nativeSmhRules));
 
     const runUpdateSieve = (updateState?: boolean) =>
         updateSieve(
@@ -203,6 +206,7 @@ export function createServiceWorker() {
             if (needsSieveUpdate) {
                 await runUpdateSieve();
             }
+            await syncSmhRules();
             if (typeof callback === "function") {
                 callback();
             }
@@ -397,12 +401,18 @@ export function createServiceWorker() {
     prefsReady = updatePrefs(null, registerContentScripts).finally(() => {
         prefsReadyDone = true;
     });
-    chrome.runtime.onStartup.addListener(updatePrefs);
+    chrome.runtime.onStartup.addListener(() => {
+        updatePrefs(null, syncSmhRules);
+    });
     chrome.runtime.onInstalled.addListener(function (event) {
         if (event.reason === "update") {
             registerContentScripts();
-            prefsReady.finally(() => runUpdateSieve());
+            prefsReady.finally(() => {
+                syncSmhRules();
+                runUpdateSieve();
+            });
         } else if (event.reason === "install") {
+            prefsReady.finally(syncSmhRules);
             chrome.runtime.openOptionsPage();
         }
     });
@@ -411,6 +421,7 @@ export function createServiceWorker() {
         const keys = Object.keys(changes);
         const onlyGrants = keys.length === 1 && keys[0] === "grants";
         reloadPrefsFromStorage().finally(() => {
+            if (changes.hz) syncSmhRules();
             if (!onlyGrants) deinitTabs();
         });
     });

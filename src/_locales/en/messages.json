@@ -1264,5 +1264,11 @@
   },
   "HZ_NATIVE_UBO_FILTERS_TIP": {
     "message": "Injects bundled cosmetic CSS fixes (replacing the separate uBlock Origin filter list) on matching sites unless blocked by Grants."
+  },
+  "HZ_NATIVE_SMH_RULES": {
+    "message": "Apply built-in HTTP header compatibility rules"
+  },
+  "HZ_NATIVE_SMH_RULES_TIP": {
+    "message": "Uses declarativeNetRequest to apply bundled request/response header fixes (replacing Simple Modify Headers), including document Content-Security-Policy compatibility rules on supported sites."
   }
 }

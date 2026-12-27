@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { build as esbuild, type BuildOptions } from "esbuild";
 import { zipSync } from "fflate";
 import { applySievePatches, type SievePatchMap } from "./scripts/sieve-patch.ts";
+import { compileSmhRules, type RawSmhConfig, type SmhMappings } from "./scripts/smh-compiler.ts";
 import { parseUboFilters } from "./scripts/ubo-filters-parse.ts";
 import type { UboFilterRule } from "./src/types/config.ts";
 
@@ -32,6 +33,8 @@ const SIEVE_DIR = path.join(__dirname, "Imagus-Sieve-RuBoard");
 const SIEVE_FILE_PATTERN = /^Imagus_sieve_.*\.json$/;
 const SIEVE_PATCHES_PATH = path.join(SIEVE_DIR, "patches.json");
 const UBO_FILTERS_FILE_PATTERN = /^uBO_FILTERS_.*\.txt$/;
+const SMH_RULES_FILE_PATTERN = /^SMH_RULES_.*\.conf$/;
+const SMH_MAPPINGS_PATH = path.join(SIEVE_DIR, "smh-mappings.json");
 
 const args = new Set(process.argv.slice(2));
 const isWatch = args.has("--watch");
@@ -251,6 +254,20 @@ function loadUboFilters(): UboFilterRule[] {
     return rules;
 }
 
+
+function loadSmhRules(): ReturnType<typeof compileSmhRules>["rules"] {
+    const smhPath = findSingleSourcePath(SIEVE_DIR, SMH_RULES_FILE_PATTERN);
+    const rawConfig = JSON.parse(fs.readFileSync(smhPath, "utf8")) as RawSmhConfig;
+    const mappings: SmhMappings = fs.existsSync(SMH_MAPPINGS_PATH)
+        ? (JSON.parse(fs.readFileSync(SMH_MAPPINGS_PATH, "utf8")) as SmhMappings)
+        : {};
+    const { rules, report } = compileSmhRules(rawConfig, mappings);
+    console.log(
+        `Compiled ${report.outputRules} SMH DNR rules from ${path.basename(smhPath)} (${report.cspEntries} CSP entries on main_frame/sub_frame, dropped ${report.droppedDead} dead, ${report.droppedOrphanedFragments} orphaned, deferred ${report.deferredFragments} dynamic-host fragment entries, mapped ${report.mappedFragments} fragment entries, deduped ${report.dedupedHeaders}).`
+    );
+    return rules;
+}
+
 function copySieve(outDir: string): void {
     const sieveSourcePath = findSieveSourcePath();
     const dest = path.join(outDir, "data", "sieve.json");
@@ -297,6 +314,7 @@ async function build(): Promise<void> {
     const baseManifest = JSON.parse(fs.readFileSync(BASE_MANIFEST_PATH, "utf8")) as Manifest;
     const firefoxManifest = createFirefoxManifest(baseManifest);
     const version = baseManifest.version;
+    const smhRules = loadSmhRules();
 
     // --- Chrome ---
     const chromeDir = path.join(BUILD, "chrome");
@@ -310,6 +328,7 @@ async function build(): Promise<void> {
     copyStaticTree(SRC, chromeDir, excludedFiles);
     copyAsyncRequest(chromeDir);
     copySieve(chromeDir);
+    writeJson(path.join(chromeDir, "data", "smh-rules.json"), smhRules);
     writeJson(path.join(chromeDir, "manifest.json"), baseManifest);
 
     if (!isDev) {
@@ -324,6 +343,7 @@ async function build(): Promise<void> {
     copyStaticTree(SRC, firefoxDir, excludedFiles);
     copyAsyncRequest(firefoxDir);
     copySieve(firefoxDir);
+    writeJson(path.join(firefoxDir, "data", "smh-rules.json"), smhRules);
     for (const rel of FIREFOX_BUILT_FILES) {
         const dest = path.join(firefoxDir, rel);
         fs.mkdirSync(path.dirname(dest), { recursive: true });

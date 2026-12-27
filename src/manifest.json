@@ -13,8 +13,18 @@
 
     "action": {},
 
-    "permissions": ["history", "storage", "userScripts"],
+    "permissions": ["declarativeNetRequestWithHostAccess", "history", "storage", "userScripts"],
     "host_permissions": ["<all_urls>"],
+
+    "declarative_net_request": {
+        "rule_resources": [
+            {
+                "id": "smh_rules",
+                "enabled": true,
+                "path": "data/smh-rules.json"
+            }
+        ]
+    },
 
     "incognito": "split",
 

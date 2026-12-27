@@ -4,6 +4,7 @@
 		"debugRules": false,
 		"asyncRules": true,
 		"nativeUboFilters": true,
+		"nativeSmhRules": true,
 		"grantUrlsEnabled": true,
 		"actTrigger": "ctrl",
 		"delay": 300,
