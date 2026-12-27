@@ -57,7 +57,7 @@ export function onIframeMessage(
         hover: Pick<HoverState, "target">;
         popup: Pick<
             PopupState,
-            "targetRect" | "hidePending" | "fullZoom" | "x" | "x0" | "y" | "y0"
+            "targetRect" | "hidePending" | "fullZoomMode" | "x" | "x0" | "y" | "y0"
         >;
     },
     {
@@ -104,7 +104,7 @@ export function onIframeMessage(
         return;
     }
 
-    if (slices.popup.fullZoom) return;
+    if (slices.popup.fullZoomMode !== "off") return;
 
     if (d.reset) {
         reset();

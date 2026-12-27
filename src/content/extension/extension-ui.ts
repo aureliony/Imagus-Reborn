@@ -5,7 +5,7 @@ import {
     splitBannerTextLines,
     type ParsedExtensionCaption
 } from "./extension-tags.ts";
-import type { DomRefs, MediaPlaybackState, PopupState } from "../../types/viewer.ts";
+import type { DomRefs, MediaPlaybackState } from "../../types/viewer.ts";
 
 /**
  * Native shadow-DOM renderer for `<imagus-extension>` overlays (`sidebar`, `iframe`, `banner`).
@@ -15,7 +15,6 @@ export function createExtensionUi(
     slices: {
         dom: Pick<DomRefs, "popup" | "root">;
         media: Pick<MediaPlaybackState, "extension">;
-        popup: Pick<PopupState, "fullZoom">;
     },
     win: Window,
     doc: Document

@@ -42,7 +42,8 @@ export function createFullzoomMethods(
             PopupState,
             | "boxMetrics"
             | "anim"
-            | "fullZoom"
+            | "fullZoomMode"
+            | "isFullZoomDragging"
             | "fullZoomDefaultSuspended"
             | "galleryState"
             | "iFrame"
@@ -110,17 +111,22 @@ export function createFullzoomMethods(
             mode?: string | null,
             noAnimation?: boolean
         ) {
-            if (!e && slices.popup.fullZoom) return;
+            if (!e && slices.popup.fullZoomMode !== "off") return;
             // entering full-zoom animates, except when "Always view in full-zoom" does it automatically
             if (
-                !slices.popup.fullZoom &&
+                slices.popup.fullZoomMode === "off" &&
                 (!cfg.hz.fzDefault || slices.popup.fullZoomDefaultSuspended) &&
                 (e || !slices.popup.galleryState) &&
                 !noAnimation
             )
                 transitionOnce();
-            slices.popup.fullZoom = slices.popup.fullZoom || cfg.hz.fzMode || 1;
-            if (e?.shiftKey) slices.popup.fullZoom = slices.popup.fullZoom === 1 ? 2 : 1;
+            if (slices.popup.fullZoomMode === "off") {
+                slices.popup.fullZoomMode = cfg.hz.fzMode === 2 ? "pan" : "follow";
+            }
+            if (e?.shiftKey) {
+                slices.popup.fullZoomMode =
+                    slices.popup.fullZoomMode === "follow" ? "pan" : "follow";
+            }
             if (slices.popup.iFrame) return;
             const div = slices.dom.popup;
             if (!div) return;
@@ -129,7 +135,7 @@ export function createFullzoomMethods(
             div.style.animation = "";
             if (slices.popup.anim.maxDelay) {
                 setTimeout(function () {
-                    if (!slices.popup.fullZoom) return;
+                    if (slices.popup.fullZoomMode === "off") return;
                     div.style.transition = "all 0s";
                     div.style.animation = "none";
                 }, slices.popup.anim.maxDelay * 2);
@@ -141,7 +147,7 @@ export function createFullzoomMethods(
                 slices.popup.resizeMode = mode || cfg.hz.resizeModeType || RESIZE_MODE.ORIG;
                 if (slices.popup.state === 3) {
                     onMouseMove();
-                } else if (slices.popup.fullZoom !== 2) {
+                } else if (slices.popup.fullZoomMode !== "pan") {
                     fullzoom.resize(slices.popup.resizeMode || false);
                 } else {
                     fullzoom.resize(slices.popup.resizeMode || false, [0, 0]);
@@ -156,19 +162,20 @@ export function createFullzoomMethods(
                 capture: true,
                 signal: fullzoomScope.signal()
             });
-            div.classList.remove(`fz${slices.popup.fullZoom === 1 ? 2 : 1}`);
-            div.classList.add("fz", `fz${slices.popup.fullZoom}`);
+            div.classList.remove(slices.popup.fullZoomMode === "follow" ? "fz2" : "fz1");
+            div.classList.add("fz", slices.popup.fullZoomMode === "follow" ? "fz1" : "fz2");
             doc.documentElement.classList.add("imagus-fz");
             setCursorHint();
             if (!slices.popup.iFrame) {
-                sendCommand({ cmd: "to_frame", fullZoom: slices.popup.fullZoom });
+                sendCommand({ cmd: "to_frame", fullZoom: true });
             }
         },
 
         // Leaves full-zoom, returning to the pop-up beside the pointer.
         fzDisable: function () {
-            if (!slices.popup.fullZoom) return;
-            slices.popup.fullZoom = false;
+            if (slices.popup.fullZoomMode === "off") return;
+            slices.popup.fullZoomMode = "off";
+            slices.popup.isFullZoomDragging = false;
             // "Always view in full-zoom" stays off until the pop-up closes, even when the page
             // replaces the element under the pointer and the pop-up reloads for the new one
             slices.popup.fullZoomDefaultSuspended = true;
@@ -190,7 +197,7 @@ export function createFullzoomMethods(
         },
 
         fzDragEnd: function () {
-            slices.popup.fullZoom = Number(slices.popup.fullZoom) > 1 ? 2 : 1;
+            slices.popup.isFullZoomDragging = false;
             dragScope.abort();
             setCursor();
             slices.dom.popup?.classList.remove("dragging");
@@ -279,7 +286,7 @@ export function createFullzoomMethods(
             const [winW, winH] = getWinSize();
             if (
                 slices.popup.state !== 4 ||
-                !slices.popup.fullZoom ||
+                slices.popup.fullZoomMode === "off" ||
                 !slices.dom.media ||
                 !slices.popup.boxMetrics
             )
@@ -329,7 +336,7 @@ export function createFullzoomMethods(
                         if (xyImg[1] === undefined) {
                             xyImg[0] = curSize[rot ? 1 : 0] / 2;
                             xyImg[1] = curSize[rot ? 0 : 1] / 2;
-                        } else if (Number(slices.popup.fullZoom) > 1 && xyImg.length) {
+                        } else if (slices.popup.fullZoomMode === "pan" && xyImg.length) {
                             xyImg[0] =
                                 Number(xyImg[0]) -
                                 (parseFloat(slices.dom.box?.style.left || "") || 0);
@@ -372,7 +379,7 @@ export function createFullzoomMethods(
         setResizeMode: function (mode: string, e?: Event | null) {
             slices.popup.resizeMode = cfg.hz.resizeMode = mode;
 
-            if (slices.popup.fullZoom) {
+            if (slices.popup.fullZoomMode !== "off") {
                 transitionOnce();
                 fullzoom.resize(slices.popup.resizeMode);
             } else {

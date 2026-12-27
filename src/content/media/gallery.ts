@@ -20,7 +20,7 @@ export function createGalleryMethods(
         dom: Pick<DomRefs, "caption" | "popup" | "gallery" | "image">;
         hover: Pick<HoverState, "target">;
         media: Pick<MediaPlaybackState, "player">;
-        popup: Pick<PopupState, "fullZoom" | "galleryState" | "state">;
+        popup: Pick<PopupState, "fullZoomMode" | "galleryState" | "state">;
     },
     {
         cache,
@@ -58,7 +58,11 @@ export function createGalleryMethods(
             if (!slices.hover.target || !albumId) return;
             const album = cache.getAlbum(albumId);
             if (!album || album.length < 2) return;
-            if (!slices.popup.fullZoom && timers.has("no_anim_in_album") && slices.dom.popup) {
+            if (
+                slices.popup.fullZoomMode === "off" &&
+                timers.has("no_anim_in_album") &&
+                slices.dom.popup
+            ) {
                 timers.clear("no_anim_in_album");
                 slices.dom.popup.style.transition = "all 0s";
             }
@@ -258,7 +262,7 @@ export function createGalleryMethods(
 
         switchToHiResInFZ: function () {
             if (
-                !slices.popup.fullZoom ||
+                slices.popup.fullZoomMode === "off" ||
                 !slices.hover.target ||
                 (cfg.hz.hiResOnFZ ?? 0) < 1 ||
                 !slices.dom.image

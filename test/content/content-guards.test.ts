@@ -312,7 +312,8 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
         media: Record<string, unknown>;
         popup: {
             state: number;
-            fullZoom: number;
+            fullZoomMode: string;
+            isFullZoomDragging?: boolean;
             x: number;
             y: number;
             boxMetrics: Record<string, number> | undefined;
@@ -330,7 +331,8 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
         media: {},
         popup: {
             state: 4,
-            fullZoom: 3,
+            fullZoomMode: "pan",
+            isFullZoomDragging: true,
             x: 50,
             y: 50,
             boxMetrics: undefined,
@@ -407,7 +409,8 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
             ...slices,
             popup: {
                 state: 4,
-                fullZoom: 2,
+                fullZoomMode: "pan",
+                isFullZoomDragging: false,
                 x: 640,
                 y: 360,
                 boxMetrics: {

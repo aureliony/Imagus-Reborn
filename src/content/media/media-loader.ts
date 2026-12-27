@@ -489,7 +489,7 @@ export function createMediaLoader(
             show(true);
             HD_cursor(getTargetState(trg)?.isHd !== false);
             if (cfg.hz.history) loader.history();
-            if (!slices.popup.fullZoom && slices.popup.anim.maxDelay && albumId)
+            if (slices.popup.fullZoomMode === "off" && slices.popup.anim.maxDelay && albumId)
                 timers.setTimeout(
                     "no_anim_in_album",
                     function () {
@@ -517,7 +517,7 @@ export function createMediaLoader(
                 if (slices.popup.state >= 2) loader.reset();
                 return;
             }
-            if (slices.popup.fullZoom) {
+            if (slices.popup.fullZoomMode !== "off") {
                 if (!cfg.hz.waitHide) slices.popup.hideTime = Date.now();
                 loader.reset();
                 return;
@@ -583,8 +583,9 @@ export function createMediaLoader(
             slices.popup.fullZoomDefaultSuspended = false;
             slices.input.pauseIsDown = 0;
             HD_cursor(true);
-            if (slices.popup.fullZoom) {
-                slices.popup.fullZoom = false;
+            if (slices.popup.fullZoomMode !== "off") {
+                slices.popup.fullZoomMode = "off";
+                slices.popup.isFullZoomDragging = false;
                 slices.popup.hideTime = null;
             }
             if (preventImmediateHover) {

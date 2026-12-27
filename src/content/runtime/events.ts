@@ -164,7 +164,7 @@ export function createEventController(
     function applyAccumulatedZoom() {
         const delta = wheelDeltaAccum;
         wheelDeltaAccum = 0;
-        if (delta === 0 || !slices.popup.fullZoom) return;
+        if (delta === 0 || slices.popup.fullZoomMode === "off") return;
         resize(delta, wheelLastXY);
     }
 
@@ -326,7 +326,12 @@ export function createEventController(
                 key_action(me);
                 return;
             }
-            if (target !== slices.dom.root || slices.popup.fullZoom || me.button !== 0) return;
+            if (
+                target !== slices.dom.root ||
+                slices.popup.fullZoomMode !== "off" ||
+                me.button !== 0
+            )
+                return;
             if (me.ctrlKey || me.shiftKey || me.altKey) return;
             if (slices.input.mouseDownX !== me.clientX || slices.input.mouseDownY !== me.clientY)
                 return;
@@ -360,16 +365,16 @@ export function createEventController(
         if (e.button === 0) {
             if (isVideo() && target?.closest?.(".vjs-control-bar")) return;
 
-            if (slices.popup.fullZoom) {
+            if (slices.popup.fullZoomMode !== "off") {
                 if (e.fromIframe) return;
                 if (
                     e.ctrlKey ||
                     (target && slices.dom.caption?.contains(target)) ||
-                    slices.popup.fullZoom === 2
+                    slices.popup.fullZoomMode === "pan"
                 ) {
                     mdownstart = true;
                     pdsp(e);
-                    slices.popup.fullZoom = 3;
+                    slices.popup.isFullZoomDragging = true;
                     setCursor("grabbing");
                     slices.dom.popup?.classList.add("dragging");
                     if (slices.dom.cursorIndicator)
@@ -422,16 +427,10 @@ export function createEventController(
             enableUntilPageReload();
             shouldFreeze = isDisabled();
             if (slices.popup.hidePending && shouldFreeze) {
-                const srcObj =
-                    slices.media.source && typeof slices.media.source === "object"
-                        ? (slices.media.source as { m2?: unknown })
-                        : null;
-                slices.media.source = {
-                    m2:
-                        slices.media.source === null
-                            ? getLegacy(slices.hover.target, "remaining")
-                            : srcObj?.m2 || slices.media.source
-                };
+                slices.media.altM2 =
+                    slices.media.source === null
+                        ? getLegacy(slices.hover.target, "remaining")
+                        : (slices.media.altM2 ?? slices.media.source);
             }
         } else if (slices.input.freezeOnKeyUp) {
             keyup_freeze();
@@ -456,7 +455,7 @@ export function createEventController(
         if (
             slices.popup.state > 2 &&
             (cfg.hz.fzOnPress === 1 || cfg.hz.fzOnPress === 2) &&
-            !slices.popup.fullZoom
+            slices.popup.fullZoomMode === "off"
         ) {
             timers.clear("cursor_hide");
             timers.clear("cursor_wait");
@@ -506,31 +505,35 @@ export function createEventController(
         const shouldFullZoom =
             slices.popup.state > 2 &&
             ((elapsed && cfg.hz.fzOnPress === 2) ||
-                (!elapsed && !slices.popup.fullZoom && cfg.hz.fzOnPress === 1));
+                (!elapsed && slices.popup.fullZoomMode === "off" && cfg.hz.fzOnPress === 1));
 
         if (shouldFullZoom) {
             runShortcutAction(
-                slices.popup.fullZoom || e.shiftKey ? "view.fullZoomOtherMode" : "view.fullZoom"
+                slices.popup.fullZoomMode !== "off" || e.shiftKey
+                    ? "view.fullZoomOtherMode"
+                    : "view.fullZoom"
             );
             pdsp(e);
             return;
         }
 
-        const srcObj =
-            slices.media.source && typeof slices.media.source === "object"
-                ? (slices.media.source as { m2?: unknown })
-                : null;
-        const hasAltSrc = slices.popup.state < 3 && srcObj?.m2 !== undefined;
+        const hasAltSrc = slices.popup.state < 3 && slices.media.altM2 !== undefined;
 
         if (hasAltSrc) {
             if (elapsed) return;
-            methods.load(srcObj.m2);
+            methods.load(slices.media.altM2);
+            slices.media.altM2 = undefined;
             slices.media.source = undefined;
             pdsp(e);
             return;
         }
 
-        if (elapsed && slices.popup.state > 2 && !slices.popup.fullZoom && cfg.hz.fzOnPress === 1) {
+        if (
+            elapsed &&
+            slices.popup.state > 2 &&
+            slices.popup.fullZoomMode === "off" &&
+            cfg.hz.fzOnPress === 1
+        ) {
             return;
         }
 
@@ -584,9 +587,9 @@ export function createEventController(
         const dbox = slices.popup.boxMetrics;
         if (!dbox) return;
 
-        if (Number(slices.popup.fullZoom) > 1 && e[0] !== true) {
+        if (slices.popup.fullZoomMode === "pan" && e[0] !== true) {
             const style = slices.dom.box!.style;
-            if (slices.popup.fullZoom === 3 && trg && posX !== null) {
+            if (slices.popup.isFullZoomDragging && trg && posX !== null) {
                 posX = parseFloat(style.left) - posX + (e.clientX ?? 0);
                 posY = parseFloat(style.top) - posY + (e.clientY ?? 0);
             } else if (e[1] !== undefined) {
@@ -639,7 +642,7 @@ export function createEventController(
         if (e[2] !== undefined) {
             width = Math.floor(e[2]);
             height = Math.ceil(e[3] ?? 0);
-            if (slices.popup.fullZoom === 2 && !incrementalZoom && posX !== null) {
+            if (slices.popup.fullZoomMode === "pan" && !incrementalZoom && posX !== null) {
                 const marginLeft = dbox.marginLeft ?? 0;
                 const marginTop = dbox.marginTop ?? 0;
                 const boxWidth = width + dbox.paddingBorderX;
@@ -716,16 +719,16 @@ export function createEventController(
         onVisibilityChange: function (e: Event) {
             if (doc.hidden) {
                 setCursorHint(false);
-                if (!slices.popup.fullZoom && slices.popup.hidePending)
+                if (slices.popup.fullZoomMode === "off" && slices.popup.hidePending)
                     methods.onMouseOver({ relatedTarget: slices.hover.target });
-            } else if (!slices.popup.fullZoom) {
+            } else if (slices.popup.fullZoomMode === "off") {
                 releaseFreeze(e);
             }
         },
 
         onPageScroll: function (e?: Event) {
             if (e) {
-                if (slices.popup.fullZoom) return;
+                if (slices.popup.fullZoomMode !== "off") return;
                 if (!getTargetState(e.target)?.isPopup && e.target !== slices.dom.root) {
                     if (
                         slices.hover.lastScrollTarget &&
@@ -787,7 +790,7 @@ export function createEventController(
                 slices.hover.target &&
                 cfg.hz.pileWheel &&
                 !e?.altKey &&
-                (!slices.popup.fullZoom ||
+                (slices.popup.fullZoomMode === "off" ||
                     e?.shiftKey ||
                     posX < gap ||
                     posY < gap ||
@@ -915,11 +918,11 @@ export function createEventController(
                 }
                 pdsp(e);
                 return;
-            } else if (slices.popup.fullZoom) {
+            } else if (slices.popup.fullZoomMode !== "off") {
                 if (delay !== null) {
                     lastZoomScrollTime = e.timeStamp;
                     const xy_img = slices.dom.popup?.contains(target) ? [e.clientX, e.clientY] : [];
-                    wheelLastXY = Number(slices.popup.fullZoom) > 1 ? xy_img : null;
+                    wheelLastXY = slices.popup.fullZoomMode === "pan" ? xy_img : null;
 
                     if (cfg.hz.smoothScroll) {
                         wheelDeltaAccum += e.deltaY || -(e.wheelDelta ?? 0) || 0;
@@ -941,7 +944,7 @@ export function createEventController(
             setCursorHint(false);
             if (
                 !e ||
-                slices.popup.fullZoom ||
+                slices.popup.fullZoomMode !== "off" ||
                 !slices.popup.hidePending ||
                 e.relatedTarget ||
                 slices.popup.iFrame
@@ -962,7 +965,7 @@ export function createEventController(
             if (
                 (isDisabled() && (slices.input.freeze || isFreezeTrigger(e))) ||
                 slices.popup.state < 0 ||
-                slices.popup.fullZoom ||
+                slices.popup.fullZoomMode !== "off" ||
                 (doc.fullscreenElement && doc.fullscreenElement !== slices.dom.root)
             ) {
                 return;
@@ -1035,6 +1038,7 @@ export function createEventController(
                     (cfg.hz.delayOnIdle && getLegacy(slices.hover.target, "remaining")) ||
                     slices.media.source;
             if (slices.media.source !== undefined) slices.media.source = undefined;
+            if (slices.media.altM2 !== undefined) slices.media.altM2 = undefined;
             slices.popup.targetRect = (
                 getTargetState(slices.hover.target)?.overflowParent || slices.hover.target
             ).getBoundingClientRect() as EventViewer["popup"]["targetRect"];
@@ -1112,7 +1116,7 @@ export function createEventController(
                 trg = newTrg;
             }
 
-            if (slices.popup.fullZoom) {
+            if (slices.popup.fullZoomMode !== "off") {
                 const target =
                     slices.dom.root?.shadowRoot?.elementsFromPoint(
                         e?.clientX ?? slices.popup.x,
@@ -1124,7 +1128,7 @@ export function createEventController(
                     if (methods.shouldScroll(e as unknown as Event, target)) {
                         setCursor();
                     } else if (trg) {
-                        if (slices.popup.fullZoom !== 3) {
+                        if (!slices.popup.isFullZoomDragging) {
                             setCursor("zoom-in");
                         }
                     }
@@ -1143,9 +1147,9 @@ export function createEventController(
         onWinResize: function () {
             viewportDimensions();
             if (slices.popup.state < 3) return;
-            if (!slices.popup.fullZoom) {
+            if (slices.popup.fullZoomMode === "off") {
                 show();
-            } else if (slices.popup.fullZoom === 1) {
+            } else if (slices.popup.fullZoomMode === "follow") {
                 if (slices.popup.resizeMode) {
                     resize(slices.popup.resizeMode);
                 } else {

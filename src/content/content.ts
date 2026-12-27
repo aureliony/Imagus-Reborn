@@ -215,7 +215,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
             4 - visible - dom.image is visible
         */
         state: null as unknown as number,
-        fullZoom: false,
+        fullZoomMode: "off",
+        isFullZoomDragging: false,
         /* gallery state
             0 - not initialized
             1 - ready, hidden
@@ -291,7 +292,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 sendCommand({
                     cmd: "to_frame",
                     state: popup.state,
-                    fullZoom: popup.fullZoom
+                    fullZoom: popup.fullZoomMode !== "off"
                 });
             }
         }
@@ -330,7 +331,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             cursor.HD_cursor(true);
             dom.box = dom.loader;
             dom.loader.style.backgroundColor = popup.palette[msg];
-            if (msg[0] !== "R" && popup.state !== 3 && !popup.fullZoom) {
+            if (msg[0] !== "R" && popup.state !== 3 && popup.fullZoomMode === "off") {
                 setState(3);
                 popup.loaderMessage = msg;
             }
@@ -414,7 +415,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             }
         }
 
-        if (popup.fullZoom) {
+        if (popup.fullZoomMode !== "off") {
             if (!dom.box) dom.box = dom.loader;
             if (msg === false) {
                 fullzoom.resize(popup.resizeMode || false);
@@ -689,7 +690,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 cmd: "to_frame",
                 frameId: payload.frameId,
                 state: popup.state,
-                fullZoom: popup.fullZoom
+                fullZoom: popup.fullZoomMode !== "off"
             });
         } else if (payload.cmd === "from_frame") {
             onIframeMessage(
@@ -1188,7 +1189,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         isVideo: () => events.methods.isVideo()
     });
 
-    extensionUi = createExtensionUi({ dom, media, popup }, win, doc);
+    extensionUi = createExtensionUi({ dom, media }, win, doc);
 
     mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, {
         cache: mediaCache,

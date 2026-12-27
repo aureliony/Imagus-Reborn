@@ -202,9 +202,12 @@ export interface DomRefs {
     message: HTMLElement | null;
 }
 
+export type FullZoomMode = "off" | "follow" | "pan";
+
 export interface PopupState {
     state: number;
-    fullZoom: number | boolean;
+    fullZoomMode: FullZoomMode;
+    isFullZoomDragging: boolean;
     galleryState: number;
     iFrame: boolean | undefined;
     hidePending: boolean;
@@ -265,6 +268,7 @@ export interface MediaPlaybackState {
     };
     playerIsPaused?: boolean;
     source?: unknown;
+    altM2?: unknown;
     extension: { iframe?: HTMLIFrameElement; [key: string]: unknown } | undefined;
 }
 

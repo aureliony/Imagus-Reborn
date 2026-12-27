@@ -174,7 +174,7 @@ export function createMediaActionHelpers(
         if (delta === 0) return;
         const isVideoPopup = slices.dom.media === slices.dom.videojs;
         if (isVideoPopup) setPlayerNaturalSize();
-        if (!slices.popup.fullZoom) {
+        if (slices.popup.fullZoomMode === "off") {
             show();
         } else if (isVideoPopup && delta % 180) {
             // a quarter turn reshapes a video's player, which keeps its zoom by swapping its size

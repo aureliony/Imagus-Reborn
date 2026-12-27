@@ -172,7 +172,11 @@ export function createShortcutMethods(
             if (shortcut.isModifier(e)) {
                 shortcutMethods.trackModifierTap(e);
                 if (slices.input.freezeOnKeyUp || slices.input.tempFreeze) return;
-                if (!e.repeat && slices.popup.fullZoom && (e.shiftKey || e.altKey || e.ctrlKey))
+                if (
+                    !e.repeat &&
+                    slices.popup.fullZoomMode !== "off" &&
+                    (e.shiftKey || e.altKey || e.ctrlKey)
+                )
                     onMouseMove(e as unknown as Event);
                 if (e.repeat || shortcut.key(e) !== cfg.hz.actTrigger) return;
                 if (slices.popup.hidePending && slices.popup.state < 3)
@@ -199,7 +203,7 @@ export function createShortcutMethods(
                 if (slices.input.freezeOnKeyUp) shortcutMethods.keyup_freeze();
             } else if (
                 slices.input.freeze === false &&
-                !slices.popup.fullZoom &&
+                slices.popup.fullZoomMode === "off" &&
                 slices.hover.lastScrollTarget instanceof HTMLElement
             ) {
                 mover({ target: slices.hover.lastScrollTarget });
@@ -217,7 +221,7 @@ export function createShortcutMethods(
                 pending: slices.popup.state < 3 && !!slices.popup.hidePending,
                 popup: slices.popup.state > 2 || !!slices.popup.loaderMessage,
                 visible: slices.popup.state === 4,
-                fullZm: !!slices.popup.fullZoom,
+                fullZm: slices.popup.fullZoomMode !== "off",
                 album: !!getLegacy(slices.hover.target, "albumId"),
                 video: isVideo(),
                 image: slices.dom.media === slices.dom.image,
@@ -385,7 +389,7 @@ export function createShortcutActions(
             hiResToggle({ shiftKey: true });
         },
         "view.fullZoom": function () {
-            if (slices.popup.fullZoom) fzDisable();
+            if (slices.popup.fullZoomMode !== "off") fzDisable();
             else fzEnable({ shiftKey: false });
         },
         "view.fullZoomOtherMode": function () {
@@ -485,7 +489,7 @@ export function createShortcutActions(
             setResizeMode(RESIZE_MODE.ZOOMLOCK, e);
         },
         "view.scaleUp": function () {
-            if (!slices.popup.fullZoom && slices.popup.state > 2) {
+            if (slices.popup.fullZoomMode === "off" && slices.popup.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
                 show();
             }

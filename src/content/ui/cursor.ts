@@ -21,7 +21,10 @@ export function createCursorMethods(
     slices: {
         dom: Pick<DomRefs, "cursorIndicator" | "popup" | "gallery">;
         hover: Pick<HoverState, "target" | "lastEvent" | "lastTargetStyle">;
-        popup: Pick<PopupState, "fullZoom" | "galleryState" | "state" | "loaderSize" | "x" | "y">;
+        popup: Pick<
+            PopupState,
+            "fullZoomMode" | "galleryState" | "state" | "loaderSize" | "x" | "y"
+        >;
     },
     win: Window,
     doc: Document,
@@ -97,7 +100,8 @@ export function createCursorMethods(
                 (activeEv?.target instanceof Element ? activeEv.target : null);
             const isTrgHover =
                 state === "zoom" ||
-                (!slices.popup.fullZoom && slices.hover.lastTargetStyle.cursor !== null);
+                (slices.popup.fullZoomMode === "off" &&
+                    slices.hover.lastTargetStyle.cursor !== null);
             if (
                 (!isTrgHover && slices.popup.state < 4) ||
                 (target && win.getComputedStyle(target)?.cursor === "none")
@@ -135,7 +139,7 @@ export function createCursorMethods(
                 }
             } else {
                 const scroll = shouldScroll(activeEv, target);
-                if (scroll === 0 && !slices.popup.fullZoom) {
+                if (scroll === 0 && slices.popup.fullZoomMode === "off") {
                     slices.dom.cursorIndicator.classList.remove("show");
                     return;
                 }
@@ -154,11 +158,11 @@ export function createCursorMethods(
                     slices.dom.cursorIndicator.classList.toggle("scroll-h", scroll === 2);
                     slices.dom.cursorIndicator.classList.toggle(
                         "zoom",
-                        scroll === 0 && !!slices.popup.fullZoom
+                        scroll === 0 && slices.popup.fullZoomMode !== "off"
                     );
                     slices.dom.cursorIndicator.classList.toggle(
                         "show",
-                        scroll > 0 || !!slices.popup.fullZoom
+                        scroll > 0 || slices.popup.fullZoomMode !== "off"
                     );
                 } else {
                     slices.dom.cursorIndicator.classList.remove("show");
