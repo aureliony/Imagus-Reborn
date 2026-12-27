@@ -2,7 +2,7 @@
 
 import { cfg } from "../../common/app.ts";
 import { normalizeMediaUrl } from "../runtime/utils.ts";
-import { targetMeta } from "../resolver/rule-host.ts";
+import { ensureTargetState, getTargetState } from "../resolver/rule-host.ts";
 import type { VideoJsPlayer, VideoSource, ViewerSlices } from "../../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
@@ -254,7 +254,7 @@ export function createVideoMethods(
                 slices.media.onVideojsReady = null;
                 if (!slices.dom.videojs || !slices.media.player) return;
                 slices.dom.media = slices.dom.videojs;
-                targetMeta.setSourceUrl(slices.dom.videojs, src);
+                ensureTargetState(slices.dom.videojs).sourceUrl = src;
                 const cleanUrl = src.split("#")[0];
                 slices.media.player._qualitySwitch = null;
                 slices.media.player._manualSources = sources;
@@ -345,7 +345,7 @@ export function createVideoMethods(
                     videojs,
                     qLevels,
                     (source: VideoSource) => {
-                        if (videojsEl) targetMeta.setSourceUrl(videojsEl, source.raw);
+                        if (videojsEl) ensureTargetState(videojsEl).sourceUrl = source.raw;
                     }
                 );
                 if (qualityBtnName) {
@@ -392,7 +392,7 @@ export function createVideoMethods(
                             player.loop(player.duration() < 60);
                         }
 
-                        const trackedMedia = targetMeta.getMediaElement(slices.hover.target);
+                        const trackedMedia = getTargetState(slices.hover.target)?.mediaElement;
                         const imgsMedia =
                             trackedMedia && typeof trackedMedia === "object"
                                 ? (trackedMedia as HTMLVideoElement)

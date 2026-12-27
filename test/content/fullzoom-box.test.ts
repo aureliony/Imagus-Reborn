@@ -34,17 +34,20 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
     const app = await import("../../src/common/app.ts");
     app.setCfg({ hz: { lockedZoom: 1 } } as never);
     const { createFullzoomMethods } = await import("../../src/content/media/fullzoom.ts");
+    const { ensureTargetState } = await import("../../src/content/resolver/rule-host.ts");
     const { createListenerScope } = await import("../../src/content/runtime/listener-scope.ts");
     const { RESIZE_MODE } = await import("../../src/content/runtime/utils.ts");
 
     let moved: unknown;
+    const target = {} as HTMLElement;
+    ensureTargetState(target).isSvg = true;
     const slices = {
         dom: {
             image: { src: "https://example.com/missing.svg" },
             media: { naturalWidth: 400, naturalHeight: 300 }
         },
         hover: {
-            target: { IMGS_SVG: true }
+            target
         },
         media: {},
         popup: {

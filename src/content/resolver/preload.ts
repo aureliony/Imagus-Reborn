@@ -2,7 +2,7 @@
 
 import { cfg } from "../../common/app.ts";
 import { SVG_RE } from "../runtime/utils.ts";
-import { targetMeta } from "./rule-host.ts";
+import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "./rule-host.ts";
 import type { HoverState, PopupState, TimerRegistry } from "../../types/viewer.ts";
 
 /**
@@ -33,7 +33,7 @@ export function createPreloadMethods(
     let domObserver: MutationObserver | null = null;
 
     function enqueueFromRoot(root: HTMLElement) {
-        if (!root || targetMeta.isPopupNode(root) || root.nodeType !== 1) return;
+        if (!root || Boolean(getTargetState(root)?.isPopup) || root.nodeType !== 1) return;
         const nodes: HTMLElement[] = [];
         if (root.matches?.(PRELOAD_SELECTOR)) {
             nodes.push(root);
@@ -56,7 +56,7 @@ export function createPreloadMethods(
         let src: unknown;
         let processAmount = 50;
         const onImgError = function (this: HTMLImageElement) {
-            const urls = targetMeta.getSourceUrls(this);
+            const urls = getTargetState(this)?.sourceUrls;
             const next = urls?.shift();
             if (next !== undefined) this.src = next.replace(/^#/, "");
             if (!urls?.length) this.onerror = null;
@@ -65,14 +65,14 @@ export function createPreloadMethods(
         while ((node = slices.hover.preloading?.shift())) {
             if (
                 (node.nodeName.toUpperCase() === "A" && node.childElementCount) ||
-                targetMeta.getRemainingSources(node) ||
-                targetMeta.getCandidates(node) ||
-                typeof targetMeta.getCaption(node) === "string" ||
-                targetMeta.getThumb(node)
+                getLegacy(node, "remaining") ||
+                getLegacy(node, "candidates") ||
+                typeof getLegacy(node, "caption") === "string" ||
+                getTargetState(node)?.thumb
             )
                 continue;
             if ((src = find(node))) {
-                targetMeta.setRemainingSources(node, src);
+                setLegacy(node, "remaining", src);
                 if (Array.isArray(src)) {
                     const img = new ImageCtor();
                     const urls: string[] = [];
@@ -81,7 +81,7 @@ export function createPreloadMethods(
                         if (cfg.hz.hiRes && src[index][0] === "#") urls.push(src[index].slice(1));
                         else if (src[index][0] !== "#") urls.push(src[index]);
                     }
-                    targetMeta.setSourceUrls(img, urls);
+                    ensureTargetState(img).sourceUrls = urls;
                     if (!urls.length) continue;
                     img.onerror = onImgError;
                     img.onerror(new Event("error"));

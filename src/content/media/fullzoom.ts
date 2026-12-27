@@ -2,7 +2,7 @@
 
 import { cfg, sendCommand } from "../../common/app.ts";
 import { RESIZE_MODE, pdsp } from "../runtime/utils.ts";
-import { targetMeta } from "../resolver/rule-host.ts";
+import { getTargetState } from "../resolver/rule-host.ts";
 import type { ListenerScope } from "../runtime/listener-scope.ts";
 import type {
     DBoxMetrics,
@@ -265,7 +265,7 @@ export function createFullzoomMethods(
             }
 
             if (
-                targetMeta.isPopupNode(targetHtml) ||
+                Boolean(getTargetState(targetHtml)?.isPopup) ||
                 (target && slices.dom.root?.shadowRoot?.contains(target)) ||
                 slices.dom.root === target
             )

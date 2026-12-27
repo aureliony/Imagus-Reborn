@@ -4,170 +4,110 @@ import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import type { AppConfig } from "../../types/config.ts";
 import type { DomRefs, HoverState, MediaCache, MediaPlaybackState } from "../../types/viewer.ts";
 
-/**
- * Legacy `IMGS_*` DOM expando surface required by upstream `sieve.json` rules
- * (non-`[EXT]` rules read/write `IMGS_album`, `IMGS_c`, `IMGS_c_resolved`,
- * `IMGS_caption`, `IMGS_ext_data`, `IMGS_fallback_zoom`, `IMGS_filename`, and
- * pass `IMGS_TRG` into `this.find(...)`, including asynchronously after `res`
- * returns). Keeping the real DOM element as the backing store avoids fragile
- * sync bridges and DOM `Proxy` identity bugs while confining all `IMGS_*`
- * property names to this module.
- */
 interface LegacyTargetElement extends HTMLElement {
-    IMGS_?: boolean;
     IMGS_c?: boolean | string | string[];
     IMGS_c_resolved?: unknown;
     IMGS_album?: string;
-    IMGS_album_idx?: number;
-    IMGS_HD?: boolean;
-    IMGS_HD_stack?: unknown;
-    IMGS_SVG?: boolean;
     IMGS_caption?: string;
-    IMGS_thumb?: unknown;
-    IMGS_thumb_ok?: unknown;
     IMGS_filename?: string;
-    IMGS_src?: string;
-    IMGS_src_arr?: string[];
-    IMGS_MEDIA?: Element | boolean | { src?: string };
-    IMGS_title?: string;
-    IMGS_ext?: ParsedExtensionCaption;
     IMGS_ext_data?: unknown;
     IMGS_fallback_zoom?: unknown;
-    IMGS_nohistory?: boolean;
-    IMGS_loop_count?: number;
-    IMGS_overflowParent?: HTMLElement;
-    IMGS_m_over?: boolean;
     IMGS_TRG?: HTMLElement;
 }
 
+const LEGACY_KEYS = {
+    albumId: "IMGS_album",
+    candidates: "IMGS_c",
+    remaining: "IMGS_c_resolved",
+    caption: "IMGS_caption",
+    filename: "IMGS_filename",
+    extData: "IMGS_ext_data",
+    fallbackZoom: "IMGS_fallback_zoom",
+    originalTarget: "IMGS_TRG"
+} as const;
+
+export type LegacyField = keyof typeof LEGACY_KEYS;
+
+export interface TargetState {
+    isPopup?: boolean;
+    hoverBound?: boolean;
+    albumIndex?: number;
+    isHd?: boolean;
+    hdToggleSources?: unknown;
+    isSvg?: boolean;
+    thumb?: unknown;
+    thumbOk?: unknown;
+    sourceUrl?: string;
+    sourceUrls?: string[];
+    mediaElement?: Element | boolean | { src?: string };
+    savedTitle?: string;
+    extensionMeta?: ParsedExtensionCaption;
+    skipHistory?: boolean;
+    loopCount?: number;
+    overflowParent?: HTMLElement;
+}
+
 type MaybeElement = HTMLElement | Element | EventTarget | null | undefined;
+
+const targetStates = new WeakMap<object, TargetState>();
 
 function asLegacy(el: MaybeElement): LegacyTargetElement | null | undefined {
     return el as LegacyTargetElement | null | undefined;
 }
 
-function setOrDelete<K extends keyof LegacyTargetElement>(
+export function getTargetState(el: MaybeElement): TargetState | undefined {
+    return el && typeof el === "object" ? targetStates.get(el) : undefined;
+}
+
+export function ensureTargetState(el: MaybeElement): TargetState {
+    const existing = getTargetState(el);
+    if (existing) return existing;
+    const state: TargetState = {};
+    if (el && typeof el === "object") targetStates.set(el, state);
+    return state;
+}
+
+export function getLegacy<K extends LegacyField>(
     el: MaybeElement,
-    key: K,
-    value: LegacyTargetElement[K] | undefined
+    field: K
+): LegacyTargetElement[(typeof LEGACY_KEYS)[K]] | undefined {
+    return asLegacy(el)?.[LEGACY_KEYS[field]];
+}
+
+export function setLegacy<K extends Exclude<LegacyField, "extData">>(
+    el: MaybeElement,
+    field: K,
+    value: LegacyTargetElement[(typeof LEGACY_KEYS)[K]] | undefined
 ): void {
     const legacy = asLegacy(el);
     if (!legacy) return;
+    const key = LEGACY_KEYS[field];
     if (value === undefined) delete legacy[key];
     else legacy[key] = value;
 }
 
-export const targetMeta = {
-    isPopupNode: (el: MaybeElement): boolean => Boolean(asLegacy(el)?.IMGS_),
-    markPopupNode: (el: MaybeElement): void => setOrDelete(el, "IMGS_", true),
-
-    getCandidates: (el: MaybeElement) => asLegacy(el)?.IMGS_c,
-    setCandidates: (el: MaybeElement, value: boolean | string | string[] | undefined) =>
-        setOrDelete(el, "IMGS_c", value),
-
-    getRemainingSources: (el: MaybeElement) => asLegacy(el)?.IMGS_c_resolved,
-    setRemainingSources: (el: MaybeElement, value: unknown) =>
-        setOrDelete(el, "IMGS_c_resolved", value),
-
-    getAlbumId: (el: MaybeElement) => asLegacy(el)?.IMGS_album,
-    setAlbumId: (el: MaybeElement, value: string | undefined) =>
-        setOrDelete(el, "IMGS_album", value),
-
-    getAlbumIndex: (el: MaybeElement) => asLegacy(el)?.IMGS_album_idx,
-    setAlbumIndex: (el: MaybeElement, value: number | undefined) =>
-        setOrDelete(el, "IMGS_album_idx", value),
-
-    isHd: (el: MaybeElement) => asLegacy(el)?.IMGS_HD,
-    setHd: (el: MaybeElement, value: boolean | undefined) => setOrDelete(el, "IMGS_HD", value),
-
-    getHdToggleSources: (el: MaybeElement) => asLegacy(el)?.IMGS_HD_stack,
-    setHdToggleSources: (el: MaybeElement, value: unknown) =>
-        setOrDelete(el, "IMGS_HD_stack", value),
-
-    isSvg: (el: MaybeElement) => asLegacy(el)?.IMGS_SVG,
-    setSvg: (el: MaybeElement, value: boolean | undefined) => setOrDelete(el, "IMGS_SVG", value),
-
-    getCaption: (el: MaybeElement) => asLegacy(el)?.IMGS_caption,
-    setCaption: (el: MaybeElement, value: string | undefined) =>
-        setOrDelete(el, "IMGS_caption", value),
-
-    getThumb: (el: MaybeElement) => asLegacy(el)?.IMGS_thumb,
-    setThumb: (el: MaybeElement, value: unknown) => setOrDelete(el, "IMGS_thumb", value),
-
-    isThumbOk: (el: MaybeElement) => asLegacy(el)?.IMGS_thumb_ok,
-    setThumbOk: (el: MaybeElement, value: unknown) => setOrDelete(el, "IMGS_thumb_ok", value),
-
-    getFilename: (el: MaybeElement) => asLegacy(el)?.IMGS_filename,
-    setFilename: (el: MaybeElement, value: string | undefined) =>
-        setOrDelete(el, "IMGS_filename", value),
-
-    getSourceUrl: (el: MaybeElement) => asLegacy(el)?.IMGS_src,
-    setSourceUrl: (el: MaybeElement, value: string | undefined) =>
-        setOrDelete(el, "IMGS_src", value),
-
-    getSourceUrls: (el: MaybeElement) => asLegacy(el)?.IMGS_src_arr,
-    setSourceUrls: (el: MaybeElement, value: string[] | undefined) =>
-        setOrDelete(el, "IMGS_src_arr", value),
-
-    getMediaElement: (el: MaybeElement) => asLegacy(el)?.IMGS_MEDIA,
-    setMediaElement: (el: MaybeElement, value: Element | boolean | { src?: string } | undefined) =>
-        setOrDelete(el, "IMGS_MEDIA", value),
-
-    getSavedTitle: (el: MaybeElement) => asLegacy(el)?.IMGS_title,
-    setSavedTitle: (el: MaybeElement, value: string | undefined) =>
-        setOrDelete(el, "IMGS_title", value),
-
-    getExtensionMeta: (el: MaybeElement) => asLegacy(el)?.IMGS_ext,
-    setExtensionMeta: (el: MaybeElement, value: ParsedExtensionCaption | undefined) =>
-        setOrDelete(el, "IMGS_ext", value),
-
-    getExtensionData: (el: MaybeElement) => asLegacy(el)?.IMGS_ext_data,
-    setExtensionData: (el: MaybeElement, value: unknown) => setOrDelete(el, "IMGS_ext_data", value),
-
-    getFallbackZoom: (el: MaybeElement) => asLegacy(el)?.IMGS_fallback_zoom,
-    setFallbackZoom: (el: MaybeElement, value: unknown) =>
-        setOrDelete(el, "IMGS_fallback_zoom", value),
-
-    shouldSkipHistory: (el: MaybeElement) => asLegacy(el)?.IMGS_nohistory,
-    setSkipHistory: (el: MaybeElement, value: boolean | undefined) =>
-        setOrDelete(el, "IMGS_nohistory", value),
-
-    getLoopCount: (el: MaybeElement) => asLegacy(el)?.IMGS_loop_count,
-    setLoopCount: (el: MaybeElement, value: number | undefined) =>
-        setOrDelete(el, "IMGS_loop_count", value),
-
-    getOverflowParent: (el: MaybeElement) => asLegacy(el)?.IMGS_overflowParent,
-    setOverflowParent: (el: MaybeElement, value: HTMLElement | undefined) =>
-        setOrDelete(el, "IMGS_overflowParent", value),
-
-    isHoverBound: (el: MaybeElement) => asLegacy(el)?.IMGS_m_over,
-    setHoverBound: (el: MaybeElement, value: boolean | undefined) =>
-        setOrDelete(el, "IMGS_m_over", value),
-
-    getOriginalTarget: (el: MaybeElement) => asLegacy(el)?.IMGS_TRG,
-    setOriginalTarget: (el: MaybeElement, value: HTMLElement | undefined) =>
-        setOrDelete(el, "IMGS_TRG", value),
-
-    clearResolvedState(el: MaybeElement, keepAlbum?: boolean): void {
-        const legacy = asLegacy(el);
-        if (!legacy) return;
-        delete legacy.IMGS_c;
-        delete legacy.IMGS_c_resolved;
-        delete legacy.IMGS_thumb;
-        delete legacy.IMGS_thumb_ok;
-        delete legacy.IMGS_SVG;
-        delete legacy.IMGS_HD;
-        delete legacy.IMGS_HD_stack;
-        delete legacy.IMGS_fallback_zoom;
-        delete legacy.IMGS_ext;
-        if (!keepAlbum) delete legacy.IMGS_album;
+export function clearResolvedState(el: MaybeElement, keepAlbum?: boolean): void {
+    const state = getTargetState(el);
+    if (state) {
+        delete state.thumb;
+        delete state.thumbOk;
+        delete state.isSvg;
+        delete state.isHd;
+        delete state.hdToggleSources;
+        delete state.extensionMeta;
     }
-};
+    const legacy = asLegacy(el);
+    if (!legacy) return;
+    delete legacy.IMGS_c;
+    delete legacy.IMGS_c_resolved;
+    delete legacy.IMGS_fallback_zoom;
+    if (!keepAlbum) delete legacy.IMGS_album;
+}
 
 /**
- * Legacy `cfg` view injected lexically into compiled sieve rules so rules
- * reading `cfg.hz.{hiRes,capWH,capText}` or `cfg.sieve` (`off`, `img`) stay
- * decoupled from internal config layout.
+ * Legacy `cfg` view injected lexically into compiled sieve rules (required
+ * because `cfg` lives inside the IIFE bundle, not on `globalThis`) so rules
+ * only see `cfg.hz.{hiRes,capWH,capText}` and `cfg.sieve` (`off`, `img`).
  */
 export interface LegacyRuleConfig {
     readonly hz: {
@@ -179,6 +119,9 @@ export interface LegacyRuleConfig {
 }
 
 export function createRuleConfigView(getConfig: () => AppConfig | undefined): LegacyRuleConfig {
+    let cachedRaw: AppConfig["sieve"] | undefined;
+    let cachedSieve: ReadonlyArray<{ off?: number | boolean; img?: RegExp | string }> = [];
+
     return {
         hz: {
             get hiRes() {
@@ -193,30 +136,16 @@ export function createRuleConfigView(getConfig: () => AppConfig | undefined): Le
         },
         get sieve() {
             const raw = getConfig()?.sieve;
+            if (raw === cachedRaw) return cachedSieve;
+            cachedRaw = raw;
             const list = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
-            return list.map((rule) => ({
+            cachedSieve = list.map((rule) => ({
                 off: rule.off as number | boolean | undefined,
                 img: rule.img
             }));
+            return cachedSieve;
         }
     };
-}
-
-export function normalizeLegacyFindTarget(target: unknown): unknown {
-    if (!target || typeof target !== "object" || !("IMGS_TRG" in target)) {
-        return target;
-    }
-    const legacy = target as {
-        IMGS_TRG?: HTMLElement;
-        IMGS_loop_count?: number;
-        [key: string]: unknown;
-    };
-    const normalized: Record<string, unknown> = { ...legacy };
-    // Preserve `IMGS_TRG` on the synthetic target because `.url` rules (e.g. VK,
-    // YouTube) read `this.node.IMGS_TRG` when invoked from `resolver.find`.
-    if (legacy.IMGS_TRG !== undefined) normalized.target = legacy.IMGS_TRG;
-    if (legacy.IMGS_loop_count !== undefined) normalized.loopCount = legacy.IMGS_loop_count;
-    return normalized;
 }
 
 /**
@@ -284,8 +213,7 @@ export function createRuleHost(
             slices.media.extension = v;
         },
         stack: slices.cache.asLegacyStack(),
-        find: (target?: unknown, ...rest: unknown[]) =>
-            actions.find(normalizeLegacyFindTarget(target), ...rest),
+        find: (...args: unknown[]) => actions.find(...args),
         album: (...args: unknown[]) => actions.album(...args),
         show: (...args: unknown[]) => actions.show(...args),
         set: (...args: unknown[]) => actions.set(...args),

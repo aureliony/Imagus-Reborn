@@ -15,7 +15,13 @@ import {
     resetAllNodes,
     resetNode
 } from "./resolver-dom.ts";
-import { createRuleConfigView, targetMeta } from "./rule-host.ts";
+import {
+    createRuleConfigView,
+    ensureTargetState,
+    getLegacy,
+    getTargetState,
+    setLegacy
+} from "./rule-host.ts";
 import type { ExtractedImages, ResolverSieveRule, ResolverTarget } from "./resolver-dom.ts";
 import type { MediaCache, TimerRegistry, ViewerSlices } from "../../types/viewer.ts";
 
@@ -139,7 +145,7 @@ export function createResolverMethods(
         ) {
             let ret: unknown;
             if (resolverMethods.toFunction(rule, "to") === false) return 1;
-            const original = trg.target || targetMeta.getOriginalTarget(trg);
+            const original = getLegacy(trg, "originalTarget");
             if (original) trg = original as ResolverTarget;
             http = http.slice(0, http.length - addr.length);
             if (Array.isArray(rule.to)) {
@@ -204,8 +210,8 @@ export function createResolverMethods(
             trg: ResolverTarget,
             nowait?: boolean
         ) {
-            if (!trg || targetMeta.getCandidates(trg)) return false;
-            const existingRemaining = targetMeta.getRemainingSources(trg);
+            if (!trg || getLegacy(trg, "candidates")) return false;
+            const existingRemaining = getLegacy(trg, "remaining");
             if (
                 existingRemaining &&
                 typeof (existingRemaining as { URL?: unknown }).URL !== "string"
@@ -213,7 +219,7 @@ export function createResolverMethods(
                 return false;
             URL = URL.replace(HASH_RE, "");
             if (cache.hasAlbum(URL)) {
-                targetMeta.setAlbumId(trg, URL);
+                setLegacy(trg, "albumId", URL);
                 const album = cache.getAlbum(URL)!;
                 const entry = album[album[0]];
                 return Array.isArray(entry) ? entry[0] : entry;
@@ -259,7 +265,7 @@ export function createResolverMethods(
             )
                 nowait = true;
             if (!slices.hover.resolveDelay) timers.clear("resolver");
-            targetMeta.setRemainingSources(trg, { URL: URL, params: params });
+            setLegacy(trg, "remaining", { URL: URL, params: params });
             timers.setTimeout(
                 "resolver",
                 function () {
@@ -348,11 +354,10 @@ export function createResolverMethods(
                                 )
                                     imgs = resolverMethods.getImages(el);
                             }
-                            const mediaTarget = (trg.target ||
-                                targetMeta.getOriginalTarget(trg) ||
+                            const mediaTarget = (getLegacy(trg, "originalTarget") ||
                                 trg) as ResolverTarget;
                             if (mediaTarget.nodeType === 1) {
-                                targetMeta.setMediaElement(mediaTarget, el);
+                                ensureTargetState(mediaTarget).mediaElement = el;
                             }
                             break;
                         }
@@ -449,9 +454,7 @@ export function createResolverMethods(
                                 loop_param: tmp_el ? "img" : "link",
                                 skip_resolve: ret === ""
                             },
-                            (trg.target ||
-                                targetMeta.getOriginalTarget(trg) ||
-                                trg) as ResolverTarget
+                            (getLegacy(trg, "originalTarget") || trg) as ResolverTarget
                         );
                     } else
                         ret = resolverMethods.replace(
@@ -539,9 +542,7 @@ export function createResolverMethods(
                                         loop_param: "img",
                                         skip_resolve: ret === ""
                                     },
-                                    (trg.target ||
-                                        targetMeta.getOriginalTarget(trg) ||
-                                        trg) as ResolverTarget
+                                    (getLegacy(trg, "originalTarget") || trg) as ResolverTarget
                                 );
                             } else
                                 ret = resolverMethods.replace(rule, urlMatch, origUrl, "img", trg);
@@ -549,7 +550,7 @@ export function createResolverMethods(
                             else if (ret === 2) return false;
                             if (trg.nodeType === 1) {
                                 attrModNode = trg;
-                                if (cfg.hz.history) targetMeta.setSkipHistory(trg, true);
+                                if (cfg.hz.history) ensureTargetState(trg).skipHistory = true;
                             }
                             break;
                         }
@@ -568,25 +569,19 @@ export function createResolverMethods(
                 typeof ret === "string" &&
                 rule.loop & (use_img ? 2 : 1)
             ) {
-                const loopCount = trg.loopCount ?? targetMeta.getLoopCount(trg) ?? 0;
+                const loopCount = getTargetState(trg)?.loopCount ?? 0;
                 if ((trg.nodeType !== 1 && ret === trg.href) || loopCount > 5) return false;
                 const prevRet = ret;
                 rule = prevRet;
-                const nextOriginal = (trg.target ||
-                    targetMeta.getOriginalTarget(trg) ||
-                    trg) as HTMLElement;
-                const nextTarget = {
-                    href: prevRet,
-                    target: nextOriginal,
-                    loopCount: 1 + loopCount
-                } as unknown as ResolverTarget;
-                targetMeta.setOriginalTarget(nextTarget, nextOriginal);
-                targetMeta.setLoopCount(nextTarget, 1 + loopCount);
+                const nextOriginal = (getLegacy(trg, "originalTarget") || trg) as HTMLElement;
+                const nextTarget = { href: prevRet } as unknown as ResolverTarget;
+                setLegacy(nextTarget, "originalTarget", nextOriginal);
+                ensureTargetState(nextTarget).loopCount = 1 + loopCount;
                 ret = resolverMethods.find(nextTarget);
                 if (ret) ret = Array.isArray(ret) ? ret.concat(prevRet) : [ret, prevRet];
                 else if (ret !== null) ret = prevRet;
             }
-            if (tmp_el === true) targetMeta.setFallbackZoom(trg, resolvedHref || n?.href);
+            if (tmp_el === true) setLegacy(trg, "fallbackZoom", resolvedHref || n?.href);
             if (ret && (typeof ret === "string" || Array.isArray(ret))) {
                 const protoRx = /^https?:\/\//;
                 const urls: [string | undefined, string | false | undefined] = [
@@ -603,14 +598,14 @@ export function createResolverMethods(
                     urls[0],
                     urls[1],
                     tmp_el,
-                    targetMeta.getFallbackZoom(trg)
+                    getLegacy(trg, "fallbackZoom")
                 );
                 tmp_el = deduped.fallbackFlag;
                 if (deduped.aborted) {
                     use_img = false;
                 }
                 if (deduped.clearFallbackZoom) {
-                    targetMeta.setFallbackZoom(trg, undefined);
+                    setLegacy(trg, "fallbackZoom", undefined);
                 }
                 ret = deduped.result;
             }
@@ -631,30 +626,32 @@ export function createResolverMethods(
                     hasChosenSrc: Boolean(chosenSrc),
                     isEnlargeable
                 });
-                const prevFallback = targetMeta.getFallbackZoom(trg);
+                const prevFallback = getLegacy(trg, "fallbackZoom");
                 if (overflow.overflowParent) {
-                    targetMeta.setOverflowParent(trg, overflow.overflowParent);
+                    ensureTargetState(trg).overflowParent = overflow.overflowParent;
                 } else if (overflow.useFallback) {
                     chosenSrc = trg.currentSrc || trg.src || null;
-                    targetMeta.setFallbackZoom(
+                    setLegacy(
                         trg,
+                        "fallbackZoom",
                         prevFallback ? [prevFallback, chosenSrc] : chosenSrc
                     );
                 }
                 if (!chosenSrc) break imgFallbackCheck;
                 attrModNode = trg;
                 if (typeof ret === "object") {
-                    const currentFallback = targetMeta.getFallbackZoom(trg);
+                    const currentFallback = getLegacy(trg, "fallbackZoom");
                     if (currentFallback !== chosenSrc)
-                        targetMeta.setFallbackZoom(
+                        setLegacy(
                             trg,
+                            "fallbackZoom",
                             currentFallback ? [currentFallback, chosenSrc] : chosenSrc
                         );
                 } else if (ret) {
                     if (ret !== chosenSrc) ret = [ret, chosenSrc];
                 } else {
                     ret = chosenSrc;
-                    if (cfg.hz.history) targetMeta.setSkipHistory(trg, true);
+                    if (cfg.hz.history) ensureTargetState(trg).skipHistory = true;
                 }
             }
             if (!ret && ret !== null) {
@@ -662,9 +659,9 @@ export function createResolverMethods(
                 return ret;
             }
             if (use_img && imgs) {
-                if (use_img === 2) targetMeta.setThumbOk(trg, true);
-                targetMeta.setThumb(trg, imgs);
-            } else if (use_img === 3) targetMeta.setThumb(trg, true);
+                if (use_img === 2) ensureTargetState(trg).thumbOk = true;
+                ensureTargetState(trg).thumb = imgs;
+            } else if (use_img === 3) ensureTargetState(trg).thumb = true;
             extractCaption(trg, n, imgs, { isDisabled, prepareCaption });
             if (attrModNode) resolverMethods.listen_attr_changes(attrModNode);
             return ret;
@@ -720,27 +717,27 @@ function extractCaption(
     let cursor: ResolverTarget | null = trg;
     let depth = 0;
     do {
-        const cursorCaption = targetMeta.getCaption(cursor);
+        const cursorCaption = getLegacy(cursor, "caption");
         if (
             cursorCaption ||
             (cursor.title && (!trg.hasAttribute("src") || trg.src !== cursor.title))
         ) {
-            targetMeta.setCaption(trg, cursorCaption || cursor.title);
+            setLegacy(trg, "caption", cursorCaption || cursor.title);
         }
         if (depth === 0 && (isDisabled() || cfg.hz.actTrigger === "0")) trg.title = "";
-        if (targetMeta.getCaption(trg)) break;
+        if (getLegacy(trg, "caption")) break;
     } while (
         ++depth <= 5 &&
         (cursor = cursor.parentNode as ResolverTarget | null) &&
         cursor.nodeType === 1
     );
 
-    if (!targetMeta.getCaption(trg)) {
-        if (trg.alt && trg.alt !== trg.src && trg.alt !== imgs) targetMeta.setCaption(trg, trg.alt);
-        else if (typeof fallbackLinkText === "string") targetMeta.setCaption(trg, fallbackLinkText);
+    if (!getLegacy(trg, "caption")) {
+        if (trg.alt && trg.alt !== trg.src && trg.alt !== imgs) setLegacy(trg, "caption", trg.alt);
+        else if (typeof fallbackLinkText === "string") setLegacy(trg, "caption", fallbackLinkText);
     }
-    const caption = targetMeta.getCaption(trg);
+    const caption = getLegacy(trg, "caption");
     if (!caption) return;
-    if (caption === trg.href) targetMeta.setCaption(trg, undefined);
+    if (caption === trg.href) setLegacy(trg, "caption", undefined);
     else prepareCaption(trg, caption);
 }

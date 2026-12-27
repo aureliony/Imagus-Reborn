@@ -4,7 +4,7 @@ import { shortcut, cfg, sendCommand } from "../../common/app.ts";
 import * as Keybindings from "../../common/keybindings.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
 import { createListenerScope } from "./listener-scope.ts";
-import { targetMeta } from "../resolver/rule-host.ts";
+import { getLegacy } from "../resolver/rule-host.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 import type { KeyboardLikeEvent } from "../../types/config.ts";
 import type { AlbumList, MediaCache, ViewerSlices } from "../../types/viewer.ts";
@@ -179,7 +179,7 @@ export function createShortcutMethods(
                     else
                         load(
                             slices.media.source === null
-                                ? targetMeta.getRemainingSources(slices.hover.target)
+                                ? getLegacy(slices.hover.target, "remaining")
                                 : slices.media.source
                         );
                 enableUntilPageReload();
@@ -217,7 +217,7 @@ export function createShortcutMethods(
                 popup: slices.popup.state > 2 || !!slices.popup.loaderMessage,
                 visible: slices.popup.state === 4,
                 fullZm: !!slices.popup.fullZoom,
-                album: !!targetMeta.getAlbumId(slices.hover.target),
+                album: !!getLegacy(slices.hover.target, "albumId"),
                 video: isVideo(),
                 image: slices.dom.media === slices.dom.image,
                 singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
@@ -436,7 +436,7 @@ export function createShortcutActions(
             album(false, true);
         },
         "album.jump": function () {
-            const albumData = cache.getAlbum(targetMeta.getAlbumId(slices.hover.target)) as
+            const albumData = cache.getAlbum(getLegacy(slices.hover.target, "albumId")) as
                 | (AlbumList & { search?: string })
                 | undefined;
             if (!albumData) return;

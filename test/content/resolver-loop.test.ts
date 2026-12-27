@@ -13,6 +13,7 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     } as never);
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
+    const { ensureTargetState } = await import("../../src/content/resolver/rule-host.ts");
     const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
     const slices = {
@@ -44,7 +45,9 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     });
 
     assert.doesNotThrow(() => {
-        find({ href: "https://example.com/step1", IMGS_TRG: {}, IMGS_loop_count: 1 } as never);
+        const syntheticTarget = { href: "https://example.com/step1", IMGS_TRG: {} };
+        ensureTargetState(syntheticTarget as unknown as HTMLElement).loopCount = 1;
+        find(syntheticTarget as never);
     });
 });
 
@@ -179,6 +182,7 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
     } as never);
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
+    const { getTargetState } = await import("../../src/content/resolver/rule-host.ts");
     const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
 
@@ -233,13 +237,14 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
     assert.equal(find(overlay as never, 50, 50), "https://cdn.example/beta.jpg");
     assert.equal(overlay.href, undefined);
 
-    // Resolving postA while hover.target is postB must attach IMGS_MEDIA to postA, not postB
+    // Resolving postA while hover.target is postB must attach mediaElement to postA, not postB
     const postA = new FakeHTMLElement("a", "https://feed.example/post/alpha");
     const postB = new FakeHTMLElement("a", "https://feed.example/post/beta");
     const imgA = new FakeHTMLElement("img", undefined, "https://cdn.example/alpha.jpg");
     slices.hover.target = postB;
     elsAtPoint = [imgA];
     find(postA as never, 10, 10);
-    assert.equal((postA as unknown as Record<string, unknown>).IMGS_MEDIA, imgA);
-    assert.equal((postB as unknown as Record<string, unknown>).IMGS_MEDIA, undefined);
+    assert.equal(getTargetState(postA as unknown as HTMLElement)?.mediaElement, imgA);
+    assert.equal(getTargetState(postB as unknown as HTMLElement)?.mediaElement, undefined);
+    assert.equal("IMGS_MEDIA" in postA, false);
 });

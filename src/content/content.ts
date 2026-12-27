@@ -50,7 +50,9 @@ import {
     createRuleHost,
     createRulePlatformGlobal,
     createRulePortShim,
-    targetMeta
+    ensureTargetState,
+    getLegacy,
+    setLegacy
 } from "./resolver/rule-host.ts";
 import type { RulePortShim } from "./resolver/rule-host.ts";
 import { createListenerScope } from "./runtime/listener-scope.ts";
@@ -386,9 +388,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (cfg.hz.fzDefault && !popup.fullZoomDefaultSuspended && popup.state === 4) {
                 win.requestAnimationFrame(() => fullzoom.fzEnable());
             }
-            dom.popup?.classList.toggle("album", !!targetMeta.getAlbumId(hover.target));
+            dom.popup?.classList.toggle("album", !!getLegacy(hover.target, "albumId"));
             if (hover.target?.title) {
-                targetMeta.setSavedTitle(hover.target, hover.target.title);
+                ensureTargetState(hover.target).savedTitle = hover.target.title;
                 hover.target.title = "";
             }
         }
@@ -529,7 +531,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if (trg !== hover.target) return;
 
                     if (dom.media?.filename && trg) {
-                        targetMeta.setFilename(trg, dom.media.filename);
+                        setLegacy(trg, "filename", dom.media.filename);
                     }
                 } catch (ex: unknown) {
                     const errMsg = ex instanceof Error ? ex.message : String(ex);
@@ -549,7 +551,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 if (isExtensionUrl(payload.m) || isExtensionUrl(mObj?.loop)) {
                     // Handle imagus://extension natively so the legacy [EXT] rule never executes.
                     payload.noloop = true;
-                    const extData = targetMeta.getExtensionData(trg);
+                    const extData = getLegacy(trg, "extData");
                     if (Array.isArray(extData)) {
                         payload.m = extData;
                     } else {
@@ -579,7 +581,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         });
                         if (mArr.length > 1) {
                             const albumUrl = payload.params.url as string;
-                            targetMeta.setAlbumId(trg, albumUrl);
+                            setLegacy(trg, "albumId", albumUrl);
                             if (mediaCache.hasAlbum(albumUrl)) {
                                 const album = mediaCache.getAlbum(albumUrl)!;
                                 payload.m = album[album[0]];
@@ -602,21 +604,21 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     const rawCaption = entry[1];
                     const resolvedSrc = resolvedExt ? resolvedExt.entry[0] : entry[0];
                     if (cfg.hz.capText && resolvedSrc) {
-                        const savedCaption = targetMeta.getCaption(trg);
+                        const savedCaption = getLegacy(trg, "caption");
                         if (rawCaption) caption.prepareCaption(trg, rawCaption);
                         else if (/* cfg.hz.capLinkText && */ savedCaption) entry[1] = savedCaption;
                     } else if (resolvedSrc && rawCaption) {
                         caption.prepareCaption(trg, rawCaption);
                     }
                     if (entry[3]) {
-                        targetMeta.setFilename(trg, entry[3] as string);
+                        setLegacy(trg, "filename", entry[3] as string);
                     }
                     payload.m = resolvedSrc;
                 } else payload.m = null;
             } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
                 payload.m = false;
             if (payload.m) {
-                const trgAlbumId = targetMeta.getAlbumId(trg);
+                const trgAlbumId = getLegacy(trg, "albumId");
                 if (
                     !payload.noloop &&
                     !trgAlbumId &&
@@ -626,8 +628,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                             rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
                 ) {
                     if (!payload.return_url && trg !== hover.target) return;
-                    const loopTarget = { href: payload.m, target: trg };
-                    targetMeta.setOriginalTarget(loopTarget as unknown as HTMLElement, trg);
+                    const loopTarget = { href: payload.m };
+                    setLegacy(loopTarget as unknown as HTMLElement, "originalTarget", trg);
                     payload.m = withRuleTarget(trg, () => hostFind(loopTarget));
                     if (payload.m === null || payload.m === 1) return payload.m;
                     else if (payload.m === false) {
@@ -641,22 +643,22 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     else hostSet(payload.m);
                 else {
                     if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
-                    targetMeta.setRemainingSources(trg, payload.m);
+                    setLegacy(trg, "remaining", payload.m);
                 }
             } else if (payload.return_url) {
-                if (hover.target) targetMeta.setRemainingSources(hover.target, undefined);
+                if (hover.target) setLegacy(hover.target, "remaining", undefined);
                 return payload.m;
             } else if (trg === hover.target) {
-                const fallbackZoom = targetMeta.getFallbackZoom(trg);
+                const fallbackZoom = getLegacy(trg, "fallbackZoom");
                 if (fallbackZoom) {
                     hostSet(fallbackZoom);
-                    targetMeta.setFallbackZoom(trg, undefined);
+                    setLegacy(trg, "fallbackZoom", undefined);
                     return;
                 }
                 if (payload.m === false) {
                     events.methods.onMouseOver({ relatedTarget: trg } as never);
-                    targetMeta.setCandidates(trg, true);
-                    targetMeta.setRemainingSources(trg, undefined);
+                    setLegacy(trg, "candidates", true);
+                    setLegacy(trg, "remaining", undefined);
                 } else show("R_res");
             }
         } else if (payload.cmd === "reinit") {
@@ -788,7 +790,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 shortcuts.loadKeymap();
                 const pageLoaded = function () {
                     doc.removeEventListener("DOMContentLoaded", pageLoaded);
-                    if (doc.body) targetMeta.setCandidates(doc.body, true);
+                    if (doc.body) setLegacy(doc.body, "candidates", true);
                     if (cfg.hz.preload === 3) preload.preload();
                     domShell.create();
                 };

@@ -1,7 +1,7 @@
 "use strict";
 
 import { checkBG } from "../runtime/utils.ts";
-import { targetMeta } from "./rule-host.ts";
+import { clearResolvedState, getLegacy } from "./rule-host.ts";
 
 export type ResolverSieveRule = Record<string, unknown> & {
     id?: string | number;
@@ -30,8 +30,6 @@ export type ResolverTarget = HTMLElement & {
     title?: string;
     naturalWidth?: number;
     naturalHeight?: number;
-    target?: ResolverTarget;
-    loopCount?: number;
     attributes?: NamedNodeMap & { src?: Attr };
     childElementCount?: number;
     firstElementChild?: ResolverTarget | null;
@@ -66,14 +64,14 @@ export function getBgUrl(str: string): string | undefined {
 
 export function resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void {
     if (!node) return;
-    targetMeta.clearResolvedState(node, keepAlbum);
+    clearResolvedState(node, keepAlbum);
     if (node.localName !== "a") return;
     const childNodes = node.querySelectorAll<HTMLElement>(
         'img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
     );
     if (childNodes.length) {
         childNodes.forEach(function (el) {
-            if (targetMeta.getCandidates(el)) resetNode(el);
+            if (getLegacy(el, "candidates")) resetNode(el);
         });
     }
 }
@@ -83,10 +81,7 @@ export function resetAllNodes(doc: Document): void {
         'a, img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
     );
     nodes.forEach(function (el) {
-        if (
-            targetMeta.getCandidates(el) !== undefined ||
-            targetMeta.getRemainingSources(el) !== undefined
-        ) {
+        if (getLegacy(el, "candidates") !== undefined || getLegacy(el, "remaining") !== undefined) {
             resetNode(el);
         }
     });

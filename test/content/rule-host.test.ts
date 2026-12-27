@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMediaCache } from "../../src/content/runtime/cache.ts";
 import {
+    clearResolvedState,
     createRuleConfigView,
     createRuleHost,
     createRulePlatformGlobal,
     createRulePortShim,
-    normalizeLegacyFindTarget,
-    targetMeta
+    ensureTargetState,
+    getLegacy,
+    getTargetState,
+    setLegacy
 } from "../../src/content/resolver/rule-host.ts";
 
 function makeViewer() {
@@ -196,70 +199,65 @@ test("createRulePlatformGlobal requires both Firefox and content.XMLHttpRequest"
     );
 });
 
-test("targetMeta encapsulates IMGS_* expandos while keeping DOM nodes as backing store", () => {
+test("targetMeta keeps internal flags in weak collections and sieve keys on the element", () => {
     const el = {} as HTMLElement;
 
-    targetMeta.markPopupNode(el);
-    assert.equal(targetMeta.isPopupNode(el), true);
-    assert.equal(targetMeta.isPopupNode(null), false);
+    ensureTargetState(el).isPopup = true;
+    ensureTargetState(el).hoverBound = true;
+    assert.equal(Boolean(getTargetState(el)?.isPopup), true);
+    assert.equal(Boolean(getTargetState(el)?.hoverBound), true);
+    assert.equal(Boolean(getTargetState(null)?.isPopup), false);
 
-    targetMeta.setAlbumId(el, "album-1");
-    targetMeta.setRemainingSources(el, ["https://example.com/a.jpg"]);
-    targetMeta.setFallbackZoom(el, "https://example.com/fb.jpg");
-    targetMeta.setCaption(el, "hello");
-    targetMeta.setFilename(el, "file.jpg");
-    targetMeta.setExtensionData(el, { ok: true });
-    targetMeta.setCandidates(el, true);
-    targetMeta.setHd(el, false);
-    targetMeta.setSvg(el, true);
+    setLegacy(el, "albumId", "album-1");
+    setLegacy(el, "remaining", ["https://example.com/a.jpg"]);
+    setLegacy(el, "fallbackZoom", "https://example.com/fb.jpg");
+    setLegacy(el, "caption", "hello");
+    setLegacy(el, "filename", "file.jpg");
+    setLegacy(el, "candidates", true);
+    ensureTargetState(el).isHd = false;
+    ensureTargetState(el).isSvg = true;
+    ensureTargetState(el).savedTitle = "orig title";
+    ensureTargetState(el).loopCount = 2;
 
+    // Sieve-facing keys remain on the DOM node
     assert.equal((el as unknown as Record<string, unknown>).IMGS_album, "album-1");
-    assert.equal(targetMeta.getAlbumId(el), "album-1");
-    assert.equal(targetMeta.getCaption(el), "hello");
-    assert.equal(targetMeta.getFilename(el), "file.jpg");
-    assert.deepEqual(targetMeta.getExtensionData(el), { ok: true });
+    assert.equal(getLegacy(el, "albumId"), "album-1");
+    assert.equal(getLegacy(el, "caption"), "hello");
+    assert.equal(getLegacy(el, "filename"), "file.jpg");
 
-    // clearResolvedState keeps album when requested and preserves caption/filename/ext_data
-    targetMeta.clearResolvedState(el, true);
-    assert.equal(targetMeta.getAlbumId(el), "album-1");
-    assert.equal(targetMeta.getCandidates(el), undefined);
-    assert.equal(targetMeta.getRemainingSources(el), undefined);
-    assert.equal(targetMeta.getFallbackZoom(el), undefined);
-    assert.equal(targetMeta.isHd(el), undefined);
-    assert.equal(targetMeta.isSvg(el), undefined);
-    assert.equal(targetMeta.getCaption(el), "hello");
+    // Internal-only flags must not leak as IMGS_* properties on the DOM node
+    const raw = el as unknown as Record<string, unknown>;
+    for (const internalKey of [
+        "IMGS_",
+        "IMGS_m_over",
+        "IMGS_HD",
+        "IMGS_SVG",
+        "IMGS_title",
+        "IMGS_loop_count"
+    ]) {
+        assert.equal(internalKey in raw, false, `${internalKey} should not be written to DOM node`);
+    }
+    assert.equal(getTargetState(el)?.isHd, false);
+    assert.equal(getTargetState(el)?.isSvg, true);
+    assert.equal(getTargetState(el)?.savedTitle, "orig title");
+    assert.equal(getTargetState(el)?.loopCount, 2);
 
-    targetMeta.clearResolvedState(el, false);
-    assert.equal(targetMeta.getAlbumId(el), undefined);
+    // clearResolvedState keeps album when requested and preserves caption/filename/savedTitle
+    clearResolvedState(el, true);
+    assert.equal(getLegacy(el, "albumId"), "album-1");
+    assert.equal(getLegacy(el, "candidates"), undefined);
+    assert.equal(getLegacy(el, "remaining"), undefined);
+    assert.equal(getLegacy(el, "fallbackZoom"), undefined);
+    assert.equal(getTargetState(el)?.isHd, undefined);
+    assert.equal(getTargetState(el)?.isSvg, undefined);
+    assert.equal(getLegacy(el, "caption"), "hello");
+    assert.equal(getTargetState(el)?.savedTitle, "orig title");
+
+    clearResolvedState(el, false);
+    assert.equal(getLegacy(el, "albumId"), undefined);
 });
 
-test("normalizeLegacyFindTarget maps IMGS_TRG and preserves it for .url rules", () => {
-    const { slices, actions, calls } = makeViewer();
-    const { host } = createRuleHost(slices as never, actions);
-    const origin = { localName: "iframe" } as unknown as HTMLElement;
-
-    const normalized = normalizeLegacyFindTarget({
-        href: "https://example.com/next",
-        IMGS_TRG: origin,
-        IMGS_loop_count: 2
-    }) as Record<string, unknown>;
-
-    assert.equal(normalized.href, "https://example.com/next");
-    assert.equal(normalized.target, origin);
-    assert.equal(normalized.IMGS_TRG, origin);
-    assert.equal(normalized.loopCount, 2);
-
-    (host.find as (t: unknown) => unknown)({
-        href: "https://example.com/via-host",
-        IMGS_TRG: origin
-    });
-    assert.equal(calls.length, 1);
-    const passed = (calls[0] as unknown[])[1] as Record<string, unknown>;
-    assert.equal(passed.target, origin);
-    assert.equal(passed.IMGS_TRG, origin);
-});
-
-test("createRuleConfigView exposes live hz flags and legacy sieve entries", () => {
+test("createRuleConfigView exposes live hz flags and caches mapped sieve entries", () => {
     const config = {
         hz: { hiRes: true, capWH: false, capText: true },
         tls: {},
@@ -273,10 +271,15 @@ test("createRuleConfigView exposes live hz flags and legacy sieve entries", () =
     assert.equal(view.hz.hiRes, true);
     assert.equal(view.hz.capWH, false);
     assert.equal(view.hz.capText, true);
+    const firstSieve = view.sieve;
+    assert.equal(view.sieve, firstSieve);
     assert.deepEqual(
-        view.sieve.filter((i) => i.off !== 1).map((i) => (i.img as RegExp | undefined)?.source),
+        firstSieve.filter((i) => i.off !== 1).map((i) => (i.img as RegExp | undefined)?.source),
         ["^example\\.com\\/(.+)"]
     );
+
+    config.sieve = [...config.sieve];
+    assert.notEqual(view.sieve, firstSieve);
 
     config.hz.hiRes = false;
     assert.equal(view.hz.hiRes, false);

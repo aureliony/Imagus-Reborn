@@ -2,7 +2,7 @@
 
 import { buildNodes, cfg } from "../../common/app.ts";
 import { hasExtensionTags } from "../extension/extension-tags.ts";
-import { targetMeta } from "../resolver/rule-host.ts";
+import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl } from "./video.ts";
 import type {
     AlbumEntry,
@@ -51,7 +51,7 @@ export function createGalleryMethods(
         album: function (idx: string | number | boolean, manual?: boolean) {
             let stateVal: number;
             let index: number;
-            const albumId = targetMeta.getAlbumId(slices.hover.target);
+            const albumId = getLegacy(slices.hover.target, "albumId");
             if (!slices.hover.target || !albumId) return;
             const album = cache.getAlbum(albumId);
             if (!album || album.length < 2) return;
@@ -134,7 +134,7 @@ export function createGalleryMethods(
         },
 
         gallery: function (state?: number) {
-            const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.target));
+            const album = cache.getAlbum(getLegacy(slices.hover.target, "albumId"));
             if (!album || album.length < 2 || !slices.dom.gallery || !slices.dom.popup) return;
             const glr = slices.dom.gallery;
 
@@ -230,16 +230,17 @@ export function createGalleryMethods(
         },
 
         hiResToggle: function (event?: KeyboardEvent) {
-            const hdToggle = targetMeta.getHdToggleSources(slices.hover.target);
+            const hdToggle = getTargetState(slices.hover.target)?.hdToggleSources;
             if (slices.hover.target && hdToggle) {
                 hideCaption();
-                targetMeta.setHd(slices.hover.target, !targetMeta.isHd(slices.hover.target));
+                ensureTargetState(slices.hover.target).isHd = !getTargetState(slices.hover.target)
+                    ?.isHd;
                 const stack =
-                    targetMeta.getCandidates(slices.hover.target) ||
-                    targetMeta.getRemainingSources(slices.hover.target);
-                targetMeta.setCandidates(slices.hover.target, undefined);
+                    getLegacy(slices.hover.target, "candidates") ||
+                    getLegacy(slices.hover.target, "remaining");
+                setLegacy(slices.hover.target, "candidates", undefined);
                 set(hdToggle);
-                targetMeta.setHdToggleSources(slices.hover.target, stack);
+                ensureTargetState(slices.hover.target).hdToggleSources = stack;
             }
             if (event?.shiftKey) {
                 cfg.hz.hiRes = !cfg.hz.hiRes;
@@ -254,7 +255,7 @@ export function createGalleryMethods(
                 !slices.dom.image
             )
                 return false;
-            if (targetMeta.isHd(slices.hover.target) !== false) return false;
+            if (getTargetState(slices.hover.target)?.isHd !== false) return false;
             if (slices.dom.image.naturalWidth < 800 && slices.dom.image.naturalHeight < 800)
                 return false;
             const ratio = slices.dom.image.naturalWidth / slices.dom.image.naturalHeight;

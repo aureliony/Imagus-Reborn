@@ -3,7 +3,7 @@
 import { cfg, sendCommand } from "../../common/app.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
 import { pdsp } from "../runtime/utils.ts";
-import { targetMeta } from "../resolver/rule-host.ts";
+import { ensureTargetState, setLegacy } from "../resolver/rule-host.ts";
 
 /**
  * Owns popup shadow-DOM creation, style/animation metrics, CSS/JS injection,
@@ -178,8 +178,8 @@ export function createDomShell(
         slices.dom.preview = preview;
         slices.dom.postview = postview;
         for (const el of [div, vid, img]) {
-            targetMeta.markPopupNode(el);
-            targetMeta.setCandidates(el, true);
+            ensureTargetState(el).isPopup = true;
+            setLegacy(el, "candidates", true);
         }
 
         div.id = "imagus-popup";

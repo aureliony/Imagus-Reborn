@@ -3,7 +3,7 @@
 import { cfg, sendCommand } from "../../common/app.ts";
 import { resolveExtensionEntry, type ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { normalizeMediaUrl, SVG_RE } from "../runtime/utils.ts";
-import { targetMeta } from "../resolver/rule-host.ts";
+import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.ts";
 import type {
     AlbumList,
@@ -86,14 +86,14 @@ export function createMediaLoader(
             if (!src) return;
             if (slices.popup.iFrame) {
                 const trgEl = slices.hover.target;
-                const albumId = targetMeta.getAlbumId(trgEl);
-                const thumb = targetMeta.getThumb(trgEl);
+                const albumId = getLegacy(trgEl, "albumId");
+                const thumb = getTargetState(trgEl)?.thumb;
                 sendCommand({
                     cmd: "from_frame",
                     src: src,
-                    thumb: thumb ? [thumb, targetMeta.isThumbOk(trgEl)] : null,
+                    thumb: thumb ? [thumb, getTargetState(trgEl)?.thumbOk] : null,
                     album: albumId ? { id: albumId, list: cache.getAlbum(albumId) } : null,
-                    caption: targetMeta.getCaption(trgEl),
+                    caption: getLegacy(trgEl, "caption"),
                     x: slices.popup.x,
                     y: slices.popup.y,
                     x0: slices.popup.x0,
@@ -136,12 +136,12 @@ export function createMediaLoader(
                 videoSources = buildVideoSources(orderedEntries, httpPrepend);
                 if (!srcLeft.length) srcLeft = srcHD;
                 else if (srcHD.length) {
-                    targetMeta.setHd(trg, Boolean(cfg.hz.hiRes));
+                    ensureTargetState(trg).isHd = Boolean(cfg.hz.hiRes);
                     const alt = cfg.hz.hiRes ? srcLeft : srcHD;
-                    targetMeta.setHdToggleSources(trg, alt.length > 1 ? alt : alt[0]);
+                    ensureTargetState(trg).hdToggleSources = alt.length > 1 ? alt : alt[0];
                     srcLeft = cfg.hz.hiRes ? srcHD : srcLeft;
                 }
-                targetMeta.setRemainingSources(trg, srcLeft);
+                setLegacy(trg, "remaining", srcLeft);
                 resolvedSrc = srcLeft[0] ?? "";
                 if (!resolvedSrc) {
                     show("R_load");
@@ -158,9 +158,9 @@ export function createMediaLoader(
             }
             if (!resolvedSrc) return;
             resolvedSrc = normalizeMediaUrl(resolvedSrc, httpPrepend);
-            renderExtension?.(targetMeta.getExtensionMeta(trg));
-            if (SVG_RE.test(resolvedSrc)) targetMeta.setSvg(trg, true);
-            else targetMeta.setSvg(trg, undefined);
+            renderExtension?.(getTargetState(trg)?.extensionMeta);
+            if (SVG_RE.test(resolvedSrc)) ensureTargetState(trg).isSvg = true;
+            else ensureTargetState(trg).isSvg = undefined;
             if (slices.dom.media && resolvedSrc === slices.dom.media.src) {
                 loader.checkContentReadiness(false);
                 return;
@@ -179,7 +179,7 @@ export function createMediaLoader(
             const img = slices.dom.image;
             if (!cnt || !img) return;
             slices.dom.preview?.classList.remove("show");
-            const isSvg = Boolean(targetMeta.isSvg(trg));
+            const isSvg = Boolean(getTargetState(trg)?.isSvg);
             cnt.loaded = isSvg || cache.isFullyLoaded(resolvedSrc);
             if (!isSvg && !cache.hasLoaded(resolvedSrc) && cfg.hz.preload === 1)
                 new Image().src = resolvedSrc;
@@ -246,29 +246,29 @@ export function createMediaLoader(
             slices.dom.postview?.classList.remove("show");
             let nextSrc: unknown;
             const trg = slices.hover.target;
-            const srcResArr = targetMeta.getRemainingSources(trg);
+            const srcResArr = getLegacy(trg, "remaining");
             const src = typeof target.src === "function" ? String(target.src() ?? "") : target.src;
             if (!src) return;
             if (typeof target.removeAttribute === "function") target.removeAttribute("src");
             do nextSrc = Array.isArray(srcResArr) ? srcResArr.shift() : null;
             while (nextSrc === src);
             if (!Array.isArray(srcResArr) || !srcResArr.length)
-                targetMeta.setRemainingSources(trg, nextSrc || undefined);
-            const hdToggle = targetMeta.getHdToggleSources(trg);
-            const fallbackZoom = targetMeta.getFallbackZoom(trg);
+                setLegacy(trg, "remaining", nextSrc || undefined);
+            const hdToggle = getTargetState(trg)?.hdToggleSources;
+            const fallbackZoom = getLegacy(trg, "fallbackZoom");
             if (nextSrc && !(typeof nextSrc === "object" && "URL" in nextSrc)) {
                 loader.set(nextSrc);
             } else if (hdToggle) {
                 nextSrc = hdToggle;
-                targetMeta.setHdToggleSources(trg, undefined);
-                targetMeta.setHd(trg, undefined);
+                ensureTargetState(trg).hdToggleSources = undefined;
+                ensureTargetState(trg).isHd = undefined;
                 loader.set(nextSrc);
             } else if (fallbackZoom) {
                 loader.set(fallbackZoom);
-                targetMeta.setFallbackZoom(trg, undefined);
+                setLegacy(trg, "fallbackZoom", undefined);
             } else {
                 hideCaption();
-                targetMeta.setRemainingSources(trg, undefined);
+                setLegacy(trg, "remaining", undefined);
                 if (target !== slices.media.player) {
                     show("R_load");
                 }
@@ -278,10 +278,10 @@ export function createMediaLoader(
 
         content_onload: function (this: HTMLImageElement & { loaded?: boolean }, e?: Event) {
             this.loaded = true;
-            if (slices.hover.target) targetMeta.setRemainingSources(slices.hover.target, undefined);
+            if (slices.hover.target) setLegacy(slices.hover.target, "remaining", undefined);
             if (
                 cache.hasLoaded(this.src) &&
-                !(targetMeta.isSvg(slices.hover.target) || targetMeta.isSvg(e?.target))
+                !(getTargetState(slices.hover.target)?.isSvg || getTargetState(e?.target)?.isSvg)
             )
                 cache.markLoaded(this.src);
             slices.dom.preview?.classList.remove("show");
@@ -294,8 +294,8 @@ export function createMediaLoader(
             let node: (HTMLElement & { href?: string | { baseVal?: string } }) | null;
             if (!slices.dom.media || !slices.hover.target || chrome?.extension?.inIncognitoContext)
                 return;
-            if (targetMeta.shouldSkipHistory(slices.hover.target)) return;
-            const albumId = targetMeta.getAlbumId(slices.hover.target);
+            if (getTargetState(slices.hover.target)?.skipHistory) return;
+            const albumId = getLegacy(slices.hover.target, "albumId");
             if (albumId) {
                 const album = cache.getAlbum(albumId) as
                     | (AlbumList & { in_history?: boolean })
@@ -379,7 +379,7 @@ export function createMediaLoader(
             const trg = slices.hover.target;
             if (!trg) return;
             resetNode(trg);
-            targetMeta.setCandidates(trg, true);
+            setLegacy(trg, "candidates", true);
             loader.reset();
             if (!cfg.hz.markOnHovered) return;
             if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
@@ -402,26 +402,26 @@ export function createMediaLoader(
             const cnt = slices.dom.media;
             const div = slices.dom.popup;
             if (!trg || !img || !cnt || !div || switchToHiResInFZ()) return;
-            const isSvg = Boolean(targetMeta.isSvg(trg));
-            const albumId = targetMeta.getAlbumId(trg);
+            const isSvg = Boolean(getTargetState(trg)?.isSvg);
+            const albumId = getLegacy(trg, "albumId");
             if (!isSvg) {
                 if (
                     trg !== slices.dom.helperLink &&
-                    targetMeta.getThumb(trg) &&
+                    getTargetState(trg)?.thumb &&
                     !loader.isEnlargeable(trg, img as HTMLImageElement)
                 ) {
-                    if (targetMeta.getHdToggleSources(trg) && !targetMeta.isHd(trg)) {
+                    if (getTargetState(trg)?.hdToggleSources && !getTargetState(trg)?.isHd) {
                         show("load");
                         hiResToggle();
                         return;
                     }
-                    if (!targetMeta.getFallbackZoom(trg)) {
+                    if (!getLegacy(trg, "fallbackZoom")) {
                         loader.not_enlargeable();
                         return;
                     }
-                    targetMeta.setThumb(trg, false);
+                    ensureTargetState(trg).thumb = false;
                 }
-                if (cnt === img && !img.loaded && targetMeta.getThumb(trg) !== false) {
+                if (cnt === img && !img.loaded && getTargetState(trg)?.thumb !== false) {
                     let innerThumb: HTMLImageElement | null = null;
                     let thumbOkWidth: boolean | number;
                     let thumbHeight: number;
@@ -432,15 +432,15 @@ export function createMediaLoader(
                             | undefined;
                         const thumb = albumEntry?.[2];
                         if (thumb && thumb !== img.src) {
-                            targetMeta.setThumb(trg, thumb);
-                            targetMeta.setThumbOk(trg, true);
+                            ensureTargetState(trg).thumb = thumb;
+                            ensureTargetState(trg).thumbOk = true;
                         } else {
-                            targetMeta.setThumb(trg, undefined);
-                            targetMeta.setThumbOk(trg, undefined);
+                            ensureTargetState(trg).thumb = undefined;
+                            ensureTargetState(trg).thumbOk = undefined;
                             slices.dom.preview?.classList.remove("show");
                         }
-                    } else if (typeof targetMeta.getThumb(trg) !== "string") {
-                        const trackedMedia = targetMeta.getMediaElement(trg);
+                    } else if (typeof getTargetState(trg)?.thumb !== "string") {
+                        const trackedMedia = getTargetState(trg)?.mediaElement;
                         const trgSrc =
                             (trg as HTMLImageElement).src ||
                             (typeof trackedMedia === "object" &&
@@ -448,51 +448,50 @@ export function createMediaLoader(
                             "src" in trackedMedia
                                 ? trackedMedia.src
                                 : undefined);
-                        targetMeta.setThumb(trg, trgSrc || null);
-                        if (!targetMeta.getThumb(trg) && trg.childElementCount) {
+                        ensureTargetState(trg).thumb = trgSrc || null;
+                        if (!getTargetState(trg)?.thumb && trg.childElementCount) {
                             innerThumb = trg.querySelector<HTMLImageElement>("img[src]");
-                            if (innerThumb) targetMeta.setThumb(trg, innerThumb.src);
+                            if (innerThumb) ensureTargetState(trg).thumb = innerThumb.src;
                         }
                     }
-                    const currentThumb = targetMeta.getThumb(trg);
+                    const currentThumb = getTargetState(trg)?.thumb;
                     if (currentThumb === img.src) {
-                        targetMeta.setThumb(trg, undefined);
-                        targetMeta.setThumbOk(trg, undefined);
+                        ensureTargetState(trg).thumb = undefined;
+                        ensureTargetState(trg).thumbOk = undefined;
                     } else if (typeof currentThumb === "string" && currentThumb) {
                         thumbOkWidth = true;
-                        if (!targetMeta.isThumbOk(trg)) {
+                        if (!getTargetState(trg)?.thumbOk) {
                             const thumb = (innerThumb || trg) as HTMLImageElement;
                             thumbOkWidth = thumb.naturalWidth || thumb.clientWidth;
                             thumbHeight = thumb.naturalHeight || thumb.clientHeight;
-                            targetMeta.setThumbOk(
-                                trg,
+                            ensureTargetState(trg).thumbOk =
                                 Math.abs(
                                     img.naturalWidth / img.naturalHeight -
                                         thumbOkWidth / thumbHeight
-                                ) <= 0.2
-                            );
+                                ) <= 0.2;
                             thumbOkWidth =
                                 (thumbOkWidth < 1024 || thumbHeight < 1024) &&
                                 thumbOkWidth < img.naturalWidth &&
                                 thumbHeight < img.naturalHeight;
                         }
-                        if (thumbOkWidth && targetMeta.isThumbOk(trg) && slices.dom.preview) {
+                        if (thumbOkWidth && getTargetState(trg)?.thumbOk && slices.dom.preview) {
                             slices.dom.preview.style.backgroundImage = `url("${encodeURI(currentThumb)}")`;
                             slices.dom.preview.classList.add("show");
                         }
-                        targetMeta.setThumb(trg, undefined);
-                        targetMeta.setThumbOk(trg, undefined);
+                        ensureTargetState(trg).thumb = undefined;
+                        ensureTargetState(trg).thumbOk = undefined;
                     }
                 }
             }
-            targetMeta.setRemainingSources(trg, undefined);
-            targetMeta.setCandidates(
+            setLegacy(trg, "remaining", undefined);
+            setLegacy(
                 trg,
-                cnt === slices.dom.videojs ? targetMeta.getSourceUrl(slices.dom.videojs) : cnt.src
+                "candidates",
+                cnt === slices.dom.videojs ? getTargetState(slices.dom.videojs)?.sourceUrl : cnt.src
             );
             if (!isSvg && img.src) cache.markSeen(img.src);
             show(true);
-            HD_cursor(targetMeta.isHd(trg) !== false);
+            HD_cursor(getTargetState(trg)?.isHd !== false);
             if (cfg.hz.history) loader.history();
             if (!slices.popup.fullZoom && slices.popup.anim.maxDelay && albumId)
                 timers.setTimeout(
@@ -565,7 +564,7 @@ export function createMediaLoader(
                 slices.media.player._manualSources = [];
             }
             slices.media.manualQualityBtn?.setSources([], null);
-            if (slices.dom.videojs) targetMeta.setSourceUrl(slices.dom.videojs, undefined);
+            if (slices.dom.videojs) ensureTargetState(slices.dom.videojs).sourceUrl = undefined;
             if (slices.popup.anim.left || slices.popup.anim.top)
                 slices.dom.popup.style.left = slices.dom.popup.style.top = "auto";
             hideCaption({ resetBadge: true, resetTime: true });
