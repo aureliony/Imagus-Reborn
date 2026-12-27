@@ -83,12 +83,6 @@ export function createServiceWorker() {
         "resolve"
     ]);
 
-    function isExtensionPageSender(sender: chrome.runtime.MessageSender | null): boolean {
-        if (!sender?.url) return false;
-        if (chrome.runtime?.id && sender.id !== chrome.runtime.id) return false;
-        return sender.url.startsWith(chrome.runtime.getURL(""));
-    }
-
     function isHttpUrl(raw: unknown): raw is string {
         if (typeof raw !== "string" || !raw) return false;
         try {
@@ -134,7 +128,7 @@ export function createServiceWorker() {
             {
                 manifestName: manifest.name,
                 updatePrefs: (prefs) => updatePrefs(prefs),
-                deinitTabs
+                deinitTabs: async () => {}
             },
             updateState
         );
@@ -305,13 +299,13 @@ export function createServiceWorker() {
         });
     }
 
-    function onMessage(
+    function onUserScriptMessage(
         message: unknown,
         sender: chrome.runtime.MessageSender | null,
         sendResponse: (response?: unknown) => void
     ) {
         const msg = message as BackgroundRequest;
-        if (!msg?.cmd) return;
+        if (!msg?.cmd || !USER_SCRIPT_ALLOWED_CMDS.has(msg.cmd)) return false;
 
         switch (msg.cmd) {
             case "hello":
@@ -320,18 +314,6 @@ export function createServiceWorker() {
                     else prefsReady.finally(() => initTab(sender, sendResponse));
                 }
                 return true;
-            case "deinit_tabs":
-                if (!isExtensionPageSender(sender)) return false;
-                reloadPrefsFromStorage().finally(() => deinitTabs());
-                break;
-            case "update_sieve":
-                if (!isExtensionPageSender(sender)) return false;
-                runUpdateSieve().then((res) => sendResponse(res));
-                return true;
-            case "loadScripts":
-                if (!isExtensionPageSender(sender)) return false;
-                registerContentScripts();
-                break;
             case "history":
                 if (chrome.extension?.inIncognitoContext || sender?.tab?.incognito) break;
                 if (!isHttpUrl(msg.url)) break;
@@ -425,22 +407,14 @@ export function createServiceWorker() {
             chrome.runtime.openOptionsPage();
         }
     });
-    function onUserScriptMessage(
-        message: unknown,
-        sender: chrome.runtime.MessageSender | null,
-        sendResponse: (response?: unknown) => void
-    ) {
-        const msg = message as BackgroundRequest;
-        if (!msg?.cmd || !USER_SCRIPT_ALLOWED_CMDS.has(msg.cmd)) return false;
-        return onMessage(message, sender, sendResponse);
-    }
-
-    chrome.storage.onChanged?.addListener((_changes, areaName) => {
-        if (areaName === "local" && prefsReadyDone) {
-            reloadPrefsFromStorage();
-        }
+    chrome.storage.onChanged?.addListener((changes, areaName) => {
+        if (areaName !== "local" || !prefsReadyDone) return;
+        const keys = Object.keys(changes);
+        const onlyGrants = keys.length === 1 && keys[0] === "grants";
+        reloadPrefsFromStorage().finally(() => {
+            if (!onlyGrants) deinitTabs();
+        });
     });
-    chrome.runtime.onMessage?.addListener(onMessage);
     chrome.runtime.onUserScriptMessage?.addListener(onUserScriptMessage);
 
     // Keep the service worker alive.
@@ -464,7 +438,7 @@ export function createServiceWorker() {
         });
 
     return {
-        onMessage,
+        onMessage: onUserScriptMessage,
         onUserScriptMessage,
         updatePrefs,
         toggleTab,

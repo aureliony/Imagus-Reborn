@@ -2,7 +2,8 @@
 
 import { errMsg } from "./storage.ts";
 
-export function createUserScriptRegistrar() {
+export function createUserScriptRegistrar(options?: { openOptionsOnError?: boolean }) {
+    const openOptionsOnError = options?.openOptionsOnError ?? true;
     let optionsOpened = false;
     let registering: Promise<void> | null = null;
 
@@ -37,7 +38,7 @@ export function createUserScriptRegistrar() {
                 return;
             }
             console.error("Failed to register user scripts:", error);
-            if (!optionsOpened) {
+            if (openOptionsOnError && !optionsOpened) {
                 chrome.runtime.openOptionsPage();
                 optionsOpened = true;
             }

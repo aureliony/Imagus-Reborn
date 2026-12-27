@@ -52,9 +52,6 @@ export interface ToFrameMessage {
 
 export type BackgroundRequest =
     | { cmd: "hello" }
-    | { cmd: "deinit_tabs" }
-    | { cmd: "update_sieve" }
-    | { cmd: "loadScripts" }
     | { cmd: "history"; url: string }
     | { cmd: "get_file"; file: string }
     | { cmd: "transform_to_async"; code: string }
@@ -66,7 +63,6 @@ export type BackgroundCommand = BackgroundRequest["cmd"];
 
 export interface BackgroundReplyMap {
     hello: HelloContentMessage;
-    update_sieve: { updated_sieve?: Record<string, unknown>; error?: string };
     get_file: string | null;
     transform_to_async: { code?: string; error?: string };
     resolve: ResolvedContentMessage;

@@ -1,7 +1,8 @@
 "use strict";
 
-import { app, cfg, buildNodes, readCfg, platform, sendCommand } from "../common/app.ts";
+import { app, cfg, buildNodes, readCfg, platform } from "../common/app.ts";
 import { savePrefsToStorage } from "../common/prefs.ts";
+import { createUserScriptRegistrar } from "../background/user-scripts.ts";
 import { ShortcutEditor } from "./shortcuts.ts";
 import { SieveUI } from "./SieveUI.ts";
 import { parseNumericField } from "./numeric.ts";
@@ -26,6 +27,8 @@ import {
     parseGrantEntries
 } from "./prefs-io.ts";
 import type { GrantRecord } from "./prefs-io.ts";
+
+const registerContentScripts = createUserScriptRegistrar({ openOptionsOnError: false });
 
 interface SearchInputElement extends HTMLInputElement {
     timer?: ReturnType<typeof setTimeout>;
@@ -578,7 +581,6 @@ window.addEventListener(
                 }
                 color_trans(e.currentTarget as HTMLElement, "green");
                 (e.target as HTMLElement | null)?.classList.remove("alert");
-                sendCommand({ cmd: "deinit_tabs" });
             },
             false
         );
@@ -717,7 +719,7 @@ async function checkUserScripts() {
             }
             return;
         } else {
-            sendCommand({ cmd: "loadScripts" });
+            registerContentScripts();
             showErrorMsg();
         }
     } catch (error: unknown) {

@@ -11,7 +11,8 @@ import "ace-builds/src-noconflict/theme-chrome";
 import "ace-builds/src-noconflict/keybinding-vscode";
 import "./ace-mode-regex.ts";
 import beautify from "js-beautify";
-import { app, cfg, buildNodes, readCfg, sendCommand } from "../common/app.ts";
+import { app, cfg, buildNodes, readCfg } from "../common/app.ts";
+import { updateSieve } from "../background/sieve-store.ts";
 import {
     input_changes,
     $,
@@ -1290,7 +1291,17 @@ export const SieveUI = {
         if (!cfg.sieve || !Object.keys(cfg.sieve).length || confirm(_("SIV_UPDALERT"))) {
             sieve_container.textContent = "";
             SieveUI.countRules("LOADING");
-            const res = await sendCommand({ cmd: "update_sieve" });
+            const res = await updateSieve({
+                manifestName: String(app.name ?? ""),
+                updatePrefs: async (prefs) => {
+                    if (prefs?.sieve !== undefined) {
+                        await chrome.storage.local.set({
+                            sieve: JSON.stringify(prefs.sieve)
+                        });
+                    }
+                },
+                deinitTabs: async () => {}
+            });
             if (res?.updated_sieve) {
                 SieveUI.load(res.updated_sieve as Record<string, SieveRule>, {
                     ignoreChanges: true
