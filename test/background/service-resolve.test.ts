@@ -608,3 +608,28 @@ test("history gates on hz.history and frame forwarding validates frameId without
         [7, { cmd: "to_frame", frameId: 2, reset: true }, { frameId: 2 }]
     ]);
 });
+
+test("updateBadge() swallows rejected badge promises when tab closes mid-update", async () => {
+    const missingTab = () => Promise.reject(new Error("No tab with id: 42."));
+    const { sw, events } = await loadServiceWorker({
+        storageData: {
+            grants: JSON.stringify([{ op: "!", url: "blocked.example/" }])
+        },
+        tabsGetImpl: async () => ({ id: 42, url: "https://blocked.example/page" }),
+        actionSetBadgeTextImpl: missingTab,
+        actionSetBadgeBackgroundColorImpl: missingTab,
+        actionSetBadgeTextColorImpl: missingTab
+    });
+
+    const rejections = await captureUnhandledRejections(async () => {
+        events.onActivated.fire({ tabId: 42 });
+        events.onUpdated.fire(42, {}, { active: true, url: "https://example.com/page" });
+        await sw.toggleTab({ id: 42, url: "https://example.com/page" });
+    });
+
+    assert.equal(
+        rejections.length,
+        0,
+        `Unexpected unhandled rejection: ${rejections.map((e) => (e as Error)?.message).join("; ")}`
+    );
+});

@@ -252,11 +252,11 @@ export function createServiceWorker() {
     function updateBadge(tabId: number, tabUrl?: string) {
         if (!tabUrl) return;
         if (grants.isBlocked(tabUrl)) {
-            chrome.action.setBadgeText({ text: "X", tabId });
-            chrome.action.setBadgeBackgroundColor({ color: "#ff8080ff", tabId });
-            chrome.action.setBadgeTextColor({ color: "#FFF", tabId });
+            chrome.action.setBadgeText({ text: "X", tabId })?.catch?.(() => {});
+            chrome.action.setBadgeBackgroundColor({ color: "#ff8080ff", tabId })?.catch?.(() => {});
+            chrome.action.setBadgeTextColor({ color: "#FFF", tabId })?.catch?.(() => {});
         } else {
-            chrome.action.setBadgeText({ text: "", tabId });
+            chrome.action.setBadgeText({ text: "", tabId })?.catch?.(() => {});
         }
     }
 

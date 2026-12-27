@@ -41,6 +41,10 @@ function makeEvent(): FakeEvent {
 export interface LoadServiceWorkerOptions {
     fetchImpl?: (url: string, init?: unknown) => Promise<unknown>;
     tabsSendMessageImpl?: (...args: unknown[]) => Promise<unknown>;
+    tabsGetImpl?: (tabId: number) => Promise<unknown>;
+    actionSetBadgeTextImpl?: (details: Record<string, unknown>) => Promise<unknown>;
+    actionSetBadgeBackgroundColorImpl?: (details: Record<string, unknown>) => Promise<unknown>;
+    actionSetBadgeTextColorImpl?: (details: Record<string, unknown>) => Promise<unknown>;
     historyAddUrlImpl?: (details: Record<string, unknown>) => Promise<unknown>;
     consoleImpl?: Partial<Console>;
     storageData?: Record<string, unknown>;
@@ -91,6 +95,7 @@ export interface LoadedServiceWorker {
         storageOnChanged: FakeEvent;
         onChanged: FakeEvent;
         onDeterminingFilename: FakeEvent;
+        onUpdated: FakeEvent;
         onActivated: FakeEvent;
     };
     defaults: Record<string, unknown>;
@@ -99,6 +104,10 @@ export interface LoadedServiceWorker {
 export async function loadServiceWorker({
     fetchImpl,
     tabsSendMessageImpl,
+    tabsGetImpl,
+    actionSetBadgeTextImpl,
+    actionSetBadgeBackgroundColorImpl,
+    actionSetBadgeTextColorImpl,
     historyAddUrlImpl,
     consoleImpl,
     storageData = {},
@@ -114,6 +123,7 @@ export async function loadServiceWorker({
     const storageOnChanged = makeEvent();
     const onChanged = makeEvent();
     const onDeterminingFilename = makeEvent();
+    const onUpdated = makeEvent();
     const onActivated = makeEvent();
     const stored: Record<string, unknown> = { ...storageData };
 
@@ -152,19 +162,19 @@ export async function loadServiceWorker({
         },
         tabs: {
             onRemoved: makeEvent(),
-            onUpdated: makeEvent(),
+            onUpdated,
             onActivated,
             query: async () => [],
             sendMessage: tabsSendMessageImpl || (async () => {}),
             create: async () => ({}),
-            get: async () => ({ url: "https://example.com" }),
+            get: tabsGetImpl || (async () => ({ url: "https://example.com" })),
             update: async () => {}
         },
         action: {
             setTitle: noop,
-            setBadgeText: noop,
-            setBadgeBackgroundColor: noop,
-            setBadgeTextColor: noop,
+            setBadgeText: actionSetBadgeTextImpl || noop,
+            setBadgeBackgroundColor: actionSetBadgeBackgroundColorImpl || noop,
+            setBadgeTextColor: actionSetBadgeTextColorImpl || noop,
             onClicked: makeEvent()
         },
         contextMenus: { create: async () => {}, remove: async () => {}, onClicked: makeEvent() },
@@ -255,6 +265,7 @@ globalThis.__sw = createServiceWorker();`,
             storageOnChanged,
             onChanged,
             onDeterminingFilename,
+            onUpdated,
             onActivated
         },
         defaults
