@@ -76,7 +76,7 @@ export type BackgroundRequest =
     | { cmd: "cfg_del"; keys: string | string[] }
     | { cmd: "getLocaleList" }
     | { cmd: "savePrefs"; prefs?: Record<string, unknown> }
-    | { cmd: "update_sieve"; local?: boolean }
+    | { cmd: "update_sieve" }
     | { cmd: "loadScripts" }
     | DownloadCommandMessage
     | { cmd: "history"; url: string; manual?: boolean }

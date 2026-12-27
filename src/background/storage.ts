@@ -5,7 +5,6 @@ import type { GrantRule, HzConfig, RawSieveRule } from "../types/config.ts";
 export interface ServicePrefs {
     hz?: HzConfig;
     tls?: {
-        autoUpdateSieve?: boolean;
         [key: string]: unknown;
     };
     sieve?: RawSieveRule[];

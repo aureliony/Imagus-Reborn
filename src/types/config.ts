@@ -177,7 +177,6 @@ export interface HzConfig {
 
 export interface TlsConfig {
     opzoom?: boolean;
-    autoUpdateSieve?: boolean;
     sendToHosts?: Array<[string, string]>;
     [key: string]: unknown;
 }
@@ -192,8 +191,6 @@ export interface AppConfig {
     grantUrls?: GrantRule[];
     app?: { name: string; version: string };
     messages?: Record<string, string>;
-    sieveUpdateLast?: number;
-    sieveRepository?: string;
     _freezeTriggerEventKey?: string;
     [key: string]: unknown;
 }

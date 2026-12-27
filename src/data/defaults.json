@@ -64,7 +64,6 @@
 	},
 	"tls": {
 		"advanced": false,
-		"autoUpdateSieve": true,
 		"opzoom": true,
 		"sendToHosts": [
 			["+Google Lens", "https://lens.google.com/uploadbyurl?url=%url"],
@@ -77,6 +76,5 @@
 	},
 	"keybindings": {},
 	"grants": [],
-	"grantUrls": [],
-	"sieveRepository": "https://raw.githubusercontent.com/kuzn123/Imagus-Sieve-RuBoard/master/update.txt"
+	"grantUrls": []
 }

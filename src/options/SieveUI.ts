@@ -72,7 +72,6 @@ export const SieveUI = {
         this.search_f = document.getElementById("sieve_search") as SearchFieldElement;
         this.info_container = sieve_sec.querySelector(".container_info") as HTMLElement;
         this.countRules();
-        this.checkUpdate();
         this.search_f.oninput = function () {
             SieveUI.updateFilterUrl(SieveUI.search_f.value);
         };
@@ -1282,70 +1281,27 @@ export const SieveUI = {
         }
     },
 
-    update: async function (local?: boolean) {
+    update: async function () {
         if ($("save_button")?.classList.contains("alert")) {
             alert(_("SAVE_ALERT"));
             return;
         }
 
-        if (local || !cfg.sieve || !Object.keys(cfg.sieve).length || confirm(_("SIV_UPDALERT"))) {
+        if (!cfg.sieve || !Object.keys(cfg.sieve).length || confirm(_("SIV_UPDALERT"))) {
             sieve_container.textContent = "";
             SieveUI.countRules("LOADING");
-            const res = await sendCommand({ cmd: "update_sieve", local: !!local });
+            const res = await sendCommand({ cmd: "update_sieve" });
             if (res?.updated_sieve) {
                 SieveUI.load(res.updated_sieve as Record<string, SieveRule>, {
                     ignoreChanges: true
                 });
             } else if (res?.error) {
                 alert(res.error);
-                if (confirm(_("SIV_LOCALALERT"))) {
-                    SieveUI.update(true);
-                    return;
-                }
                 SieveUI.load((cfg.sieve || {}) as Record<string, SieveRule>);
             } else {
                 SieveUI.load((cfg.sieve || {}) as Record<string, SieveRule>);
             }
             await readCfg();
-            await SieveUI.checkUpdate();
-        }
-    },
-
-    checkUpdate: async function () {
-        // assume that Sieve updates from GitHub repo
-        const [, user, repo] =
-            /https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)/i.exec(
-                String(cfg.sieveRepository || "")
-            ) || [];
-        if (!user || !repo) return;
-        const conf = await chrome.storage.local.get({ sieveUpdateLast: 0 });
-        const lastCheck = new Date(Number(conf.sieveUpdateLast));
-
-        // get date of last commit
-        let data: Array<{ commit?: { committer?: { date?: string } } }>;
-        try {
-            const res = await fetch(
-                `https://api.github.com/repos/${user}/${repo}/commits?per_page=1`
-            );
-            if (!res.ok) return;
-            data = (await res.json()) as Array<{
-                commit?: { committer?: { date?: string } };
-            }>;
-        } catch {
-            return;
-        }
-        const commitDate = new Date(data[0]?.commit?.committer?.date || "");
-
-        const updBtn = sieve_sec.querySelector<HTMLElement>("[data-action='update-rules']");
-        if (!updBtn) return;
-        updBtn.title = updBtn.title.split("\n")[0];
-        if (commitDate > lastCheck) {
-            updBtn.style.outline = "#ffaaaa solid 2px";
-            updBtn.style.filter = "none";
-            updBtn.title += "\nSieve update is available";
-        } else {
-            updBtn.style.outline = "";
-            updBtn.title += "\nSieve is up to date";
         }
     }
 };

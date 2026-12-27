@@ -217,17 +217,7 @@ export const Port: {
 export async function readCfg() {
     const resp = await sendCommand({
         cmd: "cfg_get",
-        keys: [
-            "hz",
-            "keybindings",
-            "keys",
-            "tls",
-            "grants",
-            "grantUrls",
-            "sieve",
-            "sieveUpdateLast",
-            "sieveRepository"
-        ]
+        keys: ["hz", "keybindings", "keys", "tls", "grants", "grantUrls", "sieve"]
     });
 
     if (!resp?.cfg) return;

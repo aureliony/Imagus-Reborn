@@ -103,10 +103,10 @@ test("resolve() preserves literal $ anchor in sieve res regex", async () => {
 
 test("updatePrefs preserves falsy primitive top-level prefs", async () => {
     const { sw } = await loadServiceWorker({
-        storageData: { sieveRepository: JSON.stringify("https://example.com/old.txt") }
+        storageData: { tls: JSON.stringify({ opzoom: true }) }
     });
-    await sw.updatePrefs({ sieveRepository: "" });
-    assert.equal(sw.cachedPrefs.sieveRepository, "");
+    await sw.updatePrefs({ tls: { opzoom: false } });
+    assert.equal((sw.cachedPrefs.tls as { opzoom?: boolean }).opzoom, false);
 });
 
 test("sendStatus reads isIframe from sender.frameId rather than sender.tab.frameId", async () => {
@@ -371,9 +371,9 @@ test("onUserScriptMessage listener is registered synchronously at startup", asyn
 test("updatePrefs() preserves cachedPrefs.sieve while awaiting storage and resolve() handles missing sieve", async () => {
     const { sw } = await loadServiceWorker({
         storageData: {
-            hz: plain(defaults.hz),
-            tls: plain(defaults.tls),
-            sieve: { r1: { link: "^example\\.com/", res: "" } }
+            hz: JSON.stringify(plain(defaults.hz)),
+            tls: JSON.stringify(plain(defaults.tls)),
+            sieve: JSON.stringify({ r1: { link: "^example\\.com/", res: "" } })
         }
     });
     assert.ok(Array.isArray(sw.cachedPrefs.sieve));

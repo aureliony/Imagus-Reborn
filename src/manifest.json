@@ -13,7 +13,7 @@
 
     "action": {},
 
-    "permissions": ["alarms", "downloads", "history", "storage", "contextMenus", "userScripts"],
+    "permissions": ["downloads", "history", "storage", "contextMenus", "userScripts"],
     "host_permissions": ["<all_urls>"],
 
     "incognito": "split",

@@ -7,7 +7,7 @@ import { transformToAsync } from "./async_transform.ts";
 import { createDownloadManager } from "./downloads.ts";
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
 import { handleResolve } from "./resolve.ts";
-import { cacheSieve, createAutoUpdateSieve, updateSieve } from "./sieve-store.ts";
+import { cacheSieve, updateSieve } from "./sieve-store.ts";
 import { cfg, createRuntimeState, errMsg } from "./storage.ts";
 import type { ServicePrefs } from "./storage.ts";
 import { createUserScriptRegistrar } from "./user-scripts.ts";
@@ -185,14 +185,13 @@ export function createServiceWorker() {
         chrome.windows.create({ type: "popup", url, ...pos });
     }
 
-    const runUpdateSieve = (local?: boolean, updateState?: boolean) =>
+    const runUpdateSieve = (updateState?: boolean) =>
         updateSieve(
             {
                 manifestName: manifest.name,
                 updatePrefs: (prefs) => updatePrefs(prefs),
                 deinitTabs
             },
-            local,
             updateState
         );
 
@@ -295,7 +294,7 @@ export function createServiceWorker() {
         updatePrefsQueue = next.catch(() => {});
         return next.then(async () => {
             if (needsSieveUpdate) {
-                await runUpdateSieve(false);
+                await runUpdateSieve();
             }
             if (typeof callback === "function") {
                 callback();
@@ -487,7 +486,8 @@ export function createServiceWorker() {
                     .catch((error) => sendResponse({ error: errMsg(error) }));
                 return true;
             case "update_sieve":
-                runUpdateSieve(msg.local as boolean | undefined).then((res) => sendResponse(res));
+                if (!isExtensionPageSender(sender)) return false;
+                runUpdateSieve().then((res) => sendResponse(res));
                 return true;
             case "loadScripts":
                 registerContentScripts();
@@ -567,14 +567,6 @@ export function createServiceWorker() {
 
     chrome.downloads.onChanged.addListener(downloads.handleDownloadChanged);
 
-    // Sieve auto update once a week.
-    const autoUpdateSieve = createAutoUpdateSieve({
-        state,
-        updateSieve: (local) => runUpdateSieve(local)
-    });
-    chrome.alarms.onAlarm.addListener(autoUpdateSieve);
-    setTimeout(autoUpdateSieve, 20_000);
-
     // Disable/enable Imagus on icon click.
     chrome.action.onClicked.addListener(toggleTab);
 
@@ -608,6 +600,7 @@ export function createServiceWorker() {
     chrome.runtime.onInstalled.addListener(function (event) {
         if (event.reason === "update") {
             registerContentScripts();
+            prefsReady.finally(() => runUpdateSieve());
         } else if (event.reason === "install") {
             chrome.runtime.openOptionsPage();
         }

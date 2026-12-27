@@ -107,17 +107,14 @@ export async function updateSieve(
         updatePrefs: (prefs?: Record<string, unknown> | null) => Promise<void>;
         deinitTabs: () => Promise<void>;
     },
-    local?: boolean,
     updateState?: boolean
 ): Promise<{ updated_sieve?: Record<string, RawSieveRule>; error?: string }> {
-    const { sieve: curSieve, sieveRepository: sieveRepoUrl } = (await cfg.get([
-        "sieveRepository",
-        "sieve"
-    ])) as { sieve?: Record<string, RawSieveRule>; sieveRepository?: string };
-    local = local || !sieveRepoUrl;
+    const { sieve: curSieve } = (await cfg.get("sieve")) as {
+        sieve?: Record<string, RawSieveRule>;
+    };
 
     try {
-        const response = await fetch(local ? "/data/sieve.json" : sieveRepoUrl!);
+        const response = await fetch("/data/sieve.json");
         if (!response.ok) {
             throw new Error("HTTP " + response.status);
         }
@@ -125,65 +122,11 @@ export async function updateSieve(
         const fetched = (await response.json()) as Record<string, RawSieveRule>;
         const newSieve = mergeSieveRules(curSieve, fetched, updateState);
         await deps.updatePrefs({ sieve: newSieve });
-        if (!local) {
-            await cfg.set({ sieveUpdateLast: Date.now() });
-        }
         deps.deinitTabs();
-        console.info(
-            deps.manifestName +
-                ": Sieve updated from " +
-                (local ? "local" : "remote") +
-                " repository."
-        );
+        console.info(deps.manifestName + ": Sieve loaded from bundled rules.");
         return { updated_sieve: newSieve };
     } catch (error: unknown) {
-        console.warn(
-            deps.manifestName +
-                ": Sieve failed to update from " +
-                (local ? "local" : "remote") +
-                " repository! | ",
-            errMsg(error)
-        );
-
-        if (!local) {
-            const data = await cfg.get("sieve");
-            if (!data.sieve) {
-                return updateSieve(deps, true);
-            }
-        }
-
+        console.warn(deps.manifestName + ": Failed to load bundled sieve! | ", errMsg(error));
         return { error: "Error. " + errMsg(error) };
     }
-}
-
-export function createAutoUpdateSieve(deps: {
-    state: ServiceRuntimeState;
-    updateSieve: (local?: boolean) => Promise<{ error?: string }>;
-}) {
-    return async function autoUpdateSieve(alarm?: chrome.alarms.Alarm) {
-        const alarmId = "alarm-sieve-update";
-        if (alarm?.name && alarm.name !== alarmId) return;
-
-        alarm = await chrome.alarms.get(alarmId);
-        if (!alarm) {
-            await chrome.alarms.create(alarmId, { periodInMinutes: 60 });
-        }
-
-        let { sieveUpdateNext } = ((await cfg.get("sieveUpdateNext")) || {}) as {
-            sieveUpdateNext?: number;
-        };
-        const now = Date.now();
-
-        if (sieveUpdateNext && sieveUpdateNext <= now) {
-            if (deps.state.cachedPrefs.tls?.autoUpdateSieve) {
-                const res = await deps.updateSieve(false);
-                if (res?.error) return;
-            }
-            sieveUpdateNext = 0;
-        }
-
-        if (!sieveUpdateNext) {
-            cfg.set({ sieveUpdateNext: now + 7 * 24 * 60 * 60 * 1000 });
-        }
-    };
 }
