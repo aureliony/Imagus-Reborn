@@ -1,7 +1,7 @@
 "use strict";
 
 import type { RawSieveRule } from "../types/config.ts";
-import { cfg, errMsg } from "./storage.ts";
+import { errMsg, storage } from "./storage.ts";
 import type { ServiceRuntimeState } from "./storage.ts";
 
 export function mergeSieveRules(
@@ -108,7 +108,7 @@ export async function updateSieve(
     },
     updateState?: boolean
 ): Promise<{ updated_sieve?: Record<string, RawSieveRule>; error?: string }> {
-    const { sieve: curSieve } = (await cfg.get("sieve")) as {
+    const { sieve: curSieve } = (await storage.get("sieve")) as {
         sieve?: Record<string, RawSieveRule>;
     };
 

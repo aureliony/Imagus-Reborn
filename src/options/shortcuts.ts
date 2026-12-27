@@ -8,7 +8,7 @@ import type {
     NormalizedBinding as ShortcutBinding,
     OverlapFinding
 } from "../types/config.ts";
-import { input_changes, restartAnimation, syncSaveAlert, $ } from "./dom-helpers.ts";
+import { element, restartAnimation, setDirty, $ } from "./dom-helpers.ts";
 
 // The options page's shortcut editor.  It lists every action from common/keybindings.js by
 // group, and lets the user search them, add bindings by pressing keys, remove bindings, and
@@ -78,26 +78,6 @@ export const ShortcutEditor = (() => {
     // whenever the status menu changes, so that menu's default applies again
     const issuesOpenByAction = new Map<string, boolean>();
     let lastStatusFilter: string | null = null;
-
-    function element<K extends keyof HTMLElementTagNameMap>(
-        tag: K,
-        attributes: Record<string, unknown> = {},
-        children: Array<Node | string | false | null | undefined> = []
-    ): HTMLElementTagNameMap[K] {
-        const node = document.createElement(tag);
-        for (const [name, value] of Object.entries(attributes)) {
-            if (value === undefined || value === false) continue;
-            if (name === "text") node.textContent = String(value);
-            else if (name === "className") node.className = String(value);
-            else if (name.startsWith("on") && typeof value === "function")
-                node.addEventListener(name.slice(2), value as EventListener);
-            else node.setAttribute(name, value === true ? "" : String(value));
-        }
-        for (const child of children) {
-            if (child) node.append(child);
-        }
-        return node;
-    }
 
     // A record button: a red dot, which becomes a stop square (class "listening") while it
     // listens for a key.  Used beside the search field and in each action row.  With a label,
@@ -283,9 +263,7 @@ export const ShortcutEditor = (() => {
             getOverrides() as Parameters<typeof Keybindings.overridesEqual>[0],
             savedOverrides as Parameters<typeof Keybindings.overridesEqual>[1]
         );
-        if (hasUnsavedChanges) input_changes.keybindings = true;
-        else delete input_changes.keybindings;
-        syncSaveAlert();
+        setDirty("keybindings", hasUnsavedChanges);
     }
 
     function updateBindings(actionId: string, bindings: ShortcutBinding[]) {
@@ -908,8 +886,7 @@ export const ShortcutEditor = (() => {
         e.stopImmediatePropagation();
         if (e.repeat) return;
         if (shortcut.isModifier(e)) {
-            const [modifier, combination] = shortcut.key(e);
-            pendingTap = combination === modifier && !e.metaKey ? modifier : null;
+            pendingTap = shortcut.isLoneModifier(e) ? shortcut.key(e) : null;
             return;
         }
         pendingTap = null;
@@ -920,7 +897,7 @@ export const ShortcutEditor = (() => {
     function onRecordKeyUp(e: KeyboardEvent) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (pendingTap && shortcut.key(e)[0] === pendingTap) finishRecording(pendingTap);
+        if (pendingTap && shortcut.key(e) === pendingTap) finishRecording(pendingTap);
     }
 
     function onRecordMouseDown(e: MouseEvent) {

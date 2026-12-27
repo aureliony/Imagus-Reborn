@@ -2,13 +2,12 @@
 
 import type { AppConfig, BuildNodeSpec, KeyboardLikeEvent } from "../types/config.ts";
 import type { BackgroundCommand, BackgroundRequest, ReplyOf } from "../types/messages.ts";
+import { storage } from "./storage.ts";
 
 export let cfg: AppConfig;
 export function setCfg(val: AppConfig): void {
     cfg = val;
 }
-
-export const app: Record<string, unknown> = {};
 export const platform: "firefox" | "chrome" =
     typeof navigator !== "undefined" && navigator.userAgent.includes("Firefox")
         ? "firefox"
@@ -214,96 +213,91 @@ export const Port: {
 
 export async function readCfg() {
     const keys = ["hz", "keybindings", "keys", "tls", "grants", "grantUrls", "sieve"];
-    const items: Record<string, unknown> = await chrome.storage.local.get(keys);
-    const parsed: Record<string, unknown> = {};
-    for (const key in items) {
-        const raw = items[key];
-        if (!raw) continue;
-        try {
-            parsed[key] = JSON.parse(raw as string);
-        } catch {
-            // Skip malformed storage entries.
-        }
-    }
-    setCfg(parsed as AppConfig);
+    setCfg((await storage.get(keys)) as AppConfig);
 }
 
+const KEY_NAMES: Record<number, string> = {
+    8: "BS",
+    9: "Tab",
+    13: "Enter",
+    16: "shift",
+    17: "ctrl",
+    18: "alt",
+    27: "Esc",
+    32: "Space",
+    33: "PgUp",
+    34: "PgDn",
+    35: "End",
+    36: "Home",
+    37: "Left",
+    38: "Up",
+    39: "Right",
+    40: "Down",
+    45: "Ins",
+    46: "Del",
+    96: "0",
+    97: "1",
+    98: "2",
+    99: "3",
+    100: "4",
+    101: "5",
+    102: "6",
+    103: "7",
+    104: "8",
+    105: "9",
+    106: "*",
+    107: "+",
+    109: "-",
+    110: ".",
+    111: "/",
+    112: "F1",
+    113: "F2",
+    114: "F3",
+    115: "F4",
+    116: "F5",
+    117: "F6",
+    118: "F7",
+    119: "F8",
+    120: "F9",
+    121: "F10",
+    122: "F11",
+    123: "F12",
+    173: "-",
+    186: ";",
+    187: "=",
+    188: ",",
+    189: "-",
+    190: ".",
+    191: "/",
+    192: "`",
+    219: "[",
+    220: "\\",
+    221: "]",
+    222: "'"
+};
+
 export const shortcut: {
-    keys1: Record<number, string>;
-    keys2: Record<number, string>;
     isModifier(e: KeyboardLikeEvent): boolean;
+    isLoneModifier(e: KeyboardLikeEvent): boolean;
     chord(e: KeyboardLikeEvent): string;
-    key(e: KeyboardLikeEvent): string[];
+    key(e: KeyboardLikeEvent): string;
 } = {
-    keys1: {
-        8: "BS",
-        9: "Tab",
-        13: "Enter",
-        27: "Esc",
-        32: "Space",
-        45: "Ins",
-        46: "Del",
-        96: "0",
-        97: "1",
-        98: "2",
-        99: "3",
-        100: "4",
-        101: "5",
-        102: "6",
-        103: "7",
-        104: "8",
-        105: "9",
-        106: "*",
-        107: "+",
-        109: "-",
-        110: ".",
-        111: "/",
-        173: "-",
-        186: ";",
-        187: "=",
-        188: ",",
-        189: "-",
-        190: ".",
-        191: "/",
-        192: "`",
-        219: "[",
-        220: "\\",
-        221: "]",
-        222: "'",
-        112: "F1",
-        113: "F2",
-        114: "F3",
-        115: "F4",
-        116: "F5",
-        117: "F6",
-        118: "F7",
-        119: "F8",
-        120: "F9",
-        121: "F10",
-        122: "F11",
-        123: "F12"
-    },
-    keys2: {
-        16: "shift",
-        17: "ctrl",
-        18: "alt",
-        33: "PgUp",
-        34: "PgDn",
-        35: "End",
-        36: "Home",
-        37: "Left",
-        38: "Up",
-        39: "Right",
-        40: "Down"
-    },
-    isModifier: function (event: KeyboardLikeEvent) {
+    isModifier(event: KeyboardLikeEvent) {
         return event.which > 15 && event.which < 19;
+    },
+    isLoneModifier(event: KeyboardLikeEvent) {
+        if (!this.isModifier(event) || event.metaKey) return false;
+        const others =
+            (event.ctrlKey && event.which !== 17) ||
+            (event.shiftKey && event.which !== 16) ||
+            (event.altKey && event.which !== 18);
+        return !others;
     },
     // Returns the event's chord in the canonical form used by common/keybindings.js
     // (e.g., "ctrl+shift+O"), or "" for a press of a modifier or Meta key by itself.
-    chord: function (event: KeyboardLikeEvent) {
+    chord(event: KeyboardLikeEvent) {
         if (this.isModifier(event) || [91, 92, 93, 224].includes(event.which)) return "";
-        const [keyName] = this.key(event);
+        const keyName = this.key(event);
         if (!keyName) return "";
         return (
             (event.ctrlKey ? "ctrl+" : "") +
@@ -313,21 +307,10 @@ export const shortcut: {
             keyName
         );
     },
-    key: function (event: KeyboardLikeEvent) {
-        const mod =
-            (event.ctrlKey && event.keyCode !== 17 ? "ctrl+" : "") +
-            (event.shiftKey && event.keyCode !== 16 ? "shift+" : "") +
-            (event.altKey && event.keyCode !== 18 ? "alt+" : "");
-
+    key(event: KeyboardLikeEvent) {
         if (event.button !== undefined && [1, 3, 4].includes(event.button)) {
-            const buttonKey = "M" + event.button;
-            return [buttonKey, mod + buttonKey];
+            return "M" + event.button;
         }
-
-        const keyName =
-            this.keys1[event.which] ||
-            this.keys2[event.which] ||
-            String.fromCharCode(event.which).toUpperCase();
-        return [keyName, mod + keyName];
+        return KEY_NAMES[event.which] || String.fromCharCode(event.which).toUpperCase();
     }
 };

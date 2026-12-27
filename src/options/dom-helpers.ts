@@ -29,12 +29,101 @@ export interface TrackedFieldElement extends HTMLElement {
     env?: { editor?: { getValue(): string } };
 }
 
-export const input_changes: Record<string, boolean> = {};
+const dirtyKeys = new Set<string>();
 
-let ruleDirtyHandler: ((ruleNode: HTMLElement) => void) | null = null;
+export function setDirty(key: string, dirty = true): void {
+    if (dirty) dirtyKeys.add(key);
+    else dirtyKeys.delete(key);
+    syncSaveAlert();
+}
 
-export function registerRuleDirtySync(handler: (ruleNode: HTMLElement) => void): void {
-    ruleDirtyHandler = handler;
+export function clearDirtyByPrefix(prefix: string): void {
+    for (const key of dirtyKeys) {
+        if (key.startsWith(prefix)) dirtyKeys.delete(key);
+    }
+    syncSaveAlert();
+}
+
+export function clearAllDirty(): void {
+    dirtyKeys.clear();
+    syncSaveAlert();
+}
+
+export function element<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    attributes: Record<string, unknown> = {},
+    children: Array<Node | string | false | null | undefined> = []
+): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) {
+        if (value === undefined || value === false) continue;
+        if (name === "text") node.textContent = String(value);
+        else if (name === "className") node.className = String(value);
+        else if (name.startsWith("on") && typeof value === "function")
+            node.addEventListener(name.slice(2), value as EventListener);
+        else node.setAttribute(name, value === true ? "" : String(value));
+    }
+    for (const child of children) {
+        if (child) node.append(child);
+    }
+    return node;
+}
+
+export function bindSearchInput(
+    input: HTMLInputElement | null,
+    clearBtn: HTMLElement | null,
+    {
+        onSearch,
+        onClear,
+        onEnter,
+        onInput
+    }: {
+        onSearch: () => void;
+        onClear: () => void;
+        onEnter?: () => void;
+        onInput?: () => void;
+    }
+): void {
+    if (!input) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    input.onkeydown = (e: KeyboardEvent) => {
+        if ((e.altKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            return;
+        }
+        clearTimeout(timer);
+        if (e.key === "Escape") {
+            if (input.value) {
+                e.preventDefault();
+                onClear();
+            } else {
+                input.blur();
+            }
+            return;
+        }
+        if (e.key === "Enter") {
+            e.preventDefault();
+            onSearch();
+            onEnter?.();
+            return;
+        }
+        if (e.which >= 33 && e.which <= 40) return;
+        if (!onInput) timer = setTimeout(onSearch, 200);
+    };
+    input.oninput = () => {
+        clearTimeout(timer);
+        if (clearBtn) clearBtn.style.visibility = input.value ? "visible" : "hidden";
+        onInput?.();
+        if (!input.value.trim()) {
+            onClear();
+        } else {
+            timer = setTimeout(onSearch, 200);
+        }
+    };
+    clearBtn?.addEventListener("click", () => {
+        onClear();
+        input.focus();
+    });
 }
 
 export const $ = function (id: string): HTMLElement | null {
@@ -124,16 +213,6 @@ export const processLNG = function (nodes: ArrayLike<LngNode>): void {
     }
 };
 
-let saveStateListener: (() => void) | null = null;
-
-export function setSaveStateListener(listener: (() => void) | null): void {
-    saveStateListener = listener;
-}
-
-export function notifyRuleDirty(ruleNode: HTMLElement | null): void {
-    if (ruleNode) ruleDirtyHandler?.(ruleNode);
-}
-
 export const color_trans = function (
     node: ColorTransElement | null,
     color: string | null,
@@ -144,11 +223,9 @@ export const color_trans = function (
     if (color === null) {
         node.style.color = "";
         delete node.col_trans_timer;
-        if (node.id === "save_button") saveStateListener?.();
         return;
     }
     node.style.color = color;
-    if (node.id === "save_button") saveStateListener?.();
     node.col_trans_timer = setTimeout(function () {
         color_trans(node, null);
     }, time || 2e3);
@@ -172,12 +249,11 @@ export const download = function (data: string, filename?: string, exportAsText?
 };
 
 export function hasUnsavedChanges(): boolean {
-    return Object.keys(input_changes).length > 0;
+    return dirtyKeys.size > 0;
 }
 
 export function syncSaveAlert(): void {
     $("save_button")?.classList.toggle("alert", hasUnsavedChanges());
-    saveStateListener?.();
 }
 
 export function getFieldValue(el: TrackedFieldElement): string {
@@ -191,25 +267,17 @@ export function onValueChange(event: Event): void {
     if (event.stopPropagation) event.stopPropagation();
     const target = event.target as TrackedFieldElement | null;
     if (!target || target.id === "sieve_search" || target.id === "options_search") return;
-    if (target.closest?.("#shortcut_editor")) return;
-    const ruleNode = target.closest?.("#sieve_container > div") as HTMLElement | null;
-    if (ruleNode) {
-        ruleDirtyHandler?.(ruleNode);
-        return;
-    }
+    if (target.closest?.("#shortcut_editor") || target.closest?.("#sieve_container > div")) return;
 
     const id = target.id || target.name || target.dataset.id;
     if (!id) return;
 
     if (target.type === "checkbox") {
         const baseline = target.defChecked !== undefined ? target.defChecked : false;
-        if (baseline !== target.checked) input_changes[id] = true;
-        else delete input_changes[id];
+        setDirty(id, baseline !== target.checked);
     } else {
         const value = getFieldValue(target);
         const baseline = target.defValue !== undefined ? String(target.defValue) : "";
-        if (value !== undefined && String(value) !== baseline) input_changes[id] = true;
-        else delete input_changes[id];
+        setDirty(id, value !== undefined && String(value) !== baseline);
     }
-    syncSaveAlert();
 }

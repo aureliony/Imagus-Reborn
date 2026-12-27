@@ -144,15 +144,16 @@ a:hover {
 }
 #importer {
     background-image: linear-gradient(180deg, var(--surface), var(--surface-muted));
+    border: 1px solid var(--border);
     box-shadow: 0 0 5px var(--text-muted);
     box-sizing: border-box;
-    display: none;
-    left: 0;
+    color: var(--text-primary);
+    margin: 0 auto;
     padding: 0 10px 10px;
-    position: absolute;
-    top: 0;
-    width: 100%;
-    z-index: 10;
+    width: min(100%, 720px);
+}
+#importer::backdrop {
+    background: rgba(0, 0, 0, 0.25);
 }
 #importer > b {
     border-radius: 10px;
@@ -677,7 +678,7 @@ h3 {
 .action_buttons [data-action="fullscreen"] {
     --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E");
 }
-#sieve_container .action_buttons > button[data-action="save-rule"] {
+#sieve_container .action_buttons > #save_button {
     background: linear-gradient(180deg, var(--surface), var(--surface-muted));
     border: 1px solid var(--border);
     border-radius: 3px;
@@ -1026,24 +1027,6 @@ span.clear_search:hover {
 }
 .regex-test-buttons button:active {
     box-shadow: inset 0 0 3px var(--shadow-half);
-}
-#sieve_container .resize-handle {
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 0 0 3px 3px;
-    box-sizing: border-box;
-    position: absolute;
-    bottom: -1px;
-    left: -1px;
-    right: -1px;
-    height: 5px;
-    cursor: ns-resize;
-    z-index: 5;
-}
-#sieve_container .resize-handle:hover,
-#sieve_container .resize-handle:active {
-    background: var(--shadow-half);
-    border-color: var(--border-interactive);
 }
 html.sieve-fullscreen,
 html.sieve-fullscreen body {

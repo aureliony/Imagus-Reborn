@@ -65,8 +65,8 @@ export function createShortcutMethods(
             // a new modifier press ends any earlier tap, so a second modifier makes it a chord
             shortcutMethods.cancelModifierTap();
 
-            const [modifier, combination] = shortcut.key(e);
-            if (combination !== modifier || e.metaKey) return;
+            if (!shortcut.isLoneModifier(e)) return;
+            const modifier = shortcut.key(e);
             if (modifier === cfg.hz.actTrigger || !slices.input.keymap?.entriesFor(modifier).length)
                 return;
 
@@ -93,7 +93,7 @@ export function createShortcutMethods(
         },
         keyup_modifierTap: function (e: ShortcutEvent) {
             const chord = slices.input.tappedModifier;
-            if (!chord || shortcut.key(e)[0] !== chord) return;
+            if (!chord || shortcut.key(e) !== chord) return;
             shortcutMethods.cancelModifierTap();
             if (slices.popup.iFrame) {
                 sendCommand({
@@ -106,7 +106,7 @@ export function createShortcutMethods(
             if (match) shortcutActions[match.action.id](e);
         },
         keyup_freeze: function (e?: ShortcutEvent) {
-            if (!e || shortcut.key(e)[0] === cfg.hz.actTrigger) {
+            if (!e || shortcut.key(e) === cfg.hz.actTrigger) {
                 slices.input.freeze = !isDisabled();
                 slices.input.freezeOnKeyUp = false;
                 freezeScope.abort();
@@ -115,7 +115,7 @@ export function createShortcutMethods(
 
         keyup_pause: function (e: ShortcutEvent) {
             if (!slices.input.pauseIsDown) return;
-            if (shortcut.key(e)[0] !== slices.input.pauseKey) return;
+            if (shortcut.key(e) !== slices.input.pauseKey) return;
 
             const player = slices.media.player;
             if (!player) {
@@ -173,7 +173,7 @@ export function createShortcutMethods(
                 if (slices.input.freezeOnKeyUp || typeof slices.input.freeze === "number") return;
                 if (!e.repeat && slices.popup.fullZoom && (e.shiftKey || e.altKey || e.ctrlKey))
                     onMouseMove(e as unknown as Event);
-                if (e.repeat || shortcut.key(e)[0] !== cfg.hz.actTrigger) return;
+                if (e.repeat || shortcut.key(e) !== cfg.hz.actTrigger) return;
                 if (slices.popup.hidePending && slices.popup.state < 3)
                     if (isDisabled()) onMouseOver({ relatedTarget: slices.hover.target });
                     else
@@ -352,7 +352,7 @@ export function createShortcutActions(
                 }
             } else {
                 slices.input.pauseIsDown = 1;
-                slices.input.pauseKey = shortcut.key(e)[0];
+                slices.input.pauseKey = shortcut.key(e);
                 win.addEventListener("keyup", (event) => onKeyupPause(event), {
                     capture: true,
                     signal: pauseScope.signal()

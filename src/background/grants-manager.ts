@@ -1,6 +1,6 @@
 import { isBlocked as isGrantBlocked } from "../common/grants.ts";
 import type { GrantRule } from "../types/config.ts";
-import { cfg } from "../common/storage.ts";
+import { storage } from "../common/storage.ts";
 import type { ServiceRuntimeState } from "../common/storage.ts";
 
 export function normalizeStoredGrants(
@@ -41,11 +41,11 @@ export function createGrantsManager({ state }: { state: ServiceRuntimeState }) {
             return;
         }
         if (!origin || origin === "null") return;
-        const stored = (await cfg.get("grants")) as { grants?: GrantRule[] };
+        const stored = (await storage.get("grants")) as { grants?: GrantRule[] };
         const grants = stored.grants ?? [];
 
         grants.push({ op: "!", url: origin + "/" });
-        await cfg.set({ grants });
+        await storage.set({ grants });
         state.cachedPrefs.grants = normalizeStoredGrants(grants);
     }
 
@@ -58,7 +58,7 @@ export function createGrantsManager({ state }: { state: ServiceRuntimeState }) {
             return;
         }
         if (!parsed.host || parsed.origin === "null") return;
-        const stored = (await cfg.get("grants")) as { grants?: GrantRule[] };
+        const stored = (await storage.get("grants")) as { grants?: GrantRule[] };
         let grants = stored.grants ?? [];
 
         grants = grants.filter(
@@ -67,7 +67,7 @@ export function createGrantsManager({ state }: { state: ServiceRuntimeState }) {
                 grant.op.length > 1 ||
                 grant.op[0] !== "!"
         );
-        await cfg.set({ grants });
+        await storage.set({ grants });
         state.cachedPrefs.grants = normalizeStoredGrants(grants);
     }
 

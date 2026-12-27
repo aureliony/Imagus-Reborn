@@ -295,7 +295,7 @@ export function createDomShell(
         msg.classList.add("imagus-message");
         msg.textContent = text;
         slices.dom.message.appendChild(msg);
-        setTimeout(() => msg.remove(), 10_000);
+        timers.setTimeout("msg_" + Date.now() + "_" + Math.random(), () => msg.remove(), 10_000);
     }
 
     return {

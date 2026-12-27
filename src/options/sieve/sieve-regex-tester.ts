@@ -1,6 +1,7 @@
 "use strict";
 
 import { buildNodes } from "../../common/app.ts";
+import { element } from "../dom-helpers.ts";
 import type { AceEditorLike, AcePreElement, AceStatic, SieveRuleElement } from "./sieve-types.ts";
 
 declare const ace: AceStatic;
@@ -30,19 +31,14 @@ export function setupRegexTest(
 ): void {
     let button = pre.parentElement?.querySelector<HTMLElement>(":scope > .regex-test-button");
     if (!button && pre.parentElement) {
-        buildNodes(pre.parentElement, [
-            {
-                tag: "button",
-                attrs: {
-                    type: "button",
-                    class: "regex-test-button",
-                    title: translate("SIV_TEST_REGEX"),
-                    "aria-label": translate("SIV_TEST_REGEX")
-                },
-                text: ".*"
-            }
-        ]);
-        button = pre.parentElement.querySelector<HTMLElement>(":scope > .regex-test-button");
+        button = element("button", {
+            type: "button",
+            className: "regex-test-button",
+            title: translate("SIV_TEST_REGEX"),
+            "aria-label": translate("SIV_TEST_REGEX"),
+            text: ".*"
+        });
+        pre.parentElement.append(button);
     }
     if (button) {
         button.onclick = function (event: MouseEvent) {
@@ -58,62 +54,29 @@ export function openRegexTest(
     editor: AceEditorLike,
     { regexTestStrings, translate, onDirty }: Omit<RegexTesterDeps, "onOpen">
 ): void {
-    buildNodes(document.body, [
-        {
-            tag: "dialog",
-            attrs: { class: "regex-test-dialog" },
-            nodes: [
-                {
-                    tag: "div",
-                    attrs: { class: "regex-test-header" },
-                    nodes: [
-                        { tag: "h3", text: translate("SIV_TEST_REGEX") },
-                        {
-                            tag: "div",
-                            attrs: { class: "regex-test-buttons" },
-                            nodes: [
-                                {
-                                    tag: "button",
-                                    attrs: { type: "button", class: "regex-test-apply" },
-                                    text: translate("SIV_APPLY")
-                                },
-                                {
-                                    tag: "button",
-                                    attrs: { type: "button", class: "regex-test-cancel" },
-                                    text: translate("SIV_CANCEL")
-                                }
-                            ]
-                        }
-                    ]
-                },
-                {
-                    tag: "label",
-                    nodes: [
-                        translate("SIV_REGEX"),
-                        { tag: "pre", attrs: { class: "regex-test-pattern" } }
-                    ]
-                },
-                {
-                    tag: "label",
-                    nodes: [
-                        translate("SIV_TEST_STRING"),
-                        { tag: "textarea", attrs: { class: "regex-test-input" } }
-                    ]
-                },
-                {
-                    tag: "div",
-                    attrs: { class: "regex-test-results", "aria-live": "polite" }
-                }
-            ]
-        }
+    const regexField = element("pre", { className: "regex-test-pattern" });
+    const testField = element("textarea", { className: "regex-test-input" });
+    const results = element("div", { className: "regex-test-results", "aria-live": "polite" });
+    const applyButton = element("button", {
+        type: "button",
+        className: "regex-test-apply",
+        text: translate("SIV_APPLY")
+    });
+    const closeButton = element("button", {
+        type: "button",
+        className: "regex-test-cancel",
+        text: translate("SIV_CANCEL")
+    });
+    const dialog = element("dialog", { className: "regex-test-dialog" }, [
+        element("div", { className: "regex-test-header" }, [
+            element("h3", { text: translate("SIV_TEST_REGEX") }),
+            element("div", { className: "regex-test-buttons" }, [applyButton, closeButton])
+        ]),
+        element("label", {}, [translate("SIV_REGEX"), regexField]),
+        element("label", {}, [translate("SIV_TEST_STRING"), testField]),
+        results
     ]);
-
-    const dialog = document.body.lastElementChild as HTMLDialogElement;
-    const regexField = dialog.querySelector(".regex-test-pattern") as HTMLElement;
-    const testField = dialog.querySelector(".regex-test-input") as HTMLTextAreaElement;
-    const results = dialog.querySelector(".regex-test-results") as HTMLElement;
-    const applyButton = dialog.querySelector(".regex-test-apply") as HTMLButtonElement;
-    const closeButton = dialog.querySelector(".regex-test-cancel") as HTMLButtonElement;
+    document.body.append(dialog);
 
     const fieldName = pre.dataset.name;
     const opened = pre.closest(".opened") as SieveRuleElement | null;

@@ -2,6 +2,7 @@
 
 import { buildNodes, cfg } from "../../common/app.ts";
 import { parseExtensionTags } from "../extension/extension-tags.ts";
+import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import type {
     DomRefs,
@@ -91,9 +92,13 @@ export function createCaptionMethods(
             slices.dom.popup?.appendChild(cap);
         },
 
-        prepareCaption: function (trg: HTMLElement, caption?: unknown) {
+        prepareCaption: function (
+            trg: HTMLElement,
+            caption?: unknown,
+            parsedExt?: ParsedExtensionCaption | null
+        ) {
             if (caption && typeof caption === "string") {
-                const parsed = parseExtensionTags(caption);
+                const parsed = parsedExt !== undefined ? parsedExt : parseExtensionTags(caption);
                 let text: string;
                 if (parsed) {
                     ensureTargetState(trg).extensionMeta = parsed;
@@ -189,28 +194,27 @@ export function createCaptionMethods(
             return true;
         },
 
+        updateCaptionTime: function (eventType: string) {
+            const player = slices.media.player;
+            if (!player?.duration() || !slices.dom.captionTime) return;
+            const remain = Math.max(0, Math.floor(player.duration() - player.currentTime()));
+            if (
+                Number.isFinite(remain) &&
+                (player._remain !== remain || eventType === "loadedmetadata")
+            ) {
+                player._remain = remain;
+                const text = `[-${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}]`;
+                slices.dom.captionTime.textContent = text;
+                slices.dom.captionTime.style.display = "inline-block";
+            }
+        },
+
         updateCaption: function (event?: Event | null, _width?: number, height?: number) {
             const cap = slices.dom.caption;
             if (!cap || cap.state === 0 || !slices.hover.target) return;
 
             if (event?.type === "timeupdate" || event?.type === "loadedmetadata") {
-                // display video remaining time
-                const player = slices.media.player;
-                if (player?.duration() && slices.dom.captionTime) {
-                    const remain = Math.max(
-                        0,
-                        Math.floor(player.duration() - player.currentTime())
-                    );
-                    if (
-                        Number.isFinite(remain) &&
-                        (player._remain !== remain || event.type === "loadedmetadata")
-                    ) {
-                        player._remain = remain;
-                        const text = `[-${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}]`;
-                        slices.dom.captionTime.textContent = text;
-                        slices.dom.captionTime.style.display = "inline-block";
-                    }
-                }
+                captionMethods.updateCaptionTime(event.type);
                 return;
             }
 

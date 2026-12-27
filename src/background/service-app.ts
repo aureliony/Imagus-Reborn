@@ -4,7 +4,7 @@ import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
 import { handleResolve } from "./resolve.ts";
 import { cacheSieve, updateSieve } from "../common/sieve-store.ts";
-import { cfg, createRuntimeState, errMsg } from "../common/storage.ts";
+import { createRuntimeState, errMsg, storage } from "../common/storage.ts";
 import type { ServicePrefs } from "../common/storage.ts";
 import { createSmhRulesManager } from "./smh-rules.ts";
 import { createUserScriptRegistrar } from "../common/user-scripts.ts";
@@ -139,7 +139,7 @@ export function createServiceWorker() {
         changes: Record<string, unknown>;
     }> {
         const defaults: Record<string, unknown> = await (await fetch("/data/defaults.json")).json();
-        const storedPrefs: Record<string, unknown> = await cfg.get([
+        const storedPrefs: Record<string, unknown> = await storage.get([
             ...Object.keys(defaults),
             ...extraKeys
         ]);
@@ -172,10 +172,10 @@ export function createServiceWorker() {
             changes.sieve = typeof prefs.sieve === "string" ? JSON.parse(prefs.sieve) : prefs.sieve;
             cacheSieve(state, changes.sieve);
         }
-        await cfg.set(changes);
+        await storage.set(changes);
         let needsSieveUpdate = false;
         if (!prefs.sieve) {
-            const data = await cfg.get("sieve");
+            const data = await storage.get("sieve");
             if (!data?.sieve) {
                 needsSieveUpdate = true;
             } else {
@@ -413,9 +413,9 @@ export function createServiceWorker() {
     // Keep the service worker alive.
     setInterval(chrome.runtime.getPlatformInfo, 25_000);
 
-    cfg.get("open_settings", ({ open_settings }) => {
+    void storage.get("open_settings").then(({ open_settings }) => {
         if (open_settings) {
-            cfg.remove("open_settings");
+            storage.remove("open_settings");
             chrome.runtime.openOptionsPage();
         }
     });

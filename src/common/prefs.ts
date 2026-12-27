@@ -1,6 +1,5 @@
-"use strict";
-
 import * as Keybindings from "./keybindings.ts";
+import { storage } from "./storage.ts";
 
 export interface MergePrefsResult {
     newPrefs: Record<string, unknown>;
@@ -63,19 +62,7 @@ export function mergePrefs(
  */
 export async function savePrefsToStorage(incomingPrefs?: Record<string, unknown> | null) {
     const defaults: Record<string, unknown> = await (await fetch("/data/defaults.json")).json();
-    const rawStored: Record<string, unknown> = await chrome.storage.local.get(
-        Object.keys(defaults)
-    );
-    const storedPrefs: Record<string, unknown> = {};
-    for (const key in rawStored) {
-        const raw = rawStored[key];
-        if (!raw) continue;
-        try {
-            storedPrefs[key] = JSON.parse(raw as string);
-        } catch {
-            // Skip malformed storage entries.
-        }
-    }
+    const storedPrefs: Record<string, unknown> = await storage.get(Object.keys(defaults));
     const { changes } = mergePrefs(defaults, storedPrefs, incomingPrefs);
     if (incomingPrefs?.sieve !== undefined) {
         changes.sieve =
@@ -83,9 +70,5 @@ export async function savePrefsToStorage(incomingPrefs?: Record<string, unknown>
                 ? JSON.parse(incomingPrefs.sieve)
                 : incomingPrefs.sieve;
     }
-    const serialized: Record<string, string> = {};
-    for (const key in changes) {
-        serialized[key] = JSON.stringify(changes[key]);
-    }
-    await chrome.storage.local.set(serialized);
+    await storage.set(changes);
 }

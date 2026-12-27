@@ -1,7 +1,8 @@
 "use strict";
 
 import { buildNodes, cfg } from "../../common/app.ts";
-import { hasExtensionTags } from "../extension/extension-tags.ts";
+import { resolveExtensionEntry } from "../extension/extension-tags.ts";
+import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl } from "./video.ts";
 import type {
@@ -24,7 +25,6 @@ export function createGalleryMethods(
     {
         cache,
         timers,
-        parseExtensionItem,
         resetNode,
         hideCaption,
         prepareCaption,
@@ -36,10 +36,13 @@ export function createGalleryMethods(
     }: {
         cache: MediaCache;
         timers: TimerRegistry;
-        parseExtensionItem(item: AlbumEntry): AlbumEntry | undefined;
         resetNode(node: HTMLElement | null, keepAlbum?: boolean): void;
         hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
-        prepareCaption(trg: HTMLElement, caption?: string): void;
+        prepareCaption(
+            trg: HTMLElement,
+            caption?: string,
+            parsedExt?: ParsedExtensionCaption | null
+        ): void;
         set(src: unknown): void;
         _preload(src: unknown): void;
         fzEnable(): void;
@@ -108,7 +111,8 @@ export function createGalleryMethods(
             if (stateVal === targetIdx && manual && slices.popup.state > 3) return;
             album[0] = targetIdx;
             const entry = album[targetIdx] as AlbumEntry;
-            const current = parseExtensionItem(entry) || entry;
+            const resolvedExt = resolveExtensionEntry(entry, window.innerHeight);
+            const current = resolvedExt?.entry ?? entry;
 
             galleryMethods.gallery(1);
             resetNode(slices.hover.target, true);
@@ -116,7 +120,7 @@ export function createGalleryMethods(
             if (slices.dom.caption?.firstChild) {
                 slices.dom.caption.firstChild.textContent = targetIdx + " / " + (album.length - 1);
             }
-            prepareCaption(slices.hover.target, entry[1]);
+            prepareCaption(slices.hover.target, entry[1], resolvedExt?.ext ?? null);
             set(current[0]);
 
             stateVal =
@@ -159,7 +163,8 @@ export function createGalleryMethods(
                     for (let index = 1; index < album.length; index++) {
                         const entry = album[index] as AlbumEntry | undefined;
                         if (!entry) continue;
-                        const resolvedEntry = parseExtensionItem(entry) || entry;
+                        const resolvedExt = resolveExtensionEntry(entry, window.innerHeight);
+                        const resolvedEntry = resolvedExt?.entry ?? entry;
                         let src = resolvedEntry[0];
                         const preview = entry[2];
                         if (Array.isArray(src)) src = src[0];
@@ -167,8 +172,7 @@ export function createGalleryMethods(
                         if (src && src[0] === "#") src = httpPrepend(src.slice(1));
                         const video =
                             Boolean(src && isVideoUrl(src)) ||
-                            (hasExtensionTags(entry[1]) &&
-                                /type=["']?videojs\b/i.test(entry[1] ?? ""));
+                            Boolean(resolvedExt?.ext?.tags.some((tag) => tag.type === "videojs"));
 
                         nodes.push({
                             tag: "div",
@@ -187,11 +191,16 @@ export function createGalleryMethods(
                         });
                     }
                     buildNodes(glr, nodes);
-                    setTimeout(() => {
-                        glr.scrollTop = 0;
-                    }, 100);
+                    timers.setTimeout(
+                        "galleryScroll",
+                        () => {
+                            glr.scrollTop = 0;
+                        },
+                        100
+                    );
                 } else if (state === undefined) {
-                    setTimeout(
+                    timers.setTimeout(
+                        "galleryScroll",
                         () =>
                             glr.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({
                                 block: "center"

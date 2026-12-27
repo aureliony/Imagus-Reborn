@@ -30,10 +30,9 @@ export function errMsg(error: unknown): string {
         : String((error as { message?: unknown })?.message ?? error);
 }
 
-export const cfg = {
+export const storage = {
     async get(
-        keys?: string | string[] | Record<string, unknown> | null,
-        callback?: (items: Record<string, unknown>) => void
+        keys?: string | string[] | Record<string, unknown> | null
     ): Promise<Record<string, unknown>> {
         const items: Record<string, unknown> = await chrome.storage.local.get(keys);
         for (const key in items) {
@@ -48,15 +47,14 @@ export const cfg = {
                 delete items[key];
             }
         }
-        callback?.(items);
         return items;
     },
-    async set(items: Record<string, unknown>, callback?: () => void): Promise<void> {
+    async set(items: Record<string, unknown>): Promise<void> {
+        const serialized: Record<string, string> = {};
         for (const key in items) {
-            items[key] = JSON.stringify(items[key]);
+            serialized[key] = JSON.stringify(items[key]);
         }
-        await chrome.storage.local.set(items);
-        callback?.();
+        await chrome.storage.local.set(serialized);
     },
     async remove(keys: string | string[]): Promise<void> {
         return chrome.storage.local.remove(keys);

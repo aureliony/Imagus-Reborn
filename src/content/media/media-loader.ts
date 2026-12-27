@@ -1,7 +1,7 @@
 "use strict";
 
 import { cfg, sendCommand } from "../../common/app.ts";
-import { resolveExtensionEntry, type ParsedExtensionCaption } from "../extension/extension-tags.ts";
+import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { normalizeMediaUrl, SVG_RE } from "../runtime/utils.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.ts";
@@ -76,10 +76,6 @@ export function createMediaLoader(
     }: MediaLoaderDeps
 ) {
     const loader = {
-        parseExtensionItem(item: unknown) {
-            return resolveExtensionEntry(item, win.innerHeight)?.entry;
-        },
-
         set: function (src: unknown) {
             let srcLeft: string[];
             let srcHD: string[];

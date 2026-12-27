@@ -9,8 +9,6 @@ import type { ServiceRuntimeState } from "../common/storage.ts";
 export const RESOLVE_TIMEOUT_MS = 15_000;
 export const MAX_RESOLVE_BYTES = 16 * 1024 * 1024;
 
-type ResolvedPayload = Omit<ResolvedContentMessage, "id"> & { id: unknown };
-
 export function withBaseURI(base: string, relative: string, secure?: boolean): string {
     if (relative[0] === "/" && relative[1] === "/") {
         return secure ? base.slice(0, base.indexOf(":") + 1) + relative : relative;
@@ -214,13 +212,13 @@ async function readResponseTextLimited(resp: Response, maxBytes: number): Promis
 }
 
 export function handleResolve(
-    msg: { id?: unknown; url?: string; params?: unknown },
+    msg: { id: number; url?: string; params?: unknown },
     postMessage: ((response?: unknown) => void) | undefined,
     state: ServiceRuntimeState,
     senderTabUrl?: string
 ): boolean | undefined {
     const params = msg.params as ResolveParams;
-    const data: ResolvedPayload = {
+    const data: ResolvedContentMessage = {
         cmd: "resolved",
         id: msg.id,
         m: null,
@@ -230,6 +228,28 @@ export function handleResolve(
     if (!rule) {
         postMessage?.(data);
         return undefined;
+    }
+
+    function applyRuleToBody(body: string, base: string, logNoMatch: boolean): void {
+        const patterns = interpolateResPatterns(state.cachedSieveRes[data.params.rule.id], {
+            ...data.params,
+            length: data.params.length ?? 0
+        });
+        const outcome = extractResolvedMatch(
+            body,
+            patterns,
+            base,
+            rule!,
+            data.params.rule.loop_param
+        );
+        if (outcome.matched) {
+            data.m = outcome.value;
+        } else if (logNoMatch) {
+            console.info(
+                chrome.runtime.getManifest().name + ": no match for " + data.params.rule.id
+            );
+        }
+        postMessage?.(data);
     }
 
     if (data.params.rule.req_res) {
@@ -272,20 +292,8 @@ export function handleResolve(
             data.params.base = base;
             data.params.url = [resolvedUrl, postData ?? ""];
         } else if (state.cachedSieveRes[data.params.rule.id]) {
-            const patterns = interpolateResPatterns(state.cachedSieveRes[data.params.rule.id], {
-                ...data.params,
-                length: data.params.length ?? 0
-            });
-            const outcome = extractResolvedMatch(
-                body,
-                patterns,
-                base,
-                rule,
-                data.params.rule.loop_param
-            );
-            if (outcome.matched) {
-                data.m = outcome.value;
-            }
+            applyRuleToBody(body, base, false);
+            return undefined;
         }
         postMessage?.(data);
         return undefined;
@@ -364,25 +372,7 @@ export function handleResolve(
                 return;
             }
 
-            const patterns = interpolateResPatterns(state.cachedSieveRes[data.params.rule.id], {
-                ...data.params,
-                length: data.params.length ?? 0
-            });
-            const outcome = extractResolvedMatch(
-                body,
-                patterns,
-                base,
-                rule,
-                data.params.rule.loop_param
-            );
-            if (outcome.matched) {
-                data.m = outcome.value;
-            } else {
-                console.info(
-                    chrome.runtime.getManifest().name + ": no match for " + data.params.rule.id
-                );
-            }
-            postMessage?.(data);
+            applyRuleToBody(body, base, true);
         })
         .catch((err) => {
             console.warn(

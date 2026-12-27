@@ -1,6 +1,4 @@
-"use strict";
-
-import { $, _, color_trans, input_changes, syncSaveAlert } from "./dom-helpers.ts";
+import { $, _, color_trans } from "./dom-helpers.ts";
 import type { OptionDataHandler } from "./dom-helpers.ts";
 
 let activeHandler: OptionDataHandler | null = null;
@@ -11,15 +9,18 @@ export const ImprtHandler = function (
     data_handler: OptionDataHandler,
     hide_opts?: { clear?: boolean | number; overwrite?: boolean | number }
 ): void {
-    const importer = $("importer");
+    const importer = $("importer") as HTMLDialogElement | null;
     if (!importer) return;
     const textArea = importer.querySelector("textarea") as HTMLTextAreaElement;
     const clearChk = $("impr_chk_clear") as HTMLInputElement;
     const overwriteChk = $("impr_chk_overwrite") as HTMLInputElement;
 
-    const setVisible = (show?: boolean | Event) => {
-        importer.style.display = show === true ? "block" : "none";
-        if (show === true) textArea.focus();
+    const showDialog = () => {
+        if (!importer.open) importer.showModal();
+        textArea.focus();
+    };
+    const closeDialog = () => {
+        if (importer.open) importer.close();
     };
 
     if (activeHandler !== data_handler) {
@@ -42,7 +43,7 @@ export const ImprtHandler = function (
     }
 
     if (initialized) {
-        setVisible(true);
+        showDialog();
         return;
     }
     initialized = true;
@@ -55,16 +56,15 @@ export const ImprtHandler = function (
         if (lastEl) lastEl.style.color = clearChk.checked ? "silver" : "";
     };
     const closeBtn = importer.querySelector("b");
-    if (closeBtn) closeBtn.onclick = setVisible;
+    if (closeBtn) closeBtn.onclick = closeDialog;
+    importer.addEventListener("click", (e: MouseEvent) => {
+        if (e.target === importer) closeDialog();
+    });
 
     const handleData = (data: unknown, button: HTMLElement) => {
         const options = { clear: clearChk.checked, overwrite: overwriteChk.checked };
         if (activeHandler?.(data, options) === false) color_trans(button, "red");
-        else {
-            setVisible(false);
-            input_changes["import_data"] = true;
-            syncSaveAlert();
-        }
+        else closeDialog();
     };
 
     const readFile = async (file: File) => {
@@ -143,13 +143,6 @@ export const ImprtHandler = function (
             handleData(val, textBtn);
         };
     }
-    document.addEventListener("mousedown", function (e: MouseEvent) {
-        const target = e.target as HTMLElement | null;
-        if (!target?.closest("#importer, [data-action]")) setVisible(false);
-    });
-    document.addEventListener("keydown", function (e: KeyboardEvent) {
-        if (e.key === "Escape") setVisible(false);
-    });
     textArea.onkeydown = function (e: KeyboardEvent) {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -162,5 +155,5 @@ export const ImprtHandler = function (
             clearChk.checked = !clearChk.checked;
         }
     };
-    setVisible(true);
+    showDialog();
 };

@@ -1,5 +1,6 @@
 "use strict";
 
+import { resolveExtensionEntry } from "../extension/extension-tags.ts";
 import { getLegacy } from "../resolver/rule-host.ts";
 import type { MediaCache, TimerRegistry, ViewerSlices } from "../../types/viewer.ts";
 
@@ -257,14 +258,8 @@ export function createMediaActionHelpers(
         for (let index = 1; index < album.length; index++) {
             let item: unknown = album[index];
             if (!item) continue;
-            if (
-                Array.isArray(item) &&
-                typeof item[1] === "string" &&
-                item[1].startsWith("<imagus-extension")
-            ) {
-                const match = item[1].match(/url="([^"]+)"/);
-                if (match) item = match[1];
-            }
+            const resolvedExt = resolveExtensionEntry(item);
+            if (resolvedExt) item = resolvedExt.entry;
             let url: unknown = Array.isArray(item) ? item[0] : item;
             url = Array.isArray(url) ? url[0] : url;
             if (typeof url === "string") {

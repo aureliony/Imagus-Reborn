@@ -1,6 +1,6 @@
 "use strict";
 
-import { app, cfg, buildNodes, readCfg, platform } from "../common/app.ts";
+import { cfg, buildNodes, readCfg, platform } from "../common/app.ts";
 import { savePrefsToStorage } from "../common/prefs.ts";
 import { createUserScriptRegistrar } from "../common/user-scripts.ts";
 import { ShortcutEditor } from "./shortcuts.ts";
@@ -9,11 +9,12 @@ import { parseNumericField } from "./numeric.ts";
 import {
     $,
     _,
+    bindSearchInput,
+    clearAllDirty,
     color_trans,
     download,
     getFieldValue,
     hasUnsavedChanges,
-    input_changes,
     insertHTML,
     onValueChange,
     processLNG,
@@ -30,10 +31,6 @@ import {
 import type { GrantRecord } from "./prefs-io.ts";
 
 const registerContentScripts = createUserScriptRegistrar({ openOptionsOnError: false });
-
-interface SearchInputElement extends HTMLInputElement {
-    timer?: ReturnType<typeof setTimeout>;
-}
 
 interface NavMenuElement extends HTMLElement {
     active?: HTMLAnchorElement | null;
@@ -172,16 +169,7 @@ const save = async function () {
     await savePrefsToStorage(prefs);
     await readCfg();
     if (SieveUI.loaded && prefs.sieve) {
-        SieveUI.sieve = prefs.sieve as Record<string, import("../types/config.ts").RawSieveRule>;
-        document
-            .querySelectorAll<HTMLElement & { rule?: string }>("#sieve_container > div")
-            .forEach((ruleNode) => {
-                const nameEl = ruleNode.querySelector('[data-action="rule"]');
-                const currentName = (nameEl?.textContent || "").trim();
-                if (currentName) ruleNode.rule = currentName;
-                delete ruleNode.dataset.newRule;
-                delete ruleNode.dataset.origRule;
-            });
+        SieveUI.markSaved(prefs.sieve as Record<string, import("../types/config.ts").RawSieveRule>);
     }
     ShortcutEditor.load(cfg.keybindings);
     applyCustomCssOptions();
@@ -211,7 +199,8 @@ const prefs = function (
     const exported: Record<string, unknown> = {};
     const cfgRec = cfg as unknown as Record<string, unknown>;
     for (const key of pref_keys) if (key in cfgRec) exported[key] = cfgRec[key];
-    download(JSON.stringify(exported, null, 2), app.name + "-conf.json", Boolean(ev?.ctrlKey));
+    const manifest = chrome.runtime.getManifest();
+    download(JSON.stringify(exported, null, 2), manifest.name + "-conf.json", Boolean(ev?.ctrlKey));
 };
 
 function applyCustomCssOptions() {
@@ -232,19 +221,16 @@ function applyCustomCssOptions() {
 }
 
 function updateSavedValues() {
-    for (const key of Object.keys(input_changes)) delete input_changes[key];
-    const elements = document.querySelectorAll<TrackedFieldElement>("input, textarea, select");
+    clearAllDirty();
+    const elements = document.querySelectorAll<TrackedFieldElement>(
+        "#settings_sec input, #settings_sec textarea, #settings_sec select, #tools_sec input, #tools_sec textarea, #tools_sec select, #grants_sec input, #grants_sec textarea, #grants_sec select"
+    );
     for (const el of elements) {
         if (el.matches('input[type="checkbox"]')) {
             el.defChecked = !!el.checked;
         } else {
             el.defValue = getFieldValue(el);
         }
-    }
-    if (SieveUI.loaded) {
-        document.querySelectorAll<HTMLElement>("#sieve_container > div").forEach((ruleNode) => {
-            delete ruleNode.dataset.newRule;
-        });
     }
     syncSaveAlert();
 }
@@ -306,7 +292,7 @@ function optionsPageSearch() {
 }
 
 function clearOptionsSearch() {
-    const input = $("options_search") as SearchInputElement | null;
+    const input = $("options_search") as HTMLInputElement | null;
     const clearBtn = $("clear_options_search");
     if (clearBtn) clearBtn.style.visibility = "hidden";
     if (!input) return;
@@ -317,7 +303,6 @@ function clearOptionsSearch() {
     const wasSearching = !!input.value || !!hiddenRows.length;
     input.value = "";
     input.style.color = "";
-    clearTimeout(input.timer);
 
     if (!wasSearching) return;
 
@@ -450,12 +435,10 @@ window.addEventListener(
     "load",
     async function () {
         const manifest = chrome.runtime.getManifest();
-        app.name = manifest.name;
-        app.version = manifest.version;
 
-        document.title = `:: ${app.name} ::`;
+        document.title = `:: ${manifest.name} ::`;
         const ver = $("app_version");
-        if (ver) ver.textContent = app.name + " v" + app.version;
+        if (ver) ver.textContent = manifest.name + " v" + manifest.version;
 
         const menu = $("nav_menu") as NavMenuElement | null;
         processLNG(document.querySelectorAll("body"));
@@ -470,34 +453,9 @@ window.addEventListener(
             };
         }
 
-        const optSearch = $("options_search") as SearchInputElement | null;
-        if (optSearch) {
-            optSearch.onkeydown = function (e: KeyboardEvent) {
-                if (e.code === "Escape") {
-                    if (optSearch.value) {
-                        clearOptionsSearch();
-                    } else {
-                        optSearch.blur();
-                    }
-                } else if (e.code === "Enter") {
-                    clearTimeout(optSearch.timer);
-                    optionsPageSearch();
-                }
-            };
-            optSearch.oninput = function () {
-                clearTimeout(optSearch.timer);
-                const clearBtn = $("clear_options_search");
-                if (clearBtn) clearBtn.style.visibility = optSearch.value ? "visible" : "hidden";
-                if (!optSearch.value.trim()) {
-                    clearOptionsSearch();
-                } else {
-                    optSearch.timer = setTimeout(optionsPageSearch, 200);
-                }
-            };
-        }
-        $("clear_options_search")?.addEventListener("click", function () {
-            clearOptionsSearch();
-            $("options_search")?.focus();
+        bindSearchInput($("options_search") as HTMLInputElement | null, $("clear_options_search"), {
+            onSearch: optionsPageSearch,
+            onClear: clearOptionsSearch
         });
 
         document.forms[0].addEventListener(
@@ -674,7 +632,10 @@ async function checkUserScripts() {
             const msg = $("allow_scripts_message");
             if (msg) {
                 msg.textContent = "";
-                insertHTML(msg, _("APP_READY").replace('"Imagus"', String(app.name ?? "")));
+                insertHTML(
+                    msg,
+                    _("APP_READY").replace('"Imagus"', chrome.runtime.getManifest().name)
+                );
                 msg.style.backgroundColor = "#dcfad7";
             }
             return;

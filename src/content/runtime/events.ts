@@ -177,6 +177,140 @@ export function createEventController(
         winH = height;
     }
 
+    function teardownHoverState(e: EventMouseLike): boolean {
+        const isFromPopup =
+            e.relatedTarget === slices.dom.root ||
+            Boolean(getTargetState(e.relatedTarget)?.isPopup);
+        const tgt = e.target as HTMLElement | null;
+        if (
+            tgt &&
+            (Boolean(getTargetState(tgt)?.isPopup) || (isFromPopup && tgt === slices.hover.target))
+        )
+            return true;
+        if (
+            slices.popup.state > 2 &&
+            e.type === "mouseover" &&
+            e.clientX === slices.popup.x &&
+            e.clientY === slices.popup.y
+        )
+            return true;
+        hideCaption({ resetBadge: true, resetTime: true });
+        timers.clear("preview");
+        timers.clear("onReady");
+        timers.clear("resolver");
+        if (e.relatedTarget) {
+            showHVR(false, e.relatedTarget as Node);
+            setCursorHint(false);
+            const markedElement = (slices.hover.target ?? e.relatedTarget) as HTMLElement;
+            const ls = slices.hover.lastTargetStyle;
+            if (ls.outline !== null && ls.outline !== undefined) {
+                markedElement.style.outline = ls.outline;
+                ls.outline = null;
+            }
+            if (ls.cursor !== null) {
+                markedElement.style.cursor = ls.cursor;
+                ls.cursor = null;
+            }
+        }
+        if (slices.hover.nodeToReset) {
+            resetNode(slices.hover.nodeToReset);
+            slices.hover.nodeToReset = null;
+        }
+        if (slices.hover.target) {
+            if (slices.dom.popup && timers.has("no_anim_in_album")) {
+                timers.clear("no_anim_in_album");
+                slices.dom.popup.style.transition = slices.popup.anim.css ?? "";
+            }
+            const savedTitle = getTargetState(slices.hover.target)?.savedTitle;
+            if (savedTitle) {
+                slices.hover.target.title = savedTitle;
+                ensureTargetState(slices.hover.target).savedTitle = undefined;
+            }
+            slices.hover.target = null;
+        }
+        if (slices.popup.hideTime === 0 && slices.popup.state < 3)
+            slices.popup.hideTime = Date.now();
+        if (!e.target) {
+            hide(e);
+            return true;
+        }
+        return false;
+    }
+
+    function scheduleHoverPreview(
+        e: EventMouseLike,
+        trg: HTMLElement,
+        src: unknown,
+        cachedSrc: unknown,
+        isFrozen: boolean
+    ): void {
+        if (src === 1) src = false;
+        timers.clear("preview");
+        if (!cfg.hz.waitHide) timers.clear("anim_end");
+        if (!slices.popup.iFrame)
+            win.addEventListener("mousemove", methods.onMouseMove as EventListener, {
+                capture: true,
+                signal: moveScope.signal()
+            });
+        if (!cachedSrc && typeof src === "string" && !getLegacy(trg, "remaining")) {
+            if (cfg.hz.preload === 2 && !cache.hasLoaded(src)) _preload(src);
+            setLegacy(trg, "remaining", src);
+        }
+        slices.hover.target = trg;
+        slices.media.source = cachedSrc || src;
+        savePointerPos(e);
+        if (
+            !isFrozen &&
+            (!cfg.hz.waitHide || (cfg.hz.delay ?? 0) < 15) &&
+            ((slices.popup.hidePending && slices.popup.state > 2) ||
+                slices.popup.state === 2 ||
+                (slices.popup.hideTime && Date.now() - slices.popup.hideTime < 200))
+        ) {
+            if (slices.popup.hideTime) slices.popup.hideTime = 0;
+            slices.popup.hidePending = 1;
+            methods.load(slices.media.source);
+            return;
+        }
+        if (
+            slices.popup.hidePending &&
+            slices.popup.state > 2 &&
+            (cfg.hz.waitHide || !isDisabled())
+        ) {
+            hide(e);
+            if (!slices.popup.anim.maxDelay && !slices.popup.iFrame)
+                win.addEventListener("mousemove", methods.onMouseMove as EventListener, {
+                    capture: true,
+                    signal: moveScope.signal()
+                });
+            if (slices.popup.hideTime) slices.popup.hideTime = 0;
+        }
+        slices.popup.hidePending = true;
+        if (cfg.hz.markOnHovered && (isFrozen || (cfg.hz.delay ?? 0) >= 25)) {
+            if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
+                slices.hover.lastTargetStyle.cursor = trg.style.cursor;
+                if (cfg.hz.cursorHintsOnHovered) {
+                    setCursorHint(e, null, "zoom");
+                } else {
+                    trg.style.cursor = "zoom-in";
+                }
+            }
+            if (cfg.hz.markOnHovered === "styled" || cfg.hz.markOnHovered === "both") {
+                showHVR(true);
+            }
+        }
+        if (isFrozen) {
+            timers.clear("resolver");
+            return;
+        }
+        enableUntilPageReload();
+        const delay =
+            (slices.popup.state === 2 || slices.popup.hideTime) && cfg.hz.waitHide
+                ? Math.max(slices.popup.anim.maxDelay, cfg.hz.delay ?? 0)
+                : (cfg.hz.delay ?? 0);
+        if (delay) timers.setTimeout("preview", () => methods.load(slices.media.source), delay);
+        else methods.load(slices.media.source);
+    }
+
     function releaseFreeze(e?: MouseEvent | Event) {
         if (typeof slices.input.freeze === "number") {
             slices.input.freeze = !isDisabled();
@@ -825,65 +959,7 @@ export function createEventController(
 
             if (e.target === slices.dom.root) return;
 
-            if (slices.popup.hidePending) {
-                const isFromPopup =
-                    e.relatedTarget === slices.dom.root ||
-                    Boolean(getTargetState(e.relatedTarget)?.isPopup);
-                const tgt = e.target as HTMLElement | null;
-                if (
-                    tgt &&
-                    (Boolean(getTargetState(tgt)?.isPopup) ||
-                        (isFromPopup && tgt === slices.hover.target))
-                )
-                    return;
-                if (
-                    slices.popup.state > 2 &&
-                    e.type === "mouseover" &&
-                    e.clientX === slices.popup.x &&
-                    e.clientY === slices.popup.y
-                )
-                    return;
-                hideCaption({ resetBadge: true, resetTime: true });
-                timers.clear("preview");
-                timers.clear("onReady");
-                timers.clear("resolver");
-                if (e.relatedTarget) {
-                    showHVR(false, e.relatedTarget as Node);
-                    setCursorHint(false);
-                    const markedElement = (slices.hover.target ?? e.relatedTarget) as HTMLElement;
-                    const ls = slices.hover.lastTargetStyle;
-                    if (ls.outline !== null && ls.outline !== undefined) {
-                        markedElement.style.outline = ls.outline;
-                        ls.outline = null;
-                    }
-                    if (ls.cursor !== null) {
-                        markedElement.style.cursor = ls.cursor;
-                        ls.cursor = null;
-                    }
-                }
-                if (slices.hover.nodeToReset) {
-                    resetNode(slices.hover.nodeToReset);
-                    slices.hover.nodeToReset = null;
-                }
-                if (slices.hover.target) {
-                    if (slices.dom.popup && timers.has("no_anim_in_album")) {
-                        timers.clear("no_anim_in_album");
-                        slices.dom.popup.style.transition = slices.popup.anim.css ?? "";
-                    }
-                    const savedTitle = getTargetState(slices.hover.target)?.savedTitle;
-                    if (savedTitle) {
-                        slices.hover.target.title = savedTitle;
-                        ensureTargetState(slices.hover.target).savedTitle = undefined;
-                    }
-                    slices.hover.target = null;
-                }
-                if (slices.popup.hideTime === 0 && slices.popup.state < 3)
-                    slices.popup.hideTime = Date.now();
-                if (!e.target) {
-                    hide(e);
-                    return;
-                }
-            }
+            if (slices.popup.hidePending && teardownHoverState(e)) return;
 
             trg = e.target as HTMLElement;
             const candidates = getLegacy(trg, "candidates");
@@ -911,72 +987,7 @@ export function createEventController(
                 (src = find(trg as ResolverTarget, e.clientX, e.clientY)) ||
                 src === null
             ) {
-                if (src === 1) src = false;
-                timers.clear("preview");
-                if (!cfg.hz.waitHide) timers.clear("anim_end");
-                if (!slices.popup.iFrame)
-                    win.addEventListener("mousemove", methods.onMouseMove as EventListener, {
-                        capture: true,
-                        signal: moveScope.signal()
-                    });
-                if (!cachedSrc && typeof src === "string" && !getLegacy(trg, "remaining")) {
-                    if (cfg.hz.preload === 2 && !cache.hasLoaded(src)) _preload(src);
-                    setLegacy(trg, "remaining", src);
-                }
-                slices.hover.target = trg;
-                slices.media.source = cachedSrc || src;
-                savePointerPos(e);
-                if (
-                    !isFrozen &&
-                    (!cfg.hz.waitHide || (cfg.hz.delay ?? 0) < 15) &&
-                    ((slices.popup.hidePending && slices.popup.state > 2) ||
-                        slices.popup.state === 2 ||
-                        (slices.popup.hideTime && Date.now() - slices.popup.hideTime < 200))
-                ) {
-                    if (slices.popup.hideTime) slices.popup.hideTime = 0;
-                    slices.popup.hidePending = 1;
-                    methods.load(slices.media.source);
-                    return;
-                }
-                if (
-                    slices.popup.hidePending &&
-                    slices.popup.state > 2 &&
-                    (cfg.hz.waitHide || !isDisabled())
-                ) {
-                    hide(e);
-                    if (!slices.popup.anim.maxDelay && !slices.popup.iFrame)
-                        win.addEventListener("mousemove", methods.onMouseMove as EventListener, {
-                            capture: true,
-                            signal: moveScope.signal()
-                        });
-                    if (slices.popup.hideTime) slices.popup.hideTime = 0;
-                }
-                slices.popup.hidePending = true;
-                if (cfg.hz.markOnHovered && (isFrozen || (cfg.hz.delay ?? 0) >= 25)) {
-                    if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
-                        slices.hover.lastTargetStyle.cursor = trg.style.cursor;
-                        if (cfg.hz.cursorHintsOnHovered) {
-                            setCursorHint(e, null, "zoom");
-                        } else {
-                            trg.style.cursor = "zoom-in";
-                        }
-                    }
-                    if (cfg.hz.markOnHovered === "styled" || cfg.hz.markOnHovered === "both") {
-                        showHVR(true);
-                    }
-                }
-                if (isFrozen) {
-                    timers.clear("resolver");
-                    return;
-                }
-                enableUntilPageReload();
-                const delay =
-                    (slices.popup.state === 2 || slices.popup.hideTime) && cfg.hz.waitHide
-                        ? Math.max(slices.popup.anim.maxDelay, cfg.hz.delay ?? 0)
-                        : (cfg.hz.delay ?? 0);
-                if (delay)
-                    timers.setTimeout("preview", () => methods.load(slices.media.source), delay);
-                else methods.load(slices.media.source);
+                scheduleHoverPreview(e, trg, src, cachedSrc, Boolean(isFrozen));
             } else if (trg.shadowRoot) {
                 if (!getTargetState(trg)?.hoverBound) {
                     trg.shadowRoot.addEventListener(

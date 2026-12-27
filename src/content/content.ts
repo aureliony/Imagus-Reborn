@@ -472,191 +472,193 @@ globalThis.getMainWorldVar = getMainWorldVar;
         cursor.setCursorHint();
     }
 
+    type ResolvedPayload = Record<string, unknown> & {
+        ""?: unknown;
+        idx?: number;
+        loop?: string;
+    };
+
+    async function handleResolvedMessage(
+        payload: Extract<ContentMessage, { cmd: "resolved" }>
+    ): Promise<unknown> {
+        const trg = hover.resolving[payload.id];
+        const sieveArr = cfg.sieve as Record<string | number, { res?: unknown; loop?: number }>;
+        const rule = sieveArr[payload.params.rule.id];
+        delete hover.resolving[payload.id];
+        if (!trg) return;
+        domShell.create();
+        if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
+            if (!trg || trg !== hover.target) return;
+            try {
+                if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
+                    const AsyncFunction = async function () {}.constructor;
+                    const debug = cfg.hz.debugRules ? "debugger;\n" : "";
+                    if (payload.params.rule.req_res_async === true) {
+                        const fn = AsyncFunction(
+                            "$",
+                            "cfg",
+                            "XMLHttpRequest",
+                            "__imagusMapAsync",
+                            "__imagusForEachAsync",
+                            `${debug}${payload.params.rule.req_res}`
+                        );
+                        rule.res = function (this: unknown, params: unknown) {
+                            return fn.call(
+                                this,
+                                params,
+                                ruleCfg,
+                                AsyncXMLHttpRequest,
+                                mapAsync,
+                                forEachAsync
+                            );
+                        };
+                    } else {
+                        const fn = AsyncFunction(
+                            "$",
+                            "cfg",
+                            `${debug}${payload.params.rule.req_res}`
+                        );
+                        rule.res = function (this: unknown, params: unknown) {
+                            return fn.call(this, params, ruleCfg);
+                        };
+                    }
+                }
+                hover.node = trg;
+                payload.m = await (
+                    rule.res as (this: unknown, params: unknown) => Promise<unknown> | unknown
+                ).call(ruleHost.host, payload.params);
+
+                if (trg !== hover.target) return;
+
+                if (dom.media?.filename && trg) {
+                    setLegacy(trg, "filename", dom.media.filename);
+                }
+            } catch (ex: unknown) {
+                const errMsg = ex instanceof Error ? ex.message : String(ex);
+                if (trg !== hover.target) return;
+                if (cfg.hz.debugRules) domShell.showMsg("❌ " + errMsg);
+                console.error(cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + errMsg);
+                if (trg === hover.target) show("R_js");
+                return 1;
+            }
+
+            const mObj =
+                payload.m && typeof payload.m === "object" ? (payload.m as ResolvedPayload) : null;
+            if (isExtensionUrl(payload.m) || isExtensionUrl(mObj?.loop)) {
+                // Handle imagus://extension natively so the legacy [EXT] rule never executes.
+                payload.noloop = true;
+                const extData = getLegacy(trg, "extData");
+                if (Array.isArray(extData)) {
+                    payload.m = extData;
+                } else {
+                    payload.m = null;
+                }
+            }
+            if (Array.isArray(payload.params.url)) payload.params.url = payload.params.url.join("");
+        }
+        if (payload.m && !Array.isArray(payload.m) && typeof payload.m === "object") {
+            const mObj = payload.m as ResolvedPayload;
+            if (mObj[""]) {
+                if (typeof mObj.idx === "number") payload.idx = mObj.idx + 1;
+                payload.m = mObj[""];
+            } else if (typeof mObj.loop === "string") {
+                payload.loop = true;
+                payload.m = mObj.loop;
+            }
+        }
+        if (!trg) return;
+        if (Array.isArray(payload.m)) {
+            const mArr = payload.m as unknown[];
+            if (mArr.length) {
+                if (Array.isArray(mArr[0])) {
+                    (mArr as unknown[][]).forEach(function (el) {
+                        if (Array.isArray(el[0]) && el[0].length === 1) el[0] = el[0][0];
+                    });
+                    if (mArr.length > 1) {
+                        const albumUrl = payload.params.url as string;
+                        setLegacy(trg, "albumId", albumUrl);
+                        if (mediaCache.hasAlbum(albumUrl)) {
+                            const album = mediaCache.getAlbum(albumUrl)!;
+                            payload.m = album[album[0]];
+                        } else {
+                            const clamped =
+                                Math.max(1, Math.min(Number(payload.idx), mArr.length)) || 1;
+                            payload.idx = clamped;
+                            mArr.unshift(clamped);
+                            mediaCache.setAlbum(
+                                albumUrl,
+                                mArr as Parameters<typeof mediaCache.setAlbum>[1]
+                            );
+                            payload.m = mArr[clamped];
+                            payload.idx = `${clamped}`;
+                        }
+                    } else payload.m = mArr[0];
+                }
+                const entry = payload.m as unknown[];
+                const resolvedExt = resolveExtensionEntry(entry, win.innerHeight);
+                const rawCaption = entry[1];
+                const resolvedSrc = resolvedExt ? resolvedExt.entry[0] : entry[0];
+                if (cfg.hz.capText && resolvedSrc) {
+                    const savedCaption = getLegacy(trg, "caption");
+                    if (rawCaption)
+                        caption.prepareCaption(trg, rawCaption, resolvedExt?.ext ?? null);
+                    else if (/* cfg.hz.capLinkText && */ savedCaption) entry[1] = savedCaption;
+                } else if (resolvedSrc && rawCaption) {
+                    caption.prepareCaption(trg, rawCaption, resolvedExt?.ext ?? null);
+                }
+                if (entry[3]) {
+                    setLegacy(trg, "filename", entry[3] as string);
+                }
+                payload.m = resolvedSrc;
+            } else payload.m = null;
+        } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
+            payload.m = false;
+        if (payload.m) {
+            const trgAlbumId = getLegacy(trg, "albumId");
+            if (
+                !payload.noloop &&
+                !trgAlbumId &&
+                typeof payload.m === "string" &&
+                (payload.loop ||
+                    (rule.loop && rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
+            ) {
+                if (trg !== hover.target) return;
+                const loopTarget = { href: payload.m };
+                setLegacy(loopTarget as unknown as HTMLElement, "originalTarget", trg);
+                payload.m = withRuleTarget(trg, () => hostFind(loopTarget));
+                if (payload.m === null || payload.m === 1) return payload.m;
+                else if (payload.m === false) {
+                    show("R_res");
+                    return payload.m;
+                }
+            }
+            if (trg === hover.target)
+                if (trgAlbumId) gallery.album(payload.idx || "1");
+                else hostSet(payload.m);
+            else {
+                if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
+                setLegacy(trg, "remaining", payload.m);
+            }
+        } else if (trg === hover.target) {
+            const fallbackZoom = getLegacy(trg, "fallbackZoom");
+            if (fallbackZoom) {
+                hostSet(fallbackZoom);
+                setLegacy(trg, "fallbackZoom", undefined);
+                return;
+            }
+            if (payload.m === false) {
+                events.methods.onMouseOver({ relatedTarget: trg } as never);
+                setLegacy(trg, "candidates", true);
+                setLegacy(trg, "remaining", undefined);
+            } else show("R_res");
+        }
+    }
+
     async function onMessage(msg: unknown) {
         if (!msg || typeof msg !== "object" || !("cmd" in msg)) return;
-        type ResolvedPayload = Record<string, unknown> & {
-            ""?: unknown;
-            idx?: number;
-            loop?: string;
-        };
         const payload = msg as ContentMessage;
         if (payload.cmd === "resolved") {
-            const trg = hover.resolving[payload.id];
-            const sieveArr = cfg.sieve as Record<string | number, { res?: unknown; loop?: number }>;
-            const rule = sieveArr[payload.params.rule.id];
-            delete hover.resolving[payload.id];
-            if (!trg) return;
-            domShell.create();
-            if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
-                if (!trg || trg !== hover.target) return;
-                try {
-                    if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
-                        const AsyncFunction = async function () {}.constructor;
-                        const debug = cfg.hz.debugRules ? "debugger;\n" : "";
-                        if (payload.params.rule.req_res_async === true) {
-                            const fn = AsyncFunction(
-                                "$",
-                                "cfg",
-                                "XMLHttpRequest",
-                                "__imagusMapAsync",
-                                "__imagusForEachAsync",
-                                `${debug}${payload.params.rule.req_res}`
-                            );
-                            rule.res = function (this: unknown, params: unknown) {
-                                return fn.call(
-                                    this,
-                                    params,
-                                    ruleCfg,
-                                    AsyncXMLHttpRequest,
-                                    mapAsync,
-                                    forEachAsync
-                                );
-                            };
-                        } else {
-                            const fn = AsyncFunction(
-                                "$",
-                                "cfg",
-                                `${debug}${payload.params.rule.req_res}`
-                            );
-                            rule.res = function (this: unknown, params: unknown) {
-                                return fn.call(this, params, ruleCfg);
-                            };
-                        }
-                    }
-                    hover.node = trg;
-                    payload.m = await (
-                        rule.res as (this: unknown, params: unknown) => Promise<unknown> | unknown
-                    ).call(ruleHost.host, payload.params);
-
-                    if (trg !== hover.target) return;
-
-                    if (dom.media?.filename && trg) {
-                        setLegacy(trg, "filename", dom.media.filename);
-                    }
-                } catch (ex: unknown) {
-                    const errMsg = ex instanceof Error ? ex.message : String(ex);
-                    if (trg !== hover.target) return;
-                    if (cfg.hz.debugRules) domShell.showMsg("❌ " + errMsg);
-                    console.error(
-                        cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + errMsg
-                    );
-                    if (trg === hover.target) show("R_js");
-                    return 1;
-                }
-
-                const mObj =
-                    payload.m && typeof payload.m === "object"
-                        ? (payload.m as ResolvedPayload)
-                        : null;
-                if (isExtensionUrl(payload.m) || isExtensionUrl(mObj?.loop)) {
-                    // Handle imagus://extension natively so the legacy [EXT] rule never executes.
-                    payload.noloop = true;
-                    const extData = getLegacy(trg, "extData");
-                    if (Array.isArray(extData)) {
-                        payload.m = extData;
-                    } else {
-                        payload.m = null;
-                    }
-                }
-                if (Array.isArray(payload.params.url))
-                    payload.params.url = payload.params.url.join("");
-            }
-            if (payload.m && !Array.isArray(payload.m) && typeof payload.m === "object") {
-                const mObj = payload.m as ResolvedPayload;
-                if (mObj[""]) {
-                    if (typeof mObj.idx === "number") payload.idx = mObj.idx + 1;
-                    payload.m = mObj[""];
-                } else if (typeof mObj.loop === "string") {
-                    payload.loop = true;
-                    payload.m = mObj.loop;
-                }
-            }
-            if (!trg) return;
-            if (Array.isArray(payload.m)) {
-                const mArr = payload.m as unknown[];
-                if (mArr.length) {
-                    if (Array.isArray(mArr[0])) {
-                        (mArr as unknown[][]).forEach(function (el) {
-                            if (Array.isArray(el[0]) && el[0].length === 1) el[0] = el[0][0];
-                        });
-                        if (mArr.length > 1) {
-                            const albumUrl = payload.params.url as string;
-                            setLegacy(trg, "albumId", albumUrl);
-                            if (mediaCache.hasAlbum(albumUrl)) {
-                                const album = mediaCache.getAlbum(albumUrl)!;
-                                payload.m = album[album[0]];
-                            } else {
-                                const clamped =
-                                    Math.max(1, Math.min(Number(payload.idx), mArr.length)) || 1;
-                                payload.idx = clamped;
-                                mArr.unshift(clamped);
-                                mediaCache.setAlbum(
-                                    albumUrl,
-                                    mArr as Parameters<typeof mediaCache.setAlbum>[1]
-                                );
-                                payload.m = mArr[clamped];
-                                payload.idx = `${clamped}`;
-                            }
-                        } else payload.m = mArr[0];
-                    }
-                    const entry = payload.m as unknown[];
-                    const resolvedExt = resolveExtensionEntry(entry, win.innerHeight);
-                    const rawCaption = entry[1];
-                    const resolvedSrc = resolvedExt ? resolvedExt.entry[0] : entry[0];
-                    if (cfg.hz.capText && resolvedSrc) {
-                        const savedCaption = getLegacy(trg, "caption");
-                        if (rawCaption) caption.prepareCaption(trg, rawCaption);
-                        else if (/* cfg.hz.capLinkText && */ savedCaption) entry[1] = savedCaption;
-                    } else if (resolvedSrc && rawCaption) {
-                        caption.prepareCaption(trg, rawCaption);
-                    }
-                    if (entry[3]) {
-                        setLegacy(trg, "filename", entry[3] as string);
-                    }
-                    payload.m = resolvedSrc;
-                } else payload.m = null;
-            } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
-                payload.m = false;
-            if (payload.m) {
-                const trgAlbumId = getLegacy(trg, "albumId");
-                if (
-                    !payload.noloop &&
-                    !trgAlbumId &&
-                    typeof payload.m === "string" &&
-                    (payload.loop ||
-                        (rule.loop &&
-                            rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
-                ) {
-                    if (trg !== hover.target) return;
-                    const loopTarget = { href: payload.m };
-                    setLegacy(loopTarget as unknown as HTMLElement, "originalTarget", trg);
-                    payload.m = withRuleTarget(trg, () => hostFind(loopTarget));
-                    if (payload.m === null || payload.m === 1) return payload.m;
-                    else if (payload.m === false) {
-                        show("R_res");
-                        return payload.m;
-                    }
-                }
-                if (trg === hover.target)
-                    if (trgAlbumId) gallery.album(payload.idx || "1");
-                    else hostSet(payload.m);
-                else {
-                    if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
-                    setLegacy(trg, "remaining", payload.m);
-                }
-            } else if (trg === hover.target) {
-                const fallbackZoom = getLegacy(trg, "fallbackZoom");
-                if (fallbackZoom) {
-                    hostSet(fallbackZoom);
-                    setLegacy(trg, "fallbackZoom", undefined);
-                    return;
-                }
-                if (payload.m === false) {
-                    events.methods.onMouseOver({ relatedTarget: trg } as never);
-                    setLegacy(trg, "candidates", true);
-                    setLegacy(trg, "remaining", undefined);
-                } else show("R_res");
-            }
+            return handleResolvedMessage(payload);
         } else if (payload.cmd === "reinit") {
             mediaLoader.reset();
             resolver.resetAllNodes();
@@ -665,12 +667,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             rulePort.reset();
             mediaCache.clear();
             init(null, true);
-            if (uboCss) {
-                Port.listen(onMessage);
-                sendCommand({ cmd: "hello" }, onMessage);
-            } else {
-                window.addEventListener("mousemove", onInitMouseMove, true);
-            }
+            startHandshake();
         } else if (payload.cmd === "hello") {
             init(null, true);
             init(payload as unknown as Record<string, unknown>);
@@ -858,6 +855,15 @@ globalThis.getMainWorldVar = getMainWorldVar;
             attributeOldValue: true,
             attributeFilter: ["href", "src", "style", "alt", "title"]
         };
+    }
+
+    function startHandshake() {
+        if (uboCss) {
+            Port.listen(onMessage);
+            sendCommand({ cmd: "hello" }, onMessage);
+        } else {
+            window.addEventListener("mousemove", onInitMouseMove, true);
+        }
     }
 
     function onInitMouseMove(e: MouseEvent) {
@@ -1103,10 +1109,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
         {
             cache: mediaCache,
             timers,
-            parseExtensionItem: (item) => mediaLoader.parseExtensionItem(item) as never,
             resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
             hideCaption: (opts) => caption.hideCaption(opts),
-            prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
+            prepareCaption: (trg, text, parsedExt) => caption.prepareCaption(trg, text, parsedExt),
             set: (src) => hostSet(src),
             _preload: (src) => hostPreload(src),
             fzEnable: () => fullzoom.fzEnable(),
@@ -1211,10 +1216,5 @@ globalThis.getMainWorldVar = getMainWorldVar;
         resetExtension: () => extensionUi.reset()
     });
 
-    if (uboCss) {
-        Port.listen(onMessage);
-        sendCommand({ cmd: "hello" }, onMessage);
-    } else {
-        window.addEventListener("mousemove", onInitMouseMove, true);
-    }
+    startHandshake();
 })(window, document);
