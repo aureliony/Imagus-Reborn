@@ -1,8 +1,14 @@
 "use strict";
 
+import { dataUriToBuffer } from "data-uri-to-buffer";
+import ipaddr from "ipaddr.js";
+import { getDomain } from "tldts";
 import type { RawSieveRule, ResolveParams } from "../types/config.ts";
 import type { ResolvedContentMessage } from "../types/messages.ts";
 import type { ServiceRuntimeState } from "./storage.ts";
+
+export const RESOLVE_TIMEOUT_MS = 15_000;
+export const MAX_RESOLVE_BYTES = 16 * 1024 * 1024;
 
 type ResolvedPayload = Omit<ResolvedContentMessage, "id"> & { id: unknown };
 
@@ -88,10 +94,131 @@ export function extractResolvedMatch(
     return { matched: true, value: resolvedUrl };
 }
 
+export function isBlockedResolveUrl(rawUrl: string): boolean {
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        return true;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+    if (!host) return true;
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+        return true;
+    }
+    const bareHost = host.replace(/^\[|\]$/g, "");
+    if (ipaddr.isValid(bareHost)) {
+        const addr = ipaddr.process(bareHost);
+        return addr.range() !== "unicast";
+    }
+    return false;
+}
+
+export function isSameSiteUrl(targetUrl: string, senderTabUrl?: string): boolean {
+    if (!senderTabUrl) return false;
+    try {
+        const target = new URL(targetUrl);
+        const sender = new URL(senderTabUrl);
+        if (
+            (target.protocol !== "http:" && target.protocol !== "https:") ||
+            (sender.protocol !== "http:" && sender.protocol !== "https:")
+        ) {
+            return false;
+        }
+        if (target.protocol !== sender.protocol) return false;
+        const targetSite = getDomain(target.hostname);
+        const senderSite = getDomain(sender.hostname);
+        if (targetSite && senderSite) {
+            return targetSite === senderSite;
+        }
+        return target.origin === sender.origin;
+    } catch {
+        return false;
+    }
+}
+
+export function decodeDataUri(rawUrl: string): string {
+    const commaIdx = rawUrl.indexOf(",");
+    if (commaIdx === -1) return "";
+    const meta = rawUrl.slice(5, commaIdx);
+    const metaParts = meta.split(";");
+    const isBase64 = metaParts.some((part) => part.trim().toLowerCase() === "base64");
+    const rawPayload = rawUrl.slice(commaIdx + 1);
+
+    if (isBase64) {
+        try {
+            const explicitCharset = metaParts
+                .find((part) => /^charset=/i.test(part.trim()))
+                ?.trim()
+                .slice(8);
+            const normalized = `data:${metaParts.map((p) => (p.trim().toLowerCase() === "base64" ? "base64" : p)).join(";")},${rawPayload}`;
+            const parsed = dataUriToBuffer(normalized);
+            let decoder: TextDecoder;
+            try {
+                decoder = new TextDecoder(explicitCharset || "utf-8");
+            } catch {
+                decoder = new TextDecoder("utf-8");
+            }
+            return decoder.decode(parsed.buffer);
+        } catch {
+            return rawPayload;
+        }
+    }
+
+    try {
+        return decodeURIComponent(rawPayload);
+    } catch {
+        // Keep raw payload if percent-encoding is malformed.
+        return rawPayload;
+    }
+}
+
+async function readResponseTextLimited(resp: Response, maxBytes: number): Promise<string> {
+    const rawLength = resp.headers.get("Content-Length");
+    const contentLength = rawLength === null || rawLength === "" ? NaN : Number(rawLength);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        await resp.body?.cancel?.();
+        throw new Error(`Resolve response exceeded ${maxBytes} bytes`);
+    }
+    if (!resp.body || typeof resp.body.getReader !== "function") {
+        const text = await resp.text();
+        if (text.length > maxBytes) {
+            throw new Error(`Resolve response exceeded ${maxBytes} bytes`);
+        }
+        return text;
+    }
+    const reader = resp.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > maxBytes) {
+                await reader.cancel();
+                throw new Error(`Resolve response exceeded ${maxBytes} bytes`);
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(merged);
+}
+
 export function handleResolve(
     msg: { id?: unknown; url?: string; params?: unknown },
     postMessage: ((response?: unknown) => void) | undefined,
-    state: ServiceRuntimeState
+    state: ServiceRuntimeState,
+    senderTabUrl?: string
 ): boolean | undefined {
     const params = msg.params as ResolveParams;
     const data: ResolvedPayload = {
@@ -124,18 +251,73 @@ export function handleResolve(
     msg.url = resolvedUrl;
     const postData = urlParts[2] || null;
 
+    if (/^data:/i.test(resolvedUrl)) {
+        const body = decodeDataUri(resolvedUrl);
+        const base = resolvedUrl.replace(/(\/)[^/]*(?:[?#].*)*$/, "$1");
+        if (rule.res === 1) {
+            data.m = true;
+            data.params._ = body;
+            data.params.base = base;
+            data.params.url = [resolvedUrl, postData ?? ""];
+        } else if (state.cachedSieveRes[data.params.rule.id]) {
+            const patterns = interpolateResPatterns(state.cachedSieveRes[data.params.rule.id], {
+                ...data.params,
+                length: data.params.length ?? 0
+            });
+            const outcome = extractResolvedMatch(
+                body,
+                patterns,
+                base,
+                rule,
+                data.params.rule.loop_param
+            );
+            if (outcome.matched) {
+                data.m = outcome.value;
+            }
+        }
+        postMessage?.(data);
+        return undefined;
+    }
+
+    if (isBlockedResolveUrl(resolvedUrl)) {
+        console.warn(chrome.runtime.getManifest().name + ": blocked resolve URL " + resolvedUrl);
+        postMessage?.(data);
+        return undefined;
+    }
+
     if (rule.res === 1) {
         data.m = true;
         data.params._ = "";
         data.params.url = [resolvedUrl, postData ?? ""];
     }
 
+    const credentials: RequestCredentials = isSameSiteUrl(resolvedUrl, senderTabUrl)
+        ? "include"
+        : "omit";
+    const signal =
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? AbortSignal.timeout(RESOLVE_TIMEOUT_MS)
+            : undefined;
+
     fetch(resolvedUrl, {
         method: postData ? "POST" : "GET",
         body: postData,
+        credentials,
+        referrerPolicy: "no-referrer",
+        signal,
         headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
     })
         .then((fetchResp) => {
+            if (fetchResp.url && isBlockedResolveUrl(fetchResp.url)) {
+                console.warn(
+                    chrome.runtime.getManifest().name +
+                        ": blocked redirected resolve URL " +
+                        fetchResp.url
+                );
+                data.m = null;
+                postMessage?.(data);
+                return null;
+            }
             const contentType = fetchResp.headers.get("Content-Type");
             if (/^(image|video|audio)\//i.test(contentType || "")) {
                 data.m = resolvedUrl;
@@ -149,7 +331,7 @@ export function handleResolve(
                 postMessage?.(data);
                 return null;
             }
-            return fetchResp.text();
+            return readResponseTextLimited(fetchResp, MAX_RESOLVE_BYTES);
         })
         .then((body) => {
             if (body === null) return;

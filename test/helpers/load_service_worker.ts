@@ -40,9 +40,8 @@ function makeEvent(): FakeEvent {
 
 export interface LoadServiceWorkerOptions {
     fetchImpl?: (url: string, init?: unknown) => Promise<unknown>;
-    downloadImpl?: (options: Record<string, unknown>) => Promise<number>;
-    tabsGetImpl?: (tabId: number) => Promise<Record<string, unknown>>;
     tabsSendMessageImpl?: (...args: unknown[]) => Promise<unknown>;
+    historyAddUrlImpl?: (details: Record<string, unknown>) => Promise<unknown>;
     consoleImpl?: Partial<Console>;
     storageData?: Record<string, unknown>;
     configureWorldImpl?: (options: unknown) => Promise<void>;
@@ -90,9 +89,8 @@ export interface LoadedServiceWorker {
 
 export async function loadServiceWorker({
     fetchImpl,
-    downloadImpl,
-    tabsGetImpl,
     tabsSendMessageImpl,
+    historyAddUrlImpl,
     consoleImpl,
     storageData = {},
     configureWorldImpl,
@@ -147,7 +145,7 @@ export async function loadServiceWorker({
             query: async () => [],
             sendMessage: tabsSendMessageImpl || (async () => {}),
             create: async () => ({}),
-            get: tabsGetImpl || (async () => ({ url: "https://example.com" })),
+            get: async () => ({ url: "https://example.com" }),
             update: async () => {}
         },
         action: {
@@ -169,11 +167,11 @@ export async function loadServiceWorker({
         downloads: {
             onChanged,
             onDeterminingFilename,
-            download: downloadImpl || (async () => 101),
+            download: async () => 101,
             cancel: noop,
             erase: noop
         },
-        history: { addUrl: async () => {}, getVisits: async () => [] },
+        history: { addUrl: historyAddUrlImpl || (async () => {}), getVisits: async () => [] },
         windows: { create: async () => ({}) }
     };
 
@@ -192,6 +190,10 @@ export async function loadServiceWorker({
         Date,
         Map,
         Set,
+        AbortController,
+        AbortSignal,
+        TextDecoder,
+        atob,
         navigator: { userAgent: "Chrome" },
         setTimeout: () => 0,
         clearTimeout: noop,

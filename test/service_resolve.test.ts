@@ -495,3 +495,63 @@ test("concurrent updatePrefs() calls serialize without clobbering sibling prefs"
     assert.equal((sw.cachedPrefs.hz as Record<string, unknown>).delay, 777);
     assert.equal((sw.cachedPrefs.tls as Record<string, unknown>).opzoom, true);
 });
+
+test("history gates on hz.history and frame forwarding validates frameId without mutating msg", async () => {
+    const historyUrls: unknown[] = [];
+    const sentMessages: unknown[][] = [];
+    const { sw } = await loadServiceWorker({
+        historyAddUrlImpl: async (details) => {
+            historyUrls.push(details.url);
+        },
+        tabsSendMessageImpl: async (...args) => {
+            sentMessages.push(args);
+        }
+    });
+
+    sw.cachedPrefs.hz = { ...(sw.cachedPrefs.hz as Record<string, unknown>), history: false };
+    sw.onUserScriptMessage(
+        { cmd: "history", url: "https://example.com/a.jpg" },
+        { url: "https://example.com", tab: { id: 1 } },
+        () => {}
+    );
+    assert.deepEqual(historyUrls, []);
+
+    sw.cachedPrefs.hz = { ...(sw.cachedPrefs.hz as Record<string, unknown>), history: true };
+    sw.onUserScriptMessage(
+        { cmd: "history", url: "https://example.com/b.jpg" },
+        { url: "https://example.com", tab: { id: 1 } },
+        () => {}
+    );
+    sw.onUserScriptMessage(
+        { cmd: "history", url: "javascript:alert(1)" },
+        { url: "https://example.com", tab: { id: 1 } },
+        () => {}
+    );
+    assert.deepEqual(historyUrls, ["https://example.com/b.jpg"]);
+
+    const fromMsg: Record<string, unknown> = { cmd: "from_frame", hide: true };
+    sw.onUserScriptMessage(fromMsg, { frameId: 3, tab: { id: 7 } }, () => {});
+    assert.equal(fromMsg.frameId, undefined);
+    assert.deepEqual(plain(sentMessages), [
+        [7, { cmd: "from_frame", hide: true, frameId: 3 }, { frameId: 0 }]
+    ]);
+
+    sentMessages.length = 0;
+    for (const badFrameId of [NaN, -1, 1.5, "0"]) {
+        sw.onUserScriptMessage(
+            { cmd: "to_frame", frameId: badFrameId, reset: true },
+            { tab: { id: 7 } },
+            () => {}
+        );
+    }
+    assert.deepEqual(sentMessages, []);
+
+    sw.onUserScriptMessage(
+        { cmd: "to_frame", frameId: 2, reset: true },
+        { tab: { id: 7 } },
+        () => {}
+    );
+    assert.deepEqual(plain(sentMessages), [
+        [7, { cmd: "to_frame", frameId: 2, reset: true }, { frameId: 2 }]
+    ]);
+});

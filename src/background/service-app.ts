@@ -73,15 +73,6 @@ export function createServiceWorker() {
     }
 
     const ALLOWED_GET_FILES = new Set(["lib/videojs_mod.js"]);
-    const USER_SCRIPT_ALLOWED_CMDS = new Set([
-        "hello",
-        "history",
-        "get_file",
-        "transform_to_async",
-        "from_frame",
-        "to_frame",
-        "resolve"
-    ]);
 
     function isHttpUrl(raw: unknown): raw is string {
         if (typeof raw !== "string" || !raw) return false;
@@ -305,7 +296,7 @@ export function createServiceWorker() {
         sendResponse: (response?: unknown) => void
     ) {
         const msg = message as BackgroundRequest;
-        if (!msg?.cmd || !USER_SCRIPT_ALLOWED_CMDS.has(msg.cmd)) return false;
+        if (!msg?.cmd) return false;
 
         switch (msg.cmd) {
             case "hello":
@@ -316,6 +307,7 @@ export function createServiceWorker() {
                 return true;
             case "history":
                 if (chrome.extension?.inIncognitoContext || sender?.tab?.incognito) break;
+                if (!state.cachedPrefs?.hz?.history) break;
                 if (!isHttpUrl(msg.url)) break;
                 chrome.history.addUrl({ url: msg.url });
                 break;
@@ -347,24 +339,31 @@ export function createServiceWorker() {
                 return true;
             }
             case "from_frame":
-                msg.frameId = sender?.frameId;
-                if (sender?.tab?.id !== undefined) {
-                    sendTabMessage(sender.tab.id, msg, { frameId: 0 });
-                }
+                if (sender?.tab?.id === undefined) break;
+                sendTabMessage(sender.tab.id, { ...msg, frameId: sender.frameId }, { frameId: 0 });
                 break;
             case "to_frame":
-                if (sender?.tab?.id !== undefined) {
-                    sendTabMessage(sender.tab.id, msg, {
-                        frameId: msg.frameId as number | undefined
-                    });
+                if (sender?.tab?.id === undefined) break;
+                if (
+                    msg.frameId !== undefined &&
+                    !(Number.isInteger(msg.frameId) && msg.frameId >= 0)
+                ) {
+                    break;
                 }
+                sendTabMessage(sender.tab.id, msg, {
+                    frameId: msg.frameId
+                });
                 break;
             case "resolve":
                 if (!prefsReadyDone) {
-                    prefsReady.finally(() => handleResolve(msg, sendResponse, state));
+                    prefsReady.finally(() =>
+                        handleResolve(msg, sendResponse, state, sender?.tab?.url)
+                    );
                     return true;
                 }
-                return handleResolve(msg, sendResponse, state);
+                return handleResolve(msg, sendResponse, state, sender?.tab?.url);
+            default:
+                return false;
         }
         return false;
     }
