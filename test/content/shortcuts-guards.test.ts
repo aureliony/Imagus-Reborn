@@ -1,53 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMediaCache } from "../../src/content/runtime/cache.ts";
-import { createListenerScope } from "../../src/content/runtime/listener-scope.ts";
+import { createTestViewerContext } from "../helpers/viewer-context.ts";
 import { testGlobals } from "../helpers/globals.ts";
 
 async function loadShortcutActions(
     viewer: Record<string, unknown>,
-    extraDeps: Record<string, unknown> = {}
+    ctxOverrides: Parameters<typeof createTestViewerContext>[0] = {}
 ) {
     testGlobals.window ??= testGlobals;
     testGlobals.chrome ??= { runtime: {} };
     const { createShortcutActions } = await import("../../src/content/runtime/shortcuts.ts");
-    const noop = () => {};
     return createShortcutActions(
         viewer as never,
         {} as never,
-        {
-            cache: createMediaCache(),
-            seekMediaBy: noop,
-            changeMediaVolume: noop,
-            changeMediaSpeed: noop,
-            stepMediaFrame: noop,
-            flip: noop,
-            rotate: noop,
-            copyImg: noop,
-            copyUrls: noop,
-            openTab: noop,
-            download: noop,
-            imageSendTo: noop,
-            setResizeMode: noop,
-            album: noop,
-            cycleCaptionState: () => false,
-            fzDisable: noop,
-            fzEnable: noop,
-            gallery: noop,
-            hiResToggle: noop,
-            history: noop,
-            isFullscreenVideo: () => false,
-            pauseScope: createListenerScope(),
-            onKeyupPause: noop,
-            onMouseOver: noop,
-            preload: noop,
-            reset: noop,
-            resize: noop,
-            show: noop,
-            toggleCaptionWrap: noop,
-            toggleFullscreen: noop,
-            ...extraDeps
-        } as never
+        createTestViewerContext(ctxOverrides)
     );
 }
 
@@ -56,9 +22,13 @@ test("caption.cycle delegates to cycleCaptionState safely when CAP is null", asy
     const actions = await loadShortcutActions(
         { dom: { caption: null }, hover: {}, input: {}, media: {}, popup: {} },
         {
-            cycleCaptionState: () => {
-                called++;
-                return false;
+            modules: {
+                caption: {
+                    cycleCaptionState: () => {
+                        called++;
+                        return false;
+                    }
+                }
             }
         }
     );

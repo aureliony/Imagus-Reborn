@@ -58,6 +58,7 @@ import type { RulePortShim } from "./resolver/rule-host.ts";
 import { createListenerScope } from "./runtime/listener-scope.ts";
 import { isExtensionUrl, resolveExtensionEntry } from "./extension/extension-tags.ts";
 import { createExtensionUi } from "./extension/extension-ui.ts";
+import type { ViewerContext, ViewerModules } from "./viewer-context.ts";
 import { createAsyncXhrClass, forEachAsync, mapAsync } from "./runtime/async-xhr.ts";
 import { getUboCssForHost } from "../common/ubo-filters.ts";
 
@@ -162,12 +163,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const getElementsFromPoint = (x: number, y: number, importantFirst = true) =>
         getElementsFromPointHelper(x, y, importantFirst, doc);
 
-    let flip: ReturnType<typeof createMediaActionHelpers>["flip"];
-    let rotate: ReturnType<typeof createMediaActionHelpers>["rotate"];
-    let copyImg: ReturnType<typeof createMediaActionHelpers>["copyImg"];
-    let copyUrls: ReturnType<typeof createMediaActionHelpers>["copyUrls"];
-    let shortcutActions: ReturnType<typeof createShortcutActions>;
-
     const mediaCache = createMediaCache();
     const timers = createTimerRegistry(win);
     const moveScope = createListenerScope();
@@ -182,7 +177,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         fullzoomScope.abort();
         dragScope.abort();
         pauseScope.abort();
-        shortcuts?.abortTransientListeners();
+        ctx?.modules.shortcuts?.abortTransientListeners();
     }
 
     const dom: DomRefs = {
@@ -328,7 +323,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             return;
         }
         if (typeof msg === "string" && dom.loader) {
-            cursor.HD_cursor(true);
+            modules.cursor.HD_cursor(true);
             dom.box = dom.loader;
             dom.loader.style.backgroundColor = popup.palette[msg];
             if (msg[0] !== "R" && popup.state !== 3 && popup.fullZoomMode === "off") {
@@ -341,7 +336,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             viewportDimensions();
             if (popup.state < 3 || popup.loaderMessage) {
                 popup.loaderMessage = null;
-                win.addEventListener("wheel", events.methods.onWheel as EventListener, {
+                win.addEventListener("wheel", modules.events.methods.onWheel as EventListener, {
                     capture: true,
                     passive: false,
                     signal: wheelScope.signal()
@@ -371,7 +366,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             ) {
                 // Prime the initial transition position before adding `.show`, without running
                 // showHVR/setCursorHint twice.
-                const [winW, winH] = events.getWinSize();
+                const [winW, winH] = modules.events.getWinSize();
                 const loaderPos = computeLoaderLayout({
                     x: popup.x,
                     y: popup.y,
@@ -389,7 +384,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             setState(dom.box === dom.loader ? 3 : 4);
 
             if (cfg.hz.fzDefault && !popup.fullZoomDefaultSuspended && popup.state === 4) {
-                win.requestAnimationFrame(() => fullzoom.fzEnable());
+                win.requestAnimationFrame(() => modules.fullzoom.fzEnable());
             }
             dom.popup?.classList.toggle("album", !!getLegacy(hover.target, "albumId"));
             if (hover.target?.title) {
@@ -418,14 +413,14 @@ globalThis.getMainWorldVar = getMainWorldVar;
         if (popup.fullZoomMode !== "off") {
             if (!dom.box) dom.box = dom.loader;
             if (msg === false) {
-                fullzoom.resize(popup.resizeMode || false);
-                caption.updateCaption();
-            } else events.methods.onMouseMove();
+                modules.fullzoom.resize(popup.resizeMode || false);
+                modules.caption.updateCaption();
+            } else modules.events.methods.onMouseMove();
             return;
         }
 
         if (msg === false && popup.boxMetrics && dom.popup) {
-            const [winW, winH] = events.getWinSize();
+            const [winW, winH] = modules.events.getWinSize();
             const layout = computePopupLayout({
                 x: posX,
                 y: posY,
@@ -437,8 +432,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 height,
                 dbox: popup.boxMetrics,
                 tbox: popup.targetRect,
-                rot: video.popupRotation() % 180 !== 0,
-                capHeight: caption.getCapHeight(),
+                rot: modules.video.popupRotation() % 180 !== 0,
+                capHeight: modules.caption.getCapHeight(),
                 placement: cfg.hz.placement,
                 fullspace: cfg.hz.fullspace,
                 scaleUp: cfg.hz.scaleUp,
@@ -450,9 +445,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
             top = layout.top;
             dom.popup.style.width = layout.width + "px";
             dom.popup.style.height = layout.height + "px";
-            caption.updateCaption();
+            modules.caption.updateCaption();
         } else {
-            const [winW, winH] = events.getWinSize();
+            const [winW, winH] = modules.events.getWinSize();
             const loaderPos = computeLoaderLayout({
                 x: posX,
                 y: posY,
@@ -470,9 +465,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
             dom.box.style.left = Math.floor(left) + "px";
             dom.box.style.top = Math.floor(top) + "px";
         }
-        extensionUi?.positionSidebar();
-        hoverMark.showHVR();
-        cursor.setCursorHint();
+        modules.extensionUi?.positionSidebar();
+        modules.hoverMark.showHVR();
+        modules.cursor.setCursorHint();
     }
 
     type ResolvedPayload = Record<string, unknown> & {
@@ -489,7 +484,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         const rule = sieveArr[payload.params.rule.id];
         delete hover.resolving[payload.id];
         if (!trg) return;
-        domShell.create();
+        modules.domShell.create();
         if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
             if (!trg || trg !== hover.target) return;
             try {
@@ -539,7 +534,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             } catch (ex: unknown) {
                 const errMsg = ex instanceof Error ? ex.message : String(ex);
                 if (trg !== hover.target) return;
-                if (cfg.hz.debugRules) domShell.showMsg("❌ " + errMsg);
+                if (cfg.hz.debugRules) modules.domShell.showMsg("❌ " + errMsg);
                 console.error(cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + errMsg);
                 if (trg === hover.target) show("R_js");
                 return 1;
@@ -604,10 +599,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 if (cfg.hz.capText && resolvedSrc) {
                     const savedCaption = getLegacy(trg, "caption");
                     if (rawCaption)
-                        caption.prepareCaption(trg, rawCaption, resolvedExt?.ext ?? null);
+                        modules.caption.prepareCaption(trg, rawCaption, resolvedExt?.ext ?? null);
                     else if (/* cfg.hz.capLinkText && */ savedCaption) entry[1] = savedCaption;
                 } else if (resolvedSrc && rawCaption) {
-                    caption.prepareCaption(trg, rawCaption, resolvedExt?.ext ?? null);
+                    modules.caption.prepareCaption(trg, rawCaption, resolvedExt?.ext ?? null);
                 }
                 if (entry[3]) {
                     setLegacy(trg, "filename", entry[3] as string);
@@ -636,7 +631,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 }
             }
             if (trg === hover.target)
-                if (trgAlbumId) gallery.album(payload.idx || "1");
+                if (trgAlbumId) modules.gallery.album(payload.idx || "1");
                 else hostSet(payload.m);
             else {
                 if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
@@ -650,7 +645,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 return;
             }
             if (payload.m === false) {
-                events.methods.onMouseOver({ relatedTarget: trg } as never);
+                modules.events.methods.onMouseOver({ relatedTarget: trg } as never);
                 setLegacy(trg, "candidates", true);
                 setLegacy(trg, "remaining", undefined);
             } else show("R_res");
@@ -663,8 +658,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         if (payload.cmd === "resolved") {
             return handleResolvedMessage(payload);
         } else if (payload.cmd === "reinit") {
-            mediaLoader.reset();
-            resolver.resetAllNodes();
+            modules.mediaLoader.reset();
+            modules.resolver.resetAllNodes();
             ruleHost.resetExtension();
             ruleHost.clearScratch();
             rulePort.reset();
@@ -677,7 +672,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         } else if (payload.cmd === "disable") {
             if (popup.state !== -1) {
                 removeUboCss();
-                mediaLoader.reset();
+                modules.mediaLoader.reset();
                 setState(-1, true);
             }
         } else if (payload.cmd === "enable") {
@@ -700,36 +695,36 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     cache: mediaCache,
                     onMouseDown,
                     onContextMenu,
-                    create: () => domShell.create(),
-                    reset: () => mediaLoader.reset(),
-                    resetNode: (node) => resolver.resetNode(node),
-                    hide: (e) => mediaLoader.hide(e as never),
+                    create: () => modules.domShell.create(),
+                    reset: () => modules.mediaLoader.reset(),
+                    resetNode: (node) => modules.resolver.resetNode(node),
+                    hide: (e) => modules.mediaLoader.hide(e as never),
                     show: (msg) => show(msg),
-                    showMsg: (msg) => domShell.showMsg(msg),
-                    album: (idx) => gallery.album(idx),
+                    showMsg: (msg) => modules.domShell.showMsg(msg),
+                    album: (idx) => modules.gallery.album(idx),
                     set: (src) => hostSet(src),
                     runShortcutAction: (action, e) =>
-                        shortcuts.runShortcutAction(action, e as never),
-                    key_action: (e) => shortcuts.key_action(e as never),
-                    keyup_modifierTap: (e) => shortcuts.keyup_modifierTap(e as never)
+                        modules.shortcuts.runShortcutAction(action, e as never),
+                    key_action: (e) => modules.shortcuts.key_action(e as never),
+                    keyup_modifierTap: (e) => modules.shortcuts.keyup_modifierTap(e as never)
                 }
             );
         } else if (payload.cmd === "to_frame") {
             if (!popup.iFrame) return;
             if (payload.reset) {
-                mediaLoader.reset(undefined, undefined, false);
+                modules.mediaLoader.reset(undefined, undefined, false);
                 return;
             }
             if (payload.state !== undefined) setState(payload.state, true);
-            if (payload.fullZoom) fullzoom.fzEnable();
-            else if (payload.fullZoom === false) fullzoom.fzDisable();
+            if (payload.fullZoom) modules.fullzoom.fzEnable();
+            else if (payload.fullZoom === false) modules.fullzoom.fzDisable();
         }
     }
 
     function init(e?: Record<string, unknown> | null, deinit?: boolean) {
         if (deinit) {
             removeUboCss();
-            mediaLoader.reset();
+            modules.mediaLoader.reset();
             abortPopupListeners();
             timers.clearAll();
             setState(0, true);
@@ -756,12 +751,20 @@ globalThis.getMainWorldVar = getMainWorldVar;
         } else {
             if (popup.iFrame === undefined) {
                 popup.iFrame = !!e?.isIframe;
-                win.addEventListener("keydown", shortcuts.key_action as unknown as EventListener, {
-                    capture: !popup.iFrame
-                });
-                win.addEventListener("keyup", shortcuts.key_action as unknown as EventListener, {
-                    capture: !popup.iFrame
-                });
+                win.addEventListener(
+                    "keydown",
+                    modules.shortcuts.key_action as unknown as EventListener,
+                    {
+                        capture: !popup.iFrame
+                    }
+                );
+                win.addEventListener(
+                    "keyup",
+                    modules.shortcuts.key_action as unknown as EventListener,
+                    {
+                        capture: !popup.iFrame
+                    }
+                );
             }
 
             if (e !== undefined) {
@@ -784,12 +787,12 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 applyUboCss();
                 cfg._freezeTriggerEventKey = (cfg.hz.actTrigger ?? "").toLowerCase() + "Key";
                 convertSieveRegexes();
-                shortcuts.loadKeymap();
+                modules.shortcuts.loadKeymap();
                 const pageLoaded = function () {
                     doc.removeEventListener("DOMContentLoaded", pageLoaded);
                     if (doc.body) setLegacy(doc.body, "candidates", true);
-                    if (cfg.hz.preload === 3) preload.preload();
-                    domShell.create();
+                    if (cfg.hz.preload === 3) modules.preload.preload();
+                    modules.domShell.create();
                 };
                 if (doc.readyState === "loading")
                     doc.addEventListener("DOMContentLoaded", pageLoaded);
@@ -804,26 +807,30 @@ globalThis.getMainWorldVar = getMainWorldVar;
         const listenerMethod: "removeEventListener" | "addEventListener" = deinit
             ? "removeEventListener"
             : "addEventListener";
-        doc[listenerMethod]("wheel", events.methods.onPageScroll as EventListener, {
+        doc[listenerMethod]("wheel", modules.events.methods.onPageScroll as EventListener, {
             capture: true,
             passive: true
         });
         if (!popup.iFrame) {
             doc.documentElement[listenerMethod](
                 "mouseleave",
-                events.methods.onMouseLeave as EventListener,
+                modules.events.methods.onMouseLeave as EventListener,
                 false
             );
-            doc[listenerMethod]("mouseleave", events.methods.onMouseLeave as EventListener, false);
+            doc[listenerMethod](
+                "mouseleave",
+                modules.events.methods.onMouseLeave as EventListener,
+                false
+            );
         }
-        doc[listenerMethod]("visibilitychange", events.methods.onVisibilityChange, true);
-        win[listenerMethod]("blur", events.methods.onBlur, true);
+        doc[listenerMethod]("visibilitychange", modules.events.methods.onVisibilityChange, true);
+        win[listenerMethod]("blur", modules.events.methods.onBlur, true);
         win[listenerMethod]("contextmenu", onContextMenu as EventListener, true);
-        win[listenerMethod]("mouseover", events.methods.onMouseOver as EventListener, true);
+        win[listenerMethod]("mouseover", modules.events.methods.onMouseOver as EventListener, true);
         win[listenerMethod]("mousedown", onMouseDown as EventListener, true);
-        win[listenerMethod]("mouseup", releaseFreeze, true);
-        win[listenerMethod]("dragend", releaseFreeze, true);
-        if (!popup.iFrame) win[listenerMethod]("resize", events.methods.onWinResize);
+        win[listenerMethod]("mouseup", modules.events.releaseFreeze, true);
+        win[listenerMethod]("dragend", modules.events.releaseFreeze, true);
+        if (!popup.iFrame) win[listenerMethod]("resize", modules.events.methods.onWinResize);
         initOnMouseMoveEnd(!!input.capturedMoveEvent);
         if (!win.MutationObserver) return;
         if (hover.mutObserver) {
@@ -841,7 +848,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 notTRG: if (trg !== hover.target) {
                     if (hover.target)
                         if (trg.contains(hover.target) || hover.target.contains(trg)) break notTRG;
-                    resolver.attrObserver(trg, attr === "style", mutation.oldValue);
+                    modules.resolver.attrObserver(trg, attr === "style", mutation.oldValue);
                     continue;
                 }
                 if (attr === "title" || attr === "alt") {
@@ -884,7 +891,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     function initOnMouseMoveEnd(triggerMouseover?: boolean) {
         window.removeEventListener("mousemove", onInitMouseMove, true);
         if (cfg && triggerMouseover && (!popup.x || popup.state !== null))
-            events.methods.onMouseOver(input.capturedMoveEvent as never);
+            modules.events.methods.onMouseOver(input.capturedMoveEvent as never);
         delete input.capturedMoveEvent;
     }
 
@@ -898,119 +905,77 @@ globalThis.getMainWorldVar = getMainWorldVar;
         media.player &&
         stepMediaFrameHelper(media.player, Boolean(media.player._isAudio), direction);
 
-    let domShell: ReturnType<typeof createDomShell>;
-    let events: ReturnType<typeof createEventController>;
-    let caption: ReturnType<typeof createCaptionMethods>;
-    let mediaLoader: ReturnType<typeof createMediaLoader>;
-    let cursor: ReturnType<typeof createCursorMethods>;
-    let hoverMark: ReturnType<typeof createHoverMarkMethods>;
-    let preload: ReturnType<typeof createPreloadMethods>;
-    let gallery: ReturnType<typeof createGalleryMethods>;
-    let video: ReturnType<typeof createVideoMethods>;
-    let fullzoom: ReturnType<typeof createFullzoomMethods>;
-    let resolver: ReturnType<typeof createResolverMethods>;
-    let shortcuts: ReturnType<typeof createShortcutMethods>;
-    let extensionUi: ReturnType<typeof createExtensionUi>;
-
-    ({ flip, rotate, copyImg, copyUrls } = createMediaActionHelpers(
-        { dom, hover, media, popup },
-        win,
-        doc,
-        {
-            _,
-            cache: mediaCache,
-            timers,
-            popupRotation: () => video.popupRotation(),
-            setPlayerNaturalSize: () => video.setPlayerNaturalSize(),
-            show: () => show(),
-            showMsg: (msg) => domShell.showMsg(msg),
-            onMouseMove: (xyImg) => events.methods.onMouseMove(xyImg as never),
-            isVideo: () => events.methods.isVideo()
-        }
-    ));
-
-    domShell = createDomShell({ dom, popup }, win, doc, {
-        timers,
-        content_onerror: (event) => mediaLoader.content_onerror(dom.image, event),
-        content_onload: (event) =>
-            dom.image && mediaLoader.content_onload.call(dom.image as HTMLImageElement, event),
-        isVideo: () => events.methods.isVideo(),
-        setCursorHint: (show) => cursor.setCursorHint(show),
-        resize: (mode) => fullzoom.resize(mode),
-        createCAP: () => caption.createCAP(),
-        galleryClick: (event) => gallery.galleryClick(event),
-        reset: () => mediaLoader.reset()
-    });
-    const { injectCss, injectJs, transitionOnce } = domShell;
-
-    events = createEventController({ dom, hover, input, media, popup }, win, doc, {
+    const ctx: ViewerContext = {
         cache: mediaCache,
         timers,
-        moveScope,
-        dragScope,
+        scopes: {
+            move: moveScope,
+            wheel: wheelScope,
+            fullzoom: fullzoomScope,
+            drag: dragScope,
+            pause: pauseScope
+        },
+        actions: {
+            flip: () => {},
+            rotate: () => {},
+            copyImg: () => {},
+            copyUrls: () => {},
+            seekMediaBy,
+            changeMediaVolume,
+            changeMediaSpeed,
+            stepMediaFrame
+        },
+        shortcutActions: {},
+        modules: {} as ViewerModules,
+        translate: _,
         isDisabled,
         enableUntilPageReload,
-        rotate,
+        isUrlIgnored,
+        getElementFromPoint,
         getElementsFromPoint,
         checkIMG,
-        _preload: (src) => hostPreload(src),
-        album: (idx, manual) => gallery.album(idx, manual),
-        create: () => domShell.create(),
-        find: (trg, x, y, srcOnly) => hostFind(trg, x, y, srcOnly),
-        onFzDragEnd: () => fullzoom.fzDragEnd(),
-        gallery: (state) => gallery.gallery(state),
-        getCapHeight: () => caption.getCapHeight(),
-        hide: (e) =>
-            mediaLoader.hide(e as { relatedTarget?: EventTarget | null } | boolean | undefined),
-        hideCaption: (opts) => caption.hideCaption(opts),
-        isVideo: () => events.methods.isVideo(),
-        key_action: (e) => shortcuts.key_action(e),
-        keyup_freeze: () => shortcuts.keyup_freeze(),
-        popupRotation: () => video.popupRotation(),
-        reset: (e, keepAlbum, toFrame) => mediaLoader.reset(e, keepAlbum, toFrame),
-        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
-        resize: (mode, xy) => fullzoom.resize(mode, xy ?? undefined),
-        resolve: (url, rule, trg, nowait) => resolver.resolve(url, rule as never, trg, nowait),
-        runShortcutAction: (action, e) =>
-            shortcuts.runShortcutAction(action, e as KeyboardEvent | MouseEvent | undefined),
-        set: (src) => hostSet(src),
-        setCursor: (c) => cursor.setCursor(c),
-        setCursorHint: (show, target, hint) => cursor.setCursorHint(show, target, hint),
-        show: (msg) => show(msg),
-        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
-        updateCaption: (e, width, height) => caption.updateCaption(e, width, height)
-    });
-    const { releaseFreeze, onMouseDown, onContextMenu, viewportDimensions, resetWheelState } =
-        events;
+        show,
+        setState,
+        abortPopupListeners,
+        onMessage: (msg) => onMessage(msg),
+        hostFind: (trg, x, y, srcOnly) => hostFind(trg, x, y, srcOnly),
+        hostSet: (src) => hostSet(src),
+        hostPreload: (src) => hostPreload(src)
+    };
+    const { modules } = ctx;
 
-    shortcutActions = createShortcutActions({ dom, hover, input, media, popup }, win, {
+    const mediaActions = createMediaActionHelpers({ dom, hover, media, popup }, win, doc, {
+        _,
         cache: mediaCache,
-        seekMediaBy: (seconds, e) => seekMediaBy(seconds, e as Event | undefined),
-        changeMediaVolume,
-        changeMediaSpeed,
-        stepMediaFrame,
-        flip: (ori) => flip(Boolean(ori)),
-        rotate,
-        copyImg,
-        copyUrls: (e) => copyUrls(e as Event | null | undefined),
-        setResizeMode: (mode, e) => fullzoom.setResizeMode(mode, e as Event | null | undefined),
-        album: (idx, manual) => gallery.album(idx, manual),
-        cycleCaptionState: () => caption.cycleCaptionState(),
-        fzDisable: () => fullzoom.fzDisable(),
-        fzEnable: (e) => fullzoom.fzEnable(e as MouseEvent | KeyboardEvent | null | undefined),
-        gallery: () => gallery.gallery(),
-        hiResToggle: (e) => gallery.hiResToggle(e as KeyboardEvent | undefined),
-        isFullscreenVideo: () => events.methods.isFullscreenVideo(),
-        pauseScope,
-        onKeyupPause: (e) => shortcuts.keyup_pause(e as unknown as KeyboardEvent),
-        onMouseOver: (e) => events.methods.onMouseOver(e as MouseEvent),
-        preload: () => preload.preload(),
-        reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
-        resize: (mode) => fullzoom.resize(mode),
+        timers,
+        popupRotation: () => modules.video.popupRotation(),
+        setPlayerNaturalSize: () => modules.video.setPlayerNaturalSize(),
         show: () => show(),
-        toggleCaptionWrap: () => caption.toggleCaptionWrap(),
-        toggleFullscreen: () => fullzoom.toggleFullscreen()
+        showMsg: (msg) => modules.domShell.showMsg(msg),
+        onMouseMove: (xyImg) => modules.events.methods.onMouseMove(xyImg as never),
+        isVideo: () => modules.events.methods.isVideo()
     });
+    Object.assign(ctx.actions, mediaActions);
+
+    modules.domShell = createDomShell({ dom, popup }, win, doc, {
+        timers,
+        content_onerror: (event) => modules.mediaLoader.content_onerror(dom.image, event),
+        content_onload: (event) =>
+            dom.image &&
+            modules.mediaLoader.content_onload.call(dom.image as HTMLImageElement, event),
+        isVideo: () => modules.events.methods.isVideo(),
+        setCursorHint: (show) => modules.cursor.setCursorHint(show),
+        resize: (mode) => modules.fullzoom.resize(mode),
+        createCAP: () => modules.caption.createCAP(),
+        galleryClick: (event) => modules.gallery.galleryClick(event),
+        reset: () => modules.mediaLoader.reset()
+    });
+    const { injectCss, injectJs } = modules.domShell;
+
+    modules.events = createEventController({ dom, hover, input, media, popup }, win, doc, ctx);
+    const { onMouseDown, onContextMenu, viewportDimensions } = modules.events;
+
+    ctx.shortcutActions = createShortcutActions({ dom, hover, input, media, popup }, win, ctx);
 
     const ruleCfg = createRuleConfigView(() => cfg);
 
@@ -1018,21 +983,22 @@ globalThis.getMainWorldVar = getMainWorldVar;
         { dom, hover, media, cache: mediaCache },
         {
             find: (...args) =>
-                resolver.find(
+                modules.resolver.find(
                     args[0] as never,
                     args[1] as never,
                     args[2] as never,
                     args[3] as never
                 ),
-            album: (...args) => gallery.album(args[0] as never, args[1] as never),
+            album: (...args) => modules.gallery.album(args[0] as never, args[1] as never),
             show: (...args) => show(args[0] as never),
-            set: (...args) => mediaLoader.set(args[0]),
-            createCAP: () => caption.createCAP(),
-            prepareCaption: (...args) => caption.prepareCaption(args[0] as HTMLElement, args[1]),
+            set: (...args) => modules.mediaLoader.set(args[0]),
+            createCAP: () => modules.caption.createCAP(),
+            prepareCaption: (...args) =>
+                modules.caption.prepareCaption(args[0] as HTMLElement, args[1]),
             updateCaption: (...args) =>
-                caption.updateCaption(args[0] as never, args[1] as never, args[2] as never),
+                modules.caption.updateCaption(args[0] as never, args[1] as never, args[2] as never),
             onMessage: (...args) => onMessage(args[0]),
-            _preload: (...args) => preload._preload(args[0])
+            _preload: (...args) => modules.preload._preload(args[0])
         }
     );
 
@@ -1081,144 +1047,85 @@ globalThis.getMainWorldVar = getMainWorldVar;
     ruleGlobals.platform = createRulePlatformGlobal(runtimePlatform);
     ruleGlobals.app = ruleApp;
 
-    caption = createCaptionMethods({ dom, hover, media, popup }, win, doc, {
+    modules.caption = createCaptionMethods({ dom, hover, media, popup }, win, doc, {
         cache: mediaCache,
         timers,
-        create: () => domShell.create(),
-        popupRotation: () => video.popupRotation(),
+        create: () => modules.domShell.create(),
+        popupRotation: () => modules.video.popupRotation(),
         show: (msg) => show(msg)
     });
 
-    cursor = createCursorMethods({ dom, hover, popup }, win, doc, {
+    modules.cursor = createCursorMethods({ dom, hover, popup }, win, doc, {
         isDisabled,
         getElementFromPoint,
-        getWinSize: events.getWinSize,
-        create: () => domShell.create(),
-        shouldScroll: (e, target) => events.methods.shouldScroll(e, target)
+        getWinSize: modules.events.getWinSize,
+        create: () => modules.domShell.create(),
+        shouldScroll: (e, target) => modules.events.methods.shouldScroll(e, target)
     });
 
-    hoverMark = createHoverMarkMethods({ dom, hover, popup }, win, {
+    modules.hoverMark = createHoverMarkMethods({ dom, hover, popup }, win, {
         timers,
-        create: () => domShell.create()
+        create: () => modules.domShell.create()
     });
 
-    preload = createPreloadMethods({ hover, popup }, doc, {
+    modules.preload = createPreloadMethods({ hover, popup }, doc, {
         timers,
-        httpPrepend: (url) => resolver.httpPrepend(url),
+        httpPrepend: (url) => modules.resolver.httpPrepend(url),
         find: (node) => withRuleTarget(node, () => hostFind(node))
     });
 
-    gallery = createGalleryMethods(
+    modules.gallery = createGalleryMethods(
         { dom, hover, media, popup },
         {
             cache: mediaCache,
             timers,
-            resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
-            hideCaption: (opts) => caption.hideCaption(opts),
-            prepareCaption: (trg, text, parsedExt) => caption.prepareCaption(trg, text, parsedExt),
+            resetNode: (node, keepAlbum) => modules.resolver.resetNode(node, keepAlbum),
+            hideCaption: (opts) => modules.caption.hideCaption(opts),
+            prepareCaption: (trg, text, parsedExt) =>
+                modules.caption.prepareCaption(trg, text, parsedExt),
             set: (src) => hostSet(src),
             _preload: (src) => hostPreload(src),
-            fzEnable: () => fullzoom.fzEnable(),
-            httpPrepend: (url) => resolver.httpPrepend(url),
+            fzEnable: () => modules.fullzoom.fzEnable(),
+            httpPrepend: (url) => modules.resolver.httpPrepend(url),
             show: (msg) => show(msg)
         }
     );
 
-    video = createVideoMethods(
+    modules.video = createVideoMethods(
         { dom, hover, media },
         {
             injectCss,
             injectJs,
-            onWinResize: () => events.methods.onWinResize(),
+            onWinResize: () => modules.events.methods.onWinResize(),
             show: (flag) => show(flag),
-            content_onready: () => mediaLoader.content_onready(),
-            content_onerror: (e) => mediaLoader.content_onerror(media.player, e),
-            updateCaption: (e) => caption.updateCaption(e)
+            content_onready: () => modules.mediaLoader.content_onready(),
+            content_onerror: (e) => modules.mediaLoader.content_onerror(media.player, e as Event),
+            updateCaption: (e) => modules.caption.updateCaption(e)
         }
     );
 
-    fullzoom = createFullzoomMethods({ dom, hover, media, popup }, win, doc, {
-        transitionOnce,
-        getMdownstart: events.getMdownstart,
-        setMdownstart: events.setMdownstart,
-        viewportDimensions,
-        getWinSize: events.getWinSize,
-        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
-        onMouseMove: events.methods.onMouseMove as (
-            xyImg?: Array<number | boolean | null> | MouseEvent,
-            incrementalZoom?: boolean
-        ) => void,
-        moveScope,
-        fullzoomScope,
-        dragScope,
-        setCursorHint: () => cursor.setCursorHint(),
-        setCursor: (c) => cursor.setCursor(c),
-        show: () => show(),
-        reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
-        gallery: () => gallery.gallery(),
-        isVideo: () => events.methods.isVideo(),
-        popupRotation: () => video.popupRotation(),
-        getCapHeight: () => caption.getCapHeight()
-    });
+    modules.fullzoom = createFullzoomMethods({ dom, hover, media, popup }, win, doc, ctx);
 
-    resolver = createResolverMethods({ dom, hover, popup }, win, doc, {
+    modules.resolver = createResolverMethods({ dom, hover, popup }, win, doc, {
         cache: mediaCache,
         timers,
         ruleHost: ruleHost.host,
         isDisabled,
         isUrlIgnored,
         getElementsFromPoint,
-        getWinSize: events.getWinSize,
+        getWinSize: modules.events.getWinSize,
         isEnlargeable: (img, src, isContainer) =>
-            mediaLoader.isEnlargeable(img as never, src as never, isContainer),
+            modules.mediaLoader.isEnlargeable(img as never, src as never, isContainer),
         onMessage: (msg) => onMessage(msg),
-        prepareCaption: (trg, text) => caption.prepareCaption(trg, text),
-        showMsg: (msg) => domShell.showMsg(msg)
+        prepareCaption: (trg, text) => modules.caption.prepareCaption(trg, text),
+        showMsg: (msg) => modules.domShell.showMsg(msg)
     });
 
-    shortcuts = createShortcutMethods({ dom, hover, input, media, popup }, win, {
-        isDisabled,
-        pauseScope,
-        enableUntilPageReload,
-        shortcutActions,
-        setCursorHint: (e) => cursor.setCursorHint(e),
-        onMouseMove: (e) => events.methods.onMouseMove(e as never),
-        onMouseOver: (e) => events.methods.onMouseOver(e),
-        mover: (e) => events.methods.mover(e as never),
-        load: (src) => events.methods.load(src),
-        isVideo: () => events.methods.isVideo()
-    });
+    modules.shortcuts = createShortcutMethods({ dom, hover, input, media, popup }, win, ctx);
 
-    extensionUi = createExtensionUi({ dom, media }, win, doc);
+    modules.extensionUi = createExtensionUi({ dom, media }, win, doc);
 
-    mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, {
-        cache: mediaCache,
-        timers,
-        rotate,
-        resetWheelState,
-        getWinSize: events.getWinSize,
-        create: () => domShell.create(),
-        show: (msg) => show(msg),
-        httpPrepend: (url) => resolver.httpPrepend(url),
-        openVideojs: (src, sources) => {
-            void video.openVideojs(src, sources);
-        },
-        setPlayerNaturalSize: (w, h) => video.setPlayerNaturalSize(w, h),
-        hideCaption: (opts) => caption.hideCaption(opts),
-        resetNode: (node, keepAlbum) => resolver.resetNode(node, keepAlbum),
-        switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
-        hiResToggle: () => gallery.hiResToggle(),
-        HD_cursor: (reset) => cursor.HD_cursor(reset),
-        setState: (state, force) => setState(state, force),
-        showHVR: (visible, target) => hoverMark.showHVR(visible, target),
-        setCursor: (c) => cursor.setCursor(c),
-        gallery: (state) => gallery.gallery(state),
-        abortMoveListeners: () => moveScope.abort(),
-        abortPopupListeners,
-        onPageScroll: () => events.methods.onPageScroll(),
-        renderExtension: (ext) => extensionUi.render(ext),
-        resetExtension: () => extensionUi.reset()
-    });
+    modules.mediaLoader = createMediaLoader({ dom, popup, hover, media, input }, win, doc, ctx);
 
     startHandshake();
 })(window, document);

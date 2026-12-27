@@ -5,9 +5,9 @@ import * as Keybindings from "../../common/keybindings.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
 import { createListenerScope } from "./listener-scope.ts";
 import { getLegacy } from "../resolver/rule-host.ts";
-import type { ListenerScope } from "./listener-scope.ts";
+import type { ViewerContext } from "../viewer-context.ts";
 import type { KeyboardLikeEvent } from "../../types/config.ts";
-import type { AlbumList, MediaCache, ViewerSlices } from "../../types/viewer.ts";
+import type { AlbumList, ViewerSlices } from "../../types/viewer.ts";
 
 type ShortcutEvent = KeyboardLikeEvent & {
     target?: EventTarget | null;
@@ -19,37 +19,10 @@ type ShortcutEvent = KeyboardLikeEvent & {
 
 type ShortcutActionHandler = (e: ShortcutEvent) => boolean | void;
 
-interface ShortcutMethodsDeps {
-    isDisabled(): boolean;
-    pauseScope: ListenerScope;
-    enableUntilPageReload(): boolean;
-    shortcutActions: Record<string, ShortcutActionHandler>;
-    setCursorHint(e?: Event | null): void;
-    onMouseMove(e?: Event | Array<number | boolean | null>): void;
-    onMouseOver(e: { relatedTarget: HTMLElement | null }): void;
-    mover(e: { target: HTMLElement }): void;
-    load(src: unknown): void;
-    isVideo(): boolean;
-}
-
 type ShortcutViewer = ViewerSlices;
 
-export function createShortcutMethods(
-    slices: ShortcutViewer,
-    win: Window,
-    {
-        isDisabled,
-        pauseScope,
-        enableUntilPageReload,
-        shortcutActions,
-        setCursorHint,
-        onMouseMove,
-        onMouseOver,
-        mover,
-        load,
-        isVideo
-    }: ShortcutMethodsDeps
-) {
+export function createShortcutMethods(slices: ShortcutViewer, win: Window, ctx: ViewerContext) {
+    const { isDisabled, enableUntilPageReload, modules } = ctx;
     const modifierTapScope = createListenerScope();
     const freezeScope = createListenerScope();
 
@@ -103,7 +76,7 @@ export function createShortcutMethods(
                 return;
             }
             const match = shortcutMethods.resolveShortcut(chord, e);
-            if (match) shortcutActions[match.action.id](e);
+            if (match) ctx.shortcutActions[match.action.id](e);
         },
         keyup_freeze: function (e?: ShortcutEvent) {
             if (!e || shortcut.key(e) === cfg.hz.actTrigger) {
@@ -121,7 +94,7 @@ export function createShortcutMethods(
             const player = slices.media.player;
             if (!player) {
                 slices.input.pauseIsDown = 0;
-                pauseScope.abort();
+                ctx.scopes.pause.abort();
                 return;
             }
             const hideDelay = cfg.hz.hideControlsDelay ?? 0;
@@ -141,7 +114,7 @@ export function createShortcutMethods(
                 player.play();
             }
             slices.input.pauseIsDown = 0;
-            pauseScope.abort();
+            ctx.scopes.pause.abort();
         },
 
         key_action: function (e: ShortcutEvent) {
@@ -165,7 +138,7 @@ export function createShortcutMethods(
             }
 
             if (e.type === "keyup") {
-                setCursorHint(e as unknown as Event);
+                modules.cursor.setCursorHint(e as unknown as Event);
                 return;
             }
 
@@ -177,12 +150,13 @@ export function createShortcutMethods(
                     slices.popup.fullZoomMode !== "off" &&
                     (e.shiftKey || e.altKey || e.ctrlKey)
                 )
-                    onMouseMove(e as unknown as Event);
+                    modules.events.methods.onMouseMove(e as unknown as Event);
                 if (e.repeat || shortcut.key(e) !== cfg.hz.actTrigger) return;
                 if (slices.popup.hidePending && slices.popup.state < 3)
-                    if (isDisabled()) onMouseOver({ relatedTarget: slices.hover.target });
+                    if (isDisabled())
+                        modules.events.methods.onMouseOver({ relatedTarget: slices.hover.target });
                     else
-                        load(
+                        modules.events.methods.load(
                             slices.media.source === null
                                 ? getLegacy(slices.hover.target, "remaining")
                                 : slices.media.source
@@ -206,14 +180,14 @@ export function createShortcutMethods(
                 slices.popup.fullZoomMode === "off" &&
                 slices.hover.lastScrollTarget instanceof HTMLElement
             ) {
-                mover({ target: slices.hover.lastScrollTarget });
+                modules.events.methods.mover({ target: slices.hover.lastScrollTarget });
             }
 
             const chord = shortcut.chord(e);
             if (!chord || !slices.input.keymap) return;
             const match = shortcutMethods.resolveShortcut(chord, e);
             if (!match) return;
-            if (shortcutActions[match.action.id](e) !== false) pdsp(e as unknown as Event);
+            if (ctx.shortcutActions[match.action.id](e) !== false) pdsp(e as unknown as Event);
         },
 
         shortcutContext: function () {
@@ -223,7 +197,7 @@ export function createShortcutMethods(
                 visible: slices.popup.state === 4,
                 fullZm: slices.popup.fullZoomMode !== "off",
                 album: !!getLegacy(slices.hover.target, "albumId"),
-                video: isVideo(),
+                video: modules.events.methods.isVideo(),
                 image: slices.dom.media === slices.dom.image,
                 singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
             };
@@ -255,7 +229,7 @@ export function createShortcutMethods(
             if (!e.repeat && slices.input.freezeOnKeyUp) shortcutMethods.keyup_freeze();
             if (!Keybindings.getAction(actionId)) return;
             if (!Keybindings.isActionActive(actionId, shortcutMethods.shortcutContext())) return;
-            return shortcutActions[actionId](e);
+            return ctx.shortcutActions[actionId](e);
         },
 
         loadKeymap: function () {
@@ -270,76 +244,21 @@ export function createShortcutMethods(
     return shortcutMethods;
 }
 
-interface ShortcutActionsDeps {
-    cache: MediaCache;
-    seekMediaBy(seconds: number, e?: ShortcutEvent): void;
-    changeMediaVolume(delta: number): void;
-    changeMediaSpeed(delta: number): void;
-    stepMediaFrame(direction: number): void;
-    flip(ori: number): void;
-    rotate(deg: boolean): void;
-    copyImg(): void;
-    copyUrls(e?: ShortcutEvent): void;
-    setResizeMode(mode: string, e?: ShortcutEvent): void;
-    album(idx: string | number | boolean, manual?: boolean): void;
-    cycleCaptionState(): boolean;
-    fzDisable(): void;
-    fzEnable(e?: { shiftKey?: boolean }): void;
-    gallery(): void;
-    hiResToggle(e?: { shiftKey?: boolean }): void;
-    isFullscreenVideo(): boolean;
-    pauseScope: ListenerScope;
-    onKeyupPause(e: Event): void;
-    onMouseOver(e: { relatedTarget: HTMLElement | null }): void;
-    preload(): void;
-    reset(preventImmediateHover?: boolean): void;
-    resize(mode?: string | number | false): void;
-    show(): void;
-    toggleCaptionWrap(): void;
-    toggleFullscreen(): void;
-}
-
 export function createShortcutActions(
     slices: ShortcutViewer,
     win: Window,
-    {
-        cache,
-        seekMediaBy,
-        changeMediaVolume,
-        changeMediaSpeed,
-        stepMediaFrame,
-        flip,
-        rotate,
-        copyImg,
-        copyUrls,
-        setResizeMode,
-        album,
-        cycleCaptionState,
-        fzDisable,
-        fzEnable,
-        gallery,
-        hiResToggle,
-        isFullscreenVideo,
-        pauseScope,
-        onKeyupPause,
-        onMouseOver,
-        preload,
-        reset,
-        resize,
-        show,
-        toggleCaptionWrap,
-        toggleFullscreen
-    }: ShortcutActionsDeps
+    ctx: ViewerContext
 ): Record<string, ShortcutActionHandler> {
+    const { cache, scopes, actions, modules } = ctx;
     const shortcutActions: Record<string, ShortcutActionHandler> = {
         "popup.reset": function () {
             if (slices.popup.state < 3 && slices.popup.hidePending) {
-                onMouseOver({ relatedTarget: slices.hover.target });
+                modules.events.methods.onMouseOver({ relatedTarget: slices.hover.target });
                 return;
             }
             // leave the key to the browser, so it can exit fullscreen
-            if (isFullscreenVideo()) return false;
-            reset(true);
+            if (modules.events.methods.isFullscreenVideo()) return false;
+            modules.mediaLoader.reset(true);
         },
         "media.playPause": function (e: ShortcutEvent) {
             const player = slices.media.player;
@@ -358,87 +277,87 @@ export function createShortcutActions(
             } else {
                 slices.input.pauseIsDown = 1;
                 slices.input.pauseKey = shortcut.key(e);
-                win.addEventListener("keyup", (event) => onKeyupPause(event), {
+                win.addEventListener("keyup", (event) => modules.shortcuts.keyup_pause(event), {
                     capture: true,
-                    signal: pauseScope.signal()
+                    signal: scopes.pause.signal()
                 });
             }
         },
         "general.preload": function () {
-            preload();
+            modules.preload.preload();
         },
         "save.copyImage": function () {
-            copyImg();
+            actions.copyImg();
         },
         "save.copyUrl": function (e: ShortcutEvent) {
-            copyUrls(e);
+            actions.copyUrls(e as unknown as Event);
         },
         "view.zoomIn": function () {
-            resize("+");
+            modules.fullzoom.resize("+");
         },
         "view.zoomOut": function () {
-            resize("-");
+            modules.fullzoom.resize("-");
         },
         "album.grid": function () {
-            gallery();
+            modules.gallery.gallery();
         },
         "view.hiRes": function () {
-            hiResToggle({ shiftKey: false });
+            modules.gallery.hiResToggle({ shiftKey: false });
         },
         "view.hiResDefault": function () {
-            hiResToggle({ shiftKey: true });
+            modules.gallery.hiResToggle({ shiftKey: true });
         },
         "view.fullZoom": function () {
-            if (slices.popup.fullZoomMode !== "off") fzDisable();
-            else fzEnable({ shiftKey: false });
+            if (slices.popup.fullZoomMode !== "off") modules.fullzoom.fzDisable();
+            else modules.fullzoom.fzEnable({ shiftKey: false });
         },
         "view.fullZoomOtherMode": function () {
-            fzEnable({ shiftKey: true });
+            modules.fullzoom.fzEnable({ shiftKey: true });
         },
         "media.controls": function () {
             if (slices.media.player) slices.media.player.controls(!slices.media.player.controls());
         },
         "media.forward": function (e: ShortcutEvent) {
-            seekMediaBy(5, e);
+            actions.seekMediaBy(5, e as unknown as Event);
         },
         "media.back": function (e: ShortcutEvent) {
-            seekMediaBy(-5, e);
+            actions.seekMediaBy(-5, e as unknown as Event);
         },
         "media.forwardLong": function (e: ShortcutEvent) {
-            seekMediaBy(15, e);
+            actions.seekMediaBy(15, e as unknown as Event);
         },
         "media.backLong": function (e: ShortcutEvent) {
-            seekMediaBy(-15, e);
+            actions.seekMediaBy(-15, e as unknown as Event);
         },
         "media.volumeUp": function () {
-            changeMediaVolume(0.05);
+            actions.changeMediaVolume(0.05);
         },
         "media.volumeDown": function () {
-            changeMediaVolume(-0.05);
+            actions.changeMediaVolume(-0.05);
         },
         "media.faster": function () {
-            changeMediaSpeed(0.05);
+            actions.changeMediaSpeed(0.05);
         },
         "media.slower": function () {
-            changeMediaSpeed(-0.05);
+            actions.changeMediaSpeed(-0.05);
         },
         "album.next": function () {
-            album(1, true);
+            modules.gallery.album(1, true);
         },
         "album.previous": function () {
-            album(-1, true);
+            modules.gallery.album(-1, true);
         },
         "album.forward5": function () {
-            album(5, true);
+            modules.gallery.album(5, true);
         },
         "album.back5": function () {
-            album(-5, true);
+            modules.gallery.album(-5, true);
         },
         "album.first": function () {
-            album(true, true);
+            modules.gallery.album(true, true);
         },
         "album.last": function () {
-            album(false, true);
+            modules.gallery.album(false, true);
         },
         "album.jump": function () {
             const albumData = cache.getAlbum(getLegacy(slices.hover.target, "albumId")) as
@@ -448,17 +367,17 @@ export function createShortcutActions(
             const search = prompt("#", albumData.search || "") || null;
             if (search) {
                 albumData.search = search;
-                album(search, true);
+                modules.gallery.album(search, true);
             } else {
                 // cancelling the prompt goes to the last item
-                album(false, true);
+                modules.gallery.album(false, true);
             }
         },
         "media.nextFrame": function () {
-            stepMediaFrame(1);
+            actions.stepMediaFrame(1);
         },
         "media.previousFrame": function () {
-            stepMediaFrame(-1);
+            actions.stepMediaFrame(-1);
         },
         ...Object.fromEntries(
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => [
@@ -471,54 +390,54 @@ export function createShortcutActions(
             ])
         ),
         "view.sizeNatural": function (e: ShortcutEvent) {
-            setResizeMode(RESIZE_MODE.ORIG, e);
+            modules.fullzoom.setResizeMode(RESIZE_MODE.ORIG, e as unknown as Event);
         },
         "view.sizeFit": function (e: ShortcutEvent) {
-            setResizeMode(RESIZE_MODE.FIT, e);
+            modules.fullzoom.setResizeMode(RESIZE_MODE.FIT, e as unknown as Event);
         },
         "view.sizeFitWidth": function (e: ShortcutEvent) {
-            setResizeMode(RESIZE_MODE.FITW, e);
+            modules.fullzoom.setResizeMode(RESIZE_MODE.FITW, e as unknown as Event);
         },
         "view.sizeFitHeight": function (e: ShortcutEvent) {
-            setResizeMode(RESIZE_MODE.FITH, e);
+            modules.fullzoom.setResizeMode(RESIZE_MODE.FITH, e as unknown as Event);
         },
         "view.sizeFitBoth": function (e: ShortcutEvent) {
-            setResizeMode(RESIZE_MODE.FITBOTH, e);
+            modules.fullzoom.setResizeMode(RESIZE_MODE.FITBOTH, e as unknown as Event);
         },
         "view.sizeZoomLock": function (e: ShortcutEvent) {
-            setResizeMode(RESIZE_MODE.ZOOMLOCK, e);
+            modules.fullzoom.setResizeMode(RESIZE_MODE.ZOOMLOCK, e as unknown as Event);
         },
         "view.scaleUp": function () {
             if (slices.popup.fullZoomMode === "off" && slices.popup.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
-                show();
+                ctx.show();
             }
         },
         "view.fullSpace": function () {
             cfg.hz.fullspace = !cfg.hz.fullspace;
-            show();
+            ctx.show();
         },
         "view.fullscreen": function () {
-            toggleFullscreen();
+            modules.fullzoom.toggleFullscreen();
         },
         "view.flipVertical": function () {
-            flip(0);
+            actions.flip(false);
         },
         "view.flipHorizontal": function () {
-            flip(1);
+            actions.flip(true);
         },
         "view.rotateLeft": function () {
-            rotate(false);
+            actions.rotate(false);
         },
         "view.rotateRight": function () {
-            rotate(true);
+            actions.rotate(true);
         },
         "caption.wrap": function () {
-            toggleCaptionWrap();
+            modules.caption.toggleCaptionWrap();
             cfg.hz.capWrapByDef = !cfg.hz.capWrapByDef;
         },
         "caption.cycle": function () {
-            cycleCaptionState();
+            modules.caption.cycleCaptionState();
         },
         "media.mute": function () {
             if (slices.dom.media !== slices.dom.videojs || !slices.media.player) return false;

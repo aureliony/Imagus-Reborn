@@ -723,58 +723,17 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
         },
         popup: { state: 4 }
     };
-    const actions = createShortcutActions(
-        slices as never,
-        win as never,
-        {
-            cache: { getAlbum: () => undefined },
-            seekMediaBy: noop,
-            changeMediaVolume: noop,
-            changeMediaSpeed: noop,
-            stepMediaFrame: noop,
-            flip: noop,
-            rotate: noop,
-            copyImg: noop,
-            copyUrls: noop,
-            openTab: noop,
-            download: noop,
-            imageSendTo: noop,
-            setResizeMode: noop,
-            album: noop,
-            cycleCaptionState: () => false,
-            fzDisable: noop,
-            fzEnable: noop,
-            gallery: noop,
-            hiResToggle: noop,
-            history: noop,
-            isFullscreenVideo: () => false,
-            pauseScope,
-            onKeyupPause: (e: unknown) => shortcuts.keyup_pause(e),
-            onMouseOver: noop,
-            preload: noop,
-            reset: noop,
-            resize: noop,
-            show: noop,
-            toggleCaptionWrap: noop,
-            toggleFullscreen: noop
-        } as never
-    );
-    shortcuts = createShortcutMethods(
-        slices as never,
-        win as never,
-        {
-            isDisabled: () => false,
-            pauseScope,
-            enableUntilPageReload: () => false,
-            shortcutActions: actions,
-            setCursorHint: noop,
-            onMouseMove: noop,
-            onMouseOver: noop,
-            mover: noop,
-            load: noop,
-            isVideo: () => true
-        } as never
-    ) as unknown as { keyup_pause(e: unknown): void };
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+    const ctx = createTestViewerContext({
+        scopes: { pause: pauseScope },
+        modules: { events: { methods: { isVideo: () => true } } }
+    });
+    const actions = createShortcutActions(slices as never, win as never, ctx);
+    ctx.shortcutActions = actions;
+    shortcuts = createShortcutMethods(slices as never, win as never, ctx) as unknown as {
+        keyup_pause(e: unknown): void;
+    };
+    ctx.modules.shortcuts.keyup_pause = (e) => shortcuts.keyup_pause(e);
     const ev = { type: "keydown", key: " ", code: "Space", which: 32, repeat: false };
     actions["media.playPause"](ev as never);
     assert.equal(win.listeners("keyup", true).length, 1, "keyup_pause listener attached");

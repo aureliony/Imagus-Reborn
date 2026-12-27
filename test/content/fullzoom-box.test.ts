@@ -36,6 +36,7 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
     const { createFullzoomMethods } = await import("../../src/content/media/fullzoom.ts");
     const { ensureTargetState } = await import("../../src/content/resolver/rule-host.ts");
     const { createListenerScope } = await import("../../src/content/runtime/listener-scope.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const { RESIZE_MODE } = await import("../../src/content/runtime/utils.ts");
 
     let moved: unknown;
@@ -61,21 +62,23 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
         slices as never,
         {} as never,
         {} as never,
-        {
-            transitionOnce: () => {},
-            getMdownstart: () => null,
-            setMdownstart: () => {},
-            viewportDimensions: () => {},
-            getWinSize: () => [1280, 720],
-            popupRotation: () => 0,
-            getCapHeight: () => 0,
-            onMouseMove: (args: unknown) => {
-                moved = args;
+        createTestViewerContext({
+            scopes: {
+                move: createListenerScope(),
+                fullzoom: createListenerScope(),
+                drag: createListenerScope()
             },
-            moveScope: createListenerScope(),
-            fullzoomScope: createListenerScope(),
-            dragScope: createListenerScope()
-        } as never
+            modules: {
+                events: {
+                    getWinSize: () => [1280, 720],
+                    methods: {
+                        onMouseMove: (args: unknown) => {
+                            moved = args;
+                        }
+                    }
+                }
+            }
+        })
     );
     assert.doesNotThrow(() => methods.resize(RESIZE_MODE.ZOOMLOCK));
     assert.deepEqual(moved, [true, null, 400, 300]);

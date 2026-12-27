@@ -3,7 +3,7 @@
 import { cfg, sendCommand } from "../../common/app.ts";
 import { RESIZE_MODE, pdsp } from "../runtime/utils.ts";
 import { getTargetState } from "../resolver/rule-host.ts";
-import type { ListenerScope } from "../runtime/listener-scope.ts";
+import type { ViewerContext } from "../viewer-context.ts";
 import type {
     DBoxMetrics,
     DomRefs,
@@ -53,49 +53,10 @@ export function createFullzoomMethods(
     },
     win: Window,
     doc: Document,
-    {
-        transitionOnce,
-        getMdownstart,
-        setMdownstart,
-        viewportDimensions,
-        getWinSize,
-        switchToHiResInFZ,
-        onMouseMove,
-        moveScope,
-        fullzoomScope,
-        dragScope,
-        setCursorHint,
-        setCursor,
-        show,
-        reset,
-        gallery,
-        isVideo,
-        popupRotation,
-        getCapHeight
-    }: {
-        transitionOnce(): void;
-        getMdownstart(): number | boolean | null | undefined;
-        setMdownstart(v: number | boolean | null): void;
-        viewportDimensions(): void;
-        getWinSize(): [number, number];
-        switchToHiResInFZ(): boolean;
-        onMouseMove(
-            xyImg?: Array<number | boolean | null> | MouseEvent,
-            incrementalZoom?: boolean
-        ): void;
-        moveScope: ListenerScope;
-        fullzoomScope: ListenerScope;
-        dragScope: ListenerScope;
-        setCursorHint(): void;
-        setCursor(cursor?: string): void;
-        show(): void;
-        reset(preventImmediateHover?: boolean): void;
-        gallery(): void;
-        isVideo(): boolean;
-        popupRotation(): number;
-        getCapHeight(): number;
-    }
+    ctx: ViewerContext
 ) {
+    const { scopes, modules } = ctx;
+    const { move: moveScope, fullzoom: fullzoomScope, drag: dragScope } = scopes;
     const fullzoom = {
         toggleFullscreen: function () {
             if (doc.fullscreenElement) {
@@ -119,7 +80,7 @@ export function createFullzoomMethods(
                 (e || !slices.popup.galleryState) &&
                 !noAnimation
             )
-                transitionOnce();
+                modules.domShell.transitionOnce();
             if (slices.popup.fullZoomMode === "off") {
                 slices.popup.fullZoomMode = cfg.hz.fzMode === 2 ? "pan" : "follow";
             }
@@ -130,7 +91,7 @@ export function createFullzoomMethods(
             if (slices.popup.iFrame) return;
             const div = slices.dom.popup;
             if (!div) return;
-            switchToHiResInFZ();
+            modules.gallery.switchToHiResInFZ();
             div.style.transition = "";
             div.style.animation = "";
             if (slices.popup.anim.maxDelay) {
@@ -146,7 +107,7 @@ export function createFullzoomMethods(
                 }
                 slices.popup.resizeMode = mode || cfg.hz.resizeModeType || RESIZE_MODE.ORIG;
                 if (slices.popup.state === 3) {
-                    onMouseMove();
+                    modules.events.methods.onMouseMove();
                 } else if (slices.popup.fullZoomMode !== "pan") {
                     fullzoom.resize(slices.popup.resizeMode || false);
                 } else {
@@ -154,10 +115,14 @@ export function createFullzoomMethods(
                 }
             }
             if (!slices.popup.iFrame)
-                win.addEventListener("mousemove", onMouseMove as EventListener, {
-                    capture: true,
-                    signal: moveScope.signal()
-                });
+                win.addEventListener(
+                    "mousemove",
+                    modules.events.methods.onMouseMove as EventListener,
+                    {
+                        capture: true,
+                        signal: moveScope.signal()
+                    }
+                );
             win.addEventListener("click", fullzoom.fzClickAct as EventListener, {
                 capture: true,
                 signal: fullzoomScope.signal()
@@ -165,7 +130,7 @@ export function createFullzoomMethods(
             div.classList.remove(slices.popup.fullZoomMode === "follow" ? "fz2" : "fz1");
             div.classList.add("fz", slices.popup.fullZoomMode === "follow" ? "fz1" : "fz2");
             doc.documentElement.classList.add("imagus-fz");
-            setCursorHint();
+            modules.cursor.setCursorHint();
             if (!slices.popup.iFrame) {
                 sendCommand({ cmd: "to_frame", fullZoom: true });
             }
@@ -190,18 +155,18 @@ export function createFullzoomMethods(
                 div.style.animation = "";
             }
             doc.documentElement.classList.remove("imagus-fz");
-            transitionOnce();
-            setCursor();
-            show();
+            modules.domShell.transitionOnce();
+            modules.cursor.setCursor();
+            ctx.show();
             sendCommand({ cmd: "to_frame", fullZoom: false });
         },
 
         fzDragEnd: function () {
             slices.popup.isFullZoomDragging = false;
             dragScope.abort();
-            setCursor();
+            modules.cursor.setCursor();
             slices.dom.popup?.classList.remove("dragging");
-            setCursorHint();
+            modules.cursor.setCursorHint();
         },
 
         fzClickAct: function (e: MouseEvent) {
@@ -214,8 +179,8 @@ export function createFullzoomMethods(
             const targetEl = rawTarget instanceof Element ? rawTarget : null;
             const targetHtml = rawTarget instanceof HTMLElement ? rawTarget : null;
 
-            if (getMdownstart() === false) {
-                setMdownstart(null);
+            if (modules.events.getMdownstart() === false) {
+                modules.events.setMdownstart(null);
                 pdsp(e);
                 return;
             }
@@ -228,7 +193,7 @@ export function createFullzoomMethods(
                 return;
             }
 
-            if (isVideo() && targetEl?.closest?.(".vjs-control-bar")) {
+            if (modules.events.methods.isVideo() && targetEl?.closest?.(".vjs-control-bar")) {
                 // leave Video.js controls to their own click handlers
                 return;
             }
@@ -266,9 +231,9 @@ export function createFullzoomMethods(
                 slices.dom.popup?.contains(target) &&
                 (slices.dom.gallery?.childElementCount ?? 0) > 0
             ) {
-                gallery();
+                modules.gallery.gallery();
             } else {
-                reset(true);
+                modules.mediaLoader.reset(true);
             }
 
             if (
@@ -283,7 +248,7 @@ export function createFullzoomMethods(
             mode?: string | number | boolean | null,
             xyImg?: Array<number | boolean | null>
         ) {
-            const [winW, winH] = getWinSize();
+            const [winW, winH] = modules.events.getWinSize();
             if (
                 slices.popup.state !== 4 ||
                 slices.popup.fullZoomMode === "off" ||
@@ -295,11 +260,12 @@ export function createFullzoomMethods(
             const div = slices.dom.popup;
             const dbox = slices.popup.boxMetrics;
             const size: [number, number] = [cnt.naturalWidth, cnt.naturalHeight];
-            const rot = popupRotation() % 180;
-            viewportDimensions();
+            const rot = modules.video.popupRotation() % 180;
+            modules.events.viewportDimensions();
             if (rot) size.reverse();
             const winWI = winW - dbox.paddingBorderX - dbox.marginX;
-            const winHI = winH - dbox.paddingBorderY - dbox.marginY - getCapHeight();
+            const winHI =
+                winH - dbox.paddingBorderY - dbox.marginY - modules.caption.getCapHeight();
             if (mode === RESIZE_MODE.ZOOMLOCK) {
                 size[0] *= cfg.hz.lockedZoom || 1;
                 size[1] *= cfg.hz.lockedZoom || 1;
@@ -359,7 +325,7 @@ export function createFullzoomMethods(
                         xyImg[0] = Number(xyImg[0]) * (curSize[rot ? 1 : 0] - size[0]);
                         xyImg[1] = Number(xyImg[1]) * (curSize[rot ? 0 : 1] - size[1]);
                     }
-                    transitionOnce();
+                    modules.domShell.transitionOnce();
                     break;
                 }
             }
@@ -373,14 +339,14 @@ export function createFullzoomMethods(
             }
             const nextXy: Array<number | boolean | null> = xyImg ?? [true, null];
             nextXy.push(Math.floor(size[rot ? 1 : 0]), Math.ceil(size[rot ? 0 : 1]));
-            onMouseMove(nextXy, incrementalZoom);
+            modules.events.methods.onMouseMove(nextXy, incrementalZoom);
         },
 
         setResizeMode: function (mode: string, e?: Event | null) {
             slices.popup.resizeMode = cfg.hz.resizeMode = mode;
 
             if (slices.popup.fullZoomMode !== "off") {
-                transitionOnce();
+                modules.domShell.transitionOnce();
                 fullzoom.resize(slices.popup.resizeMode);
             } else {
                 fullzoom.fzEnable(

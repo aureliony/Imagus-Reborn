@@ -1,80 +1,19 @@
 "use strict";
 
 import { cfg, sendCommand } from "../../common/app.ts";
-import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { normalizeMediaUrl, SVG_RE } from "../runtime/utils.ts";
 import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.ts";
-import type {
-    AlbumList,
-    MediaCache,
-    TimerRegistry,
-    VideoSource,
-    ViewerSlices
-} from "../../types/viewer.ts";
+import type { ViewerContext } from "../viewer-context.ts";
+import type { AlbumList, VideoSource, ViewerSlices } from "../../types/viewer.ts";
 
-interface MediaLoaderDeps {
-    cache: MediaCache;
-    timers: TimerRegistry;
-    rotate(deg?: number | boolean): void;
-    resetWheelState(): void;
-    getWinSize(): [number, number];
-    create(): void;
-    show(msg?: string | boolean | null): void;
-    httpPrepend(url: string): string;
-    openVideojs(src: string, sources: VideoSource[]): void;
-    setPlayerNaturalSize(w: number, h: number): void;
-    hideCaption(opts?: { resetBadge?: boolean; resetTime?: boolean }): void;
-    resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void;
-    switchToHiResInFZ(): boolean;
-    hiResToggle(): void;
-    HD_cursor(reset?: boolean): void;
-    setState(state: number, force?: boolean): void;
-    showHVR(visible?: boolean, target?: Node | null): void;
-    setCursor(cursor?: string): void;
-    gallery(state?: number): void;
-    abortMoveListeners(): void;
-    abortPopupListeners(): void;
-    onPageScroll(): void;
-    renderExtension?(ext: ParsedExtensionCaption | null | undefined): void;
-    resetExtension?(): void;
-}
-
-/**
- * Manages media loading, readiness polling, fallback/error handling,
- * enlargeability checks, history recording, hiding, and popup reset.
- */
 export function createMediaLoader(
     slices: ViewerSlices,
     win: Window,
     doc: Document,
-    {
-        cache,
-        timers,
-        rotate,
-        resetWheelState,
-        getWinSize,
-        create,
-        show,
-        httpPrepend,
-        openVideojs,
-        setPlayerNaturalSize,
-        hideCaption,
-        resetNode,
-        switchToHiResInFZ,
-        hiResToggle,
-        HD_cursor,
-        setState,
-        showHVR,
-        setCursor,
-        gallery,
-        abortMoveListeners,
-        abortPopupListeners,
-        onPageScroll,
-        renderExtension,
-        resetExtension
-    }: MediaLoaderDeps
+    ctx: ViewerContext
 ) {
+    const { cache, timers, actions, modules } = ctx;
     const loader = {
         set: function (src: unknown) {
             let srcLeft: string[];
@@ -99,7 +38,7 @@ export function createMediaLoader(
                 return;
             }
             timers.clear("onReady");
-            create();
+            modules.domShell.create();
             const div = slices.dom.popup;
             const trg = slices.hover.target;
             if (!div || !trg) return;
@@ -108,7 +47,7 @@ export function createMediaLoader(
             let resolvedSrc = "";
             if (Array.isArray(src)) {
                 if (!src.length) {
-                    show("R_load");
+                    ctx.show("R_load");
                     return;
                 }
                 srcLeft = [];
@@ -119,17 +58,23 @@ export function createMediaLoader(
                     const entry = normalizeVideoSourceEntry(src[index]);
                     if (!entry) continue;
                     if (entry.raw[0] === "#") {
-                        srcHD.push(normalizeMediaUrl(entry.raw, httpPrepend));
+                        srcHD.push(
+                            normalizeMediaUrl(entry.raw, (u) => modules.resolver.httpPrepend(u))
+                        );
                         hdEntries.push(entry);
                     } else {
-                        srcLeft.push(normalizeMediaUrl(entry.raw, httpPrepend));
+                        srcLeft.push(
+                            normalizeMediaUrl(entry.raw, (u) => modules.resolver.httpPrepend(u))
+                        );
                         leftEntries.push(entry);
                     }
                 }
                 const orderedEntries = cfg.hz.hiRes
                     ? hdEntries.concat(leftEntries)
                     : leftEntries.concat(hdEntries);
-                videoSources = buildVideoSources(orderedEntries, httpPrepend);
+                videoSources = buildVideoSources(orderedEntries, (u) =>
+                    modules.resolver.httpPrepend(u)
+                );
                 if (!srcLeft.length) srcLeft = srcHD;
                 else if (srcHD.length) {
                     ensureTargetState(trg).isHd = Boolean(cfg.hz.hiRes);
@@ -140,21 +85,23 @@ export function createMediaLoader(
                 setLegacy(trg, "remaining", srcLeft);
                 resolvedSrc = srcLeft[0] ?? "";
                 if (!resolvedSrc) {
-                    show("R_load");
+                    ctx.show("R_load");
                     return;
                 }
             } else {
                 const entry = normalizeVideoSourceEntry(src);
                 if (entry) {
                     resolvedSrc = entry.raw[0] === "#" ? entry.raw.slice(1) : entry.raw;
-                    videoSources = buildVideoSources([entry], httpPrepend);
+                    videoSources = buildVideoSources([entry], (u) =>
+                        modules.resolver.httpPrepend(u)
+                    );
                 } else if (typeof src === "string") {
                     resolvedSrc = src[0] === "#" ? src.slice(1) : src;
                 }
             }
             if (!resolvedSrc) return;
-            resolvedSrc = normalizeMediaUrl(resolvedSrc, httpPrepend);
-            renderExtension?.(getTargetState(trg)?.extensionMeta);
+            resolvedSrc = normalizeMediaUrl(resolvedSrc, (u) => modules.resolver.httpPrepend(u));
+            modules.extensionUi.render(getTargetState(trg)?.extensionMeta);
             if (SVG_RE.test(resolvedSrc)) ensureTargetState(trg).isSvg = true;
             else ensureTargetState(trg).isSvg = undefined;
             if (slices.dom.media && resolvedSrc === slices.dom.media.src) {
@@ -162,8 +109,8 @@ export function createMediaLoader(
                 return;
             }
             if (isVideoUrl(resolvedSrc)) {
-                if (!slices.dom.videojs) show("load");
-                openVideojs(resolvedSrc, videoSources);
+                if (!slices.dom.videojs) ctx.show("load");
+                modules.video.openVideojs(resolvedSrc, videoSources);
                 return;
             }
             slices.media.player?.pause();
@@ -194,7 +141,7 @@ export function createMediaLoader(
                 loader.assign_src();
                 return;
             }
-            if (showLoader) show("load");
+            if (showLoader) ctx.show("load");
             timers.setInterval(
                 "onReady",
                 loader.content_onready,
@@ -210,7 +157,7 @@ export function createMediaLoader(
             }
             if (slices.dom.media === slices.dom.videojs) {
                 if (!slices.media.player || !slices.dom.popup) return;
-                setPlayerNaturalSize(
+                modules.video.setPlayerNaturalSize(
                     slices.media.player.videoWidth() || 640,
                     slices.media.player.videoHeight() || 480
                 );
@@ -221,7 +168,7 @@ export function createMediaLoader(
             timers.clear("onReady");
             slices.dom.postview?.classList.remove("show");
             // an album step can switch between an image and a video, which turn differently
-            rotate(0);
+            actions.rotate(0);
             loader.assign_src();
         },
 
@@ -263,10 +210,10 @@ export function createMediaLoader(
                 loader.set(fallbackZoom);
                 setLegacy(trg, "fallbackZoom", undefined);
             } else {
-                hideCaption();
+                modules.caption.hideCaption();
                 setLegacy(trg, "remaining", undefined);
                 if (target !== slices.media.player) {
-                    show("R_load");
+                    ctx.show("R_load");
                 }
             }
             console.info(`${cfg.app?.name}: Load error > ${src}`, event);
@@ -358,7 +305,7 @@ export function createMediaLoader(
                 )
                     return false;
             } else if (/^[^?#]+\.(?:gif|apng)(?:$|[?#])/.test(orig.src)) return true;
-            const [winW, winH] = getWinSize();
+            const [winW, winH] = modules.events.getWinSize();
             if (
                 (width >= origWidth || height >= origHeight) &&
                 Math.abs(origWidth / origHeight - width / height) <= 0.2
@@ -374,7 +321,7 @@ export function createMediaLoader(
         not_enlargeable: function () {
             const trg = slices.hover.target;
             if (!trg) return;
-            resetNode(trg);
+            modules.resolver.resetNode(trg);
             setLegacy(trg, "candidates", true);
             loader.reset();
             if (!cfg.hz.markOnHovered) return;
@@ -397,7 +344,7 @@ export function createMediaLoader(
             const img = slices.dom.image;
             const cnt = slices.dom.media;
             const div = slices.dom.popup;
-            if (!trg || !img || !cnt || !div || switchToHiResInFZ()) return;
+            if (!trg || !img || !cnt || !div || modules.gallery.switchToHiResInFZ()) return;
             const isSvg = Boolean(getTargetState(trg)?.isSvg);
             const albumId = getLegacy(trg, "albumId");
             if (!isSvg) {
@@ -407,8 +354,8 @@ export function createMediaLoader(
                     !loader.isEnlargeable(trg, img as HTMLImageElement)
                 ) {
                     if (getTargetState(trg)?.hdToggleSources && !getTargetState(trg)?.isHd) {
-                        show("load");
-                        hiResToggle();
+                        ctx.show("load");
+                        modules.gallery.hiResToggle();
                         return;
                     }
                     if (!getLegacy(trg, "fallbackZoom")) {
@@ -486,8 +433,8 @@ export function createMediaLoader(
                 cnt === slices.dom.videojs ? getTargetState(slices.dom.videojs)?.sourceUrl : cnt.src
             );
             if (!isSvg && img.src) cache.markSeen(img.src);
-            show(true);
-            HD_cursor(getTargetState(trg)?.isHd !== false);
+            ctx.show(true);
+            modules.cursor.HD_cursor(getTargetState(trg)?.isHd !== false);
             if (cfg.hz.history) loader.history();
             if (slices.popup.fullZoomMode === "off" && slices.popup.anim.maxDelay && albumId)
                 timers.setTimeout(
@@ -502,13 +449,13 @@ export function createMediaLoader(
         },
 
         hide: function (e?: { relatedTarget?: EventTarget | null } | boolean) {
-            HD_cursor(true);
+            modules.cursor.HD_cursor(true);
             slices.popup.hidePending = false;
             slices.popup.immediateReload = false;
             if (slices.popup.iFrame) {
                 sendCommand({ cmd: "from_frame", hide: true });
                 return;
-            } else abortMoveListeners();
+            } else ctx.scopes.move.abort();
             if (
                 slices.popup.state < 3 ||
                 slices.popup.loaderMessage ||
@@ -522,7 +469,7 @@ export function createMediaLoader(
                 loader.reset();
                 return;
             }
-            setState(2);
+            ctx.setState(2);
             slices.dom.loader?.classList.remove("show");
             slices.dom.cursorIndicator?.classList.remove("show");
             slices.dom.popup?.classList.remove("show");
@@ -540,13 +487,13 @@ export function createMediaLoader(
         reset: function (preventImmediateHover?: boolean, target?: Node | null, bubble = true) {
             if (!slices.dom.popup) return;
             if (slices.popup.iFrame && bubble) sendCommand({ cmd: "from_frame", reset: true });
-            abortPopupListeners();
+            ctx.abortPopupListeners();
             slices.hover.node = null;
             slices.popup.loaderMessage = null;
             slices.media.onVideojsReady = null;
             if (doc.fullscreenElement) doc.exitFullscreen();
 
-            resetWheelState();
+            modules.events.resetWheelState();
 
             slices.dom.loader?.classList.remove("show");
             slices.dom.cursorIndicator?.classList.remove("show");
@@ -563,7 +510,7 @@ export function createMediaLoader(
             if (slices.dom.videojs) ensureTargetState(slices.dom.videojs).sourceUrl = undefined;
             if (slices.popup.anim.left || slices.popup.anim.top)
                 slices.dom.popup.style.left = slices.dom.popup.style.top = "auto";
-            hideCaption({ resetBadge: true, resetTime: true });
+            modules.caption.hideCaption({ resetBadge: true, resetTime: true });
             for (const picture of [slices.dom.image, slices.dom.video]) {
                 if (!picture?.flip) continue;
                 delete picture.flip;
@@ -579,10 +526,10 @@ export function createMediaLoader(
             slices.dom.popup.dataset.rotate = "";
             slices.dom.popup.classList.remove("fz", "fz1", "fz2", "dragging");
             doc.documentElement.classList.remove("imagus-fz");
-            resetExtension?.();
+            modules.extensionUi.reset();
             slices.popup.fullZoomDefaultSuspended = false;
             slices.input.pauseIsDown = 0;
-            HD_cursor(true);
+            modules.cursor.HD_cursor(true);
             if (slices.popup.fullZoomMode !== "off") {
                 slices.popup.fullZoomMode = "off";
                 slices.popup.isFullZoomDragging = false;
@@ -590,12 +537,12 @@ export function createMediaLoader(
             }
             if (preventImmediateHover) {
                 slices.hover.lastScrollTarget = slices.hover.target;
-                onPageScroll();
+                modules.events.methods.onPageScroll();
             }
-            showHVR(false, target);
-            setCursor();
-            gallery(0);
-            setState(1);
+            modules.hoverMark.showHVR(false, target);
+            modules.cursor.setCursor();
+            modules.gallery.gallery(0);
+            ctx.setState(1);
 
             if (!slices.popup.iFrame) {
                 sendCommand({ cmd: "to_frame", reset: true });

@@ -85,8 +85,7 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
 test("isVideo() returns false when uninitialized or deinited", async () => {
     await setupContentGlobals();
     const { createEventController } = await import("../../src/content/runtime/events.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     const slices: {
         dom: { media: unknown; video: unknown; videojs: unknown };
@@ -108,16 +107,7 @@ test("isVideo() returns false when uninitialized or deinited", async () => {
             documentElement: { addEventListener() {}, removeEventListener() {} },
             body: {}
         } as never,
-        {
-            cache: createMediaCache(),
-            timers: createTimerRegistry(),
-            isDisabled: () => false,
-            enableUntilPageReload: () => {},
-            isVideo: () => false,
-            rotate: () => {},
-            getElementsFromPoint: () => [],
-            checkIMG: () => null
-        } as never
+        createTestViewerContext()
     );
 
     assert.equal(methods.isVideo(), false);
@@ -132,8 +122,7 @@ test("isVideo() returns false when uninitialized or deinited", async () => {
 test("onContextMenu() does not throw when viewer.DIV is null", async () => {
     await setupContentGlobals();
     const { createEventController } = await import("../../src/content/runtime/events.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     const slices = {
         dom: { popup: null, root: null },
@@ -149,16 +138,7 @@ test("onContextMenu() does not throw when viewer.DIV is null", async () => {
             documentElement: { addEventListener() {}, removeEventListener() {} },
             body: {}
         } as never,
-        {
-            cache: createMediaCache(),
-            timers: createTimerRegistry(),
-            isDisabled: () => false,
-            enableUntilPageReload: () => {},
-            isVideo: () => false,
-            rotate: () => {},
-            getElementsFromPoint: () => [],
-            checkIMG: () => null
-        } as never
+        createTestViewerContext()
     );
     controller.setMdownstart(50);
 
@@ -228,8 +208,7 @@ test("openVideojs() retries after being deinited during injectJs", async () => {
 test("media-loader reset() prevents a pending video.js ready callback from running", async () => {
     await setupContentGlobals();
     const { createMediaLoader } = await import("../../src/content/media/media-loader.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     let openedStaleVideo = false;
     const noop = () => {};
@@ -268,30 +247,7 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
             documentElement: { classList, addEventListener: noop },
             addEventListener: noop
         } as never,
-        {
-            cache: createMediaCache(),
-            timers: createTimerRegistry(),
-            rotate: noop,
-            resetWheelState: noop,
-            getWinSize: () => [1920, 1080],
-            create: noop,
-            show: noop,
-            httpPrepend: (u: string) => u,
-            openVideojs: noop,
-            setPlayerNaturalSize: noop,
-            hideCaption: noop,
-            resetNode: noop,
-            switchToHiResInFZ: () => false,
-            hiResToggle: noop,
-            HD_cursor: noop,
-            setState: noop,
-            showHVR: noop,
-            setCursor: noop,
-            gallery: noop,
-            abortMoveListeners: noop,
-            abortPopupListeners: noop,
-            onPageScroll: noop
-        } as never
+        createTestViewerContext()
     );
     loader.reset();
     slices.media.onVideojsReady?.();
@@ -301,8 +257,7 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
 test("m_move() does not treat clientX === 0 as a keydown event and guards missing DBOX", async () => {
     await setupContentGlobals();
     const { createEventController } = await import("../../src/content/runtime/events.ts");
-    const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
-    const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     const box = { style: { left: "10px", top: "20px", width: "100px", height: "100px" } };
     const slices: {
@@ -347,26 +302,9 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
             body: {},
             fullscreenElement: null
         } as never,
-        {
-            cache: createMediaCache(),
-            timers: createTimerRegistry(),
-            isDisabled: () => false,
-            enableUntilPageReload: () => {},
-            isVideo: () => false,
-            rotate: () => {},
-            popupRotation: () => 0,
-            getWinSize: () => [1280, 720],
-            getCapHeight: () => 0,
-            setCursor: () => {},
-            setCursorHint: () => {},
-            savePointerPos: (e: { clientX?: number; clientY?: number }) => {
-                slices.popup.x = e.clientX ?? slices.popup.x;
-                slices.popup.y = e.clientY ?? slices.popup.y;
-            },
-            updateCaption: () => {},
-            getElementsFromPoint: () => [],
-            checkIMG: () => null
-        } as never
+        createTestViewerContext({
+            modules: { events: { getWinSize: () => [1280, 720] } }
+        })
     );
 
     // Missing DBOX must not throw
@@ -440,22 +378,14 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
             body: {},
             fullscreenElement: null
         } as never,
-        {
-            cache: createMediaCache(),
-            timers: createTimerRegistry(),
-            isDisabled: () => false,
-            enableUntilPageReload: () => {},
-            isVideo: () => false,
-            rotate: () => {},
-            popupRotation: () => 0,
-            getWinSize: () => [1280, 720],
-            getCapHeight: () => 0,
-            setCursor: () => {},
-            setCursorHint: () => {},
-            updateCaption: (e: unknown, w: unknown, h: unknown) => captions.push([e, w, h]),
-            getElementsFromPoint: () => [],
-            checkIMG: () => null
-        } as never
+        createTestViewerContext({
+            modules: {
+                events: { getWinSize: () => [1280, 720] },
+                caption: {
+                    updateCaption: (e: unknown, w: unknown, h: unknown) => captions.push([e, w, h])
+                }
+            }
+        })
     );
     fzMethods.onMouseMove([true, null, 400, 300] as never, false);
     assert.equal(box.style.width, "400px");
