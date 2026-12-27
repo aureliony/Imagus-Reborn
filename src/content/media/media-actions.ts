@@ -1,5 +1,6 @@
 "use strict";
 
+import { targetMeta } from "../resolver/rule-host.ts";
 import type { MediaCache, TimerRegistry, ViewerSlices } from "../../types/viewer.ts";
 
 type MediaActionViewer = Pick<ViewerSlices, "dom" | "hover" | "media" | "popup">;
@@ -216,9 +217,12 @@ export function createMediaActionHelpers(
         let msg = "COPY_URL_DONE";
 
         if ((isDouble && e?.type === "keydown") || caption) {
-            text = slices.hover.TRG?.IMGS_caption || "";
+            text = targetMeta.getCaption(slices.hover.TRG) || "";
             msg = "COPY_CAPTION_DONE";
-        } else if (slices.hover.TRG?.IMGS_album && (slices.popup.galleryState === 2 || isDouble)) {
+        } else if (
+            targetMeta.getAlbumId(slices.hover.TRG) &&
+            (slices.popup.galleryState === 2 || isDouble)
+        ) {
             text = getAlbumClean().join("\n");
             msg = "COPY_URLS_DONE";
         }
@@ -238,7 +242,7 @@ export function createMediaActionHelpers(
     };
 
     const getAlbumClean = function (): string[] {
-        const album = cache.getAlbum(slices.hover.TRG?.IMGS_album) || [];
+        const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.TRG)) || [];
         if (album.length === 0) return [];
 
         const urls: string[] = [];

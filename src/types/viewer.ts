@@ -105,7 +105,6 @@ export interface MediaElement extends HTMLElement {
     state?: number;
     overhead?: number;
     TRG?: HTMLElement | null;
-    IMGS_src?: string;
     _width?: number;
     _height?: number;
     cursor_hide?: () => void;

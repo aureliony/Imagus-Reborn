@@ -3,6 +3,7 @@
 import { cfg } from "../../common/app.ts";
 import { isVideoControlBarTarget } from "../runtime/utils.ts";
 import { computeLoaderLayout } from "../media/positioning.ts";
+import { targetMeta } from "../resolver/rule-host.ts";
 import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
 
 interface CursorDeps {
@@ -30,7 +31,7 @@ export function createCursorMethods(
         HD_cursor: function (reset?: boolean) {
             if (
                 !slices.hover.TRG ||
-                (!reset && (cfg.hz.capWH || slices.hover.TRG.IMGS_HD === undefined))
+                (!reset && (cfg.hz.capWH || targetMeta.isHd(slices.hover.TRG) === undefined))
             )
                 return;
             if (reset) {

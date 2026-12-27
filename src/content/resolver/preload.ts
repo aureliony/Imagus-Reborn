@@ -2,6 +2,7 @@
 
 import { cfg } from "../../common/app.ts";
 import { rgxIsSVG } from "../runtime/utils.ts";
+import { targetMeta } from "./rule-host.ts";
 import type { HoverState, PopupState, TimerRegistry } from "../../types/viewer.ts";
 
 /**
@@ -32,7 +33,7 @@ export function createPreloadMethods(
     let domObserver: MutationObserver | null = null;
 
     function enqueueFromRoot(root: HTMLElement) {
-        if (!root || root.IMGS_ || root.nodeType !== 1) return;
+        if (!root || targetMeta.isPopupNode(root) || root.nodeType !== 1) return;
         const nodes: HTMLElement[] = [];
         if (root.matches?.(PRELOAD_SELECTOR)) {
             nodes.push(root);
@@ -55,32 +56,33 @@ export function createPreloadMethods(
         let src: unknown;
         let processAmount = 50;
         const onImgError = function (this: HTMLImageElement) {
-            const next = this.IMGS_src_arr?.shift();
+            const urls = targetMeta.getSourceUrls(this);
+            const next = urls?.shift();
             if (next !== undefined) this.src = next.replace(/^#/, "");
-            if (!this.IMGS_src_arr?.length) this.onerror = null;
+            if (!urls?.length) this.onerror = null;
         };
         slices.hover.resolve_delay = 200;
         while ((node = slices.hover.preloading?.shift())) {
             if (
                 (node.nodeName.toUpperCase() === "A" && node.childElementCount) ||
-                node.IMGS_c_resolved ||
-                node.IMGS_c ||
-                typeof node.IMGS_caption === "string" ||
-                node.IMGS_thumb
+                targetMeta.getRemainingSources(node) ||
+                targetMeta.getCandidates(node) ||
+                typeof targetMeta.getCaption(node) === "string" ||
+                targetMeta.getThumb(node)
             )
                 continue;
             if ((src = find(node))) {
-                node.IMGS_c_resolved = src;
+                targetMeta.setRemainingSources(node, src);
                 if (Array.isArray(src)) {
                     const img = new ImageCtor();
-                    img.IMGS_src_arr = [];
+                    const urls: string[] = [];
                     for (let index = 0; index < src.length; ++index) {
                         if (typeof src[index] !== "string") continue;
-                        if (cfg.hz.hiRes && src[index][0] === "#")
-                            img.IMGS_src_arr.push(src[index].slice(1));
-                        else if (src[index][0] !== "#") img.IMGS_src_arr.push(src[index]);
+                        if (cfg.hz.hiRes && src[index][0] === "#") urls.push(src[index].slice(1));
+                        else if (src[index][0] !== "#") urls.push(src[index]);
                     }
-                    if (!img.IMGS_src_arr.length) continue;
+                    targetMeta.setSourceUrls(img, urls);
+                    if (!urls.length) continue;
                     img.onerror = onImgError;
                     img.onerror(new Event("error"));
                 } else if (typeof src === "string" && !rgxIsSVG.test(src))

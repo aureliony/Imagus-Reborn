@@ -1,7 +1,7 @@
 "use strict";
 
-import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { checkBG } from "../runtime/utils.ts";
+import { targetMeta } from "./rule-host.ts";
 
 export type ResolverSieveRule = Record<string, unknown> & {
     id?: string | number;
@@ -30,24 +30,8 @@ export type ResolverTarget = HTMLElement & {
     title?: string;
     naturalWidth?: number;
     naturalHeight?: number;
-    IMGS_c?: boolean | string | string[];
-    IMGS_c_resolved?: unknown;
-    IMGS_album?: string;
-    IMGS_album_idx?: number;
-    IMGS_TRG?: ResolverTarget;
-    IMGS_MEDIA?: ResolverTarget;
-    IMGS_caption?: string;
-    IMGS_thumb?: unknown;
-    IMGS_thumb_ok?: unknown;
-    IMGS_SVG?: unknown;
-    IMGS_HD?: unknown;
-    IMGS_HD_stack?: unknown;
-    IMGS_fallback_zoom?: unknown;
-    IMGS_ext?: ParsedExtensionCaption;
-    IMGS_ext_data?: unknown;
-    IMGS_nohistory?: boolean;
-    IMGS_loop_count?: number;
-    IMGS_overflowParent?: HTMLElement;
+    target?: ResolverTarget;
+    loopCount?: number;
     attributes?: NamedNodeMap & { src?: Attr };
     childElementCount?: number;
     firstElementChild?: ResolverTarget | null;
@@ -82,23 +66,14 @@ export function getBgUrl(str: string): string | undefined {
 
 export function resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void {
     if (!node) return;
-    delete node.IMGS_c;
-    delete node.IMGS_c_resolved;
-    delete node.IMGS_thumb;
-    delete node.IMGS_thumb_ok;
-    delete node.IMGS_SVG;
-    delete node.IMGS_HD;
-    delete node.IMGS_HD_stack;
-    delete node.IMGS_fallback_zoom;
-    delete (node as HTMLElement & { IMGS_ext?: unknown }).IMGS_ext;
-    if (!keepAlbum) delete node.IMGS_album;
+    targetMeta.clearResolvedState(node, keepAlbum);
     if (node.localName !== "a") return;
     const childNodes = node.querySelectorAll<HTMLElement>(
         'img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
     );
     if (childNodes.length) {
         childNodes.forEach(function (el) {
-            if (el.IMGS_c) resetNode(el);
+            if (targetMeta.getCandidates(el)) resetNode(el);
         });
     }
 }
@@ -108,7 +83,10 @@ export function resetAllNodes(doc: Document): void {
         'a, img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button'
     );
     nodes.forEach(function (el) {
-        if (el.IMGS_c !== undefined || el.IMGS_c_resolved !== undefined) {
+        if (
+            targetMeta.getCandidates(el) !== undefined ||
+            targetMeta.getRemainingSources(el) !== undefined
+        ) {
             resetNode(el);
         }
     });

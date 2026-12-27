@@ -2,6 +2,7 @@
 
 import { buildNodes, cfg } from "../../common/app.ts";
 import { hasExtensionTags } from "../extension/extension-tags.ts";
+import { targetMeta } from "../resolver/rule-host.ts";
 import { isVideoUrl } from "./video.ts";
 import type {
     AlbumEntry,
@@ -50,8 +51,9 @@ export function createGalleryMethods(
         album: function (idx: string | number | boolean, manual?: boolean) {
             let stateVal: number;
             let index: number;
-            if (!slices.hover.TRG || !slices.hover.TRG.IMGS_album) return;
-            const album = cache.getAlbum(slices.hover.TRG.IMGS_album);
+            const albumId = targetMeta.getAlbumId(slices.hover.TRG);
+            if (!slices.hover.TRG || !albumId) return;
+            const album = cache.getAlbum(albumId);
             if (!album || album.length < 2) return;
             if (!slices.popup.fullZm && timers.has("no_anim_in_album") && slices.dom.DIV) {
                 timers.clear("no_anim_in_album");
@@ -132,7 +134,7 @@ export function createGalleryMethods(
         },
 
         gallery: function (state?: number) {
-            const album = cache.getAlbum(slices.hover.TRG?.IMGS_album);
+            const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.TRG));
             if (!album || album.length < 2 || !slices.dom.GLR || !slices.dom.DIV) return;
             const glr = slices.dom.GLR;
 
@@ -228,13 +230,16 @@ export function createGalleryMethods(
         },
 
         hiResToggle: function (event?: KeyboardEvent) {
-            if (slices.hover.TRG?.IMGS_HD_stack) {
+            const hdToggle = targetMeta.getHdToggleSources(slices.hover.TRG);
+            if (slices.hover.TRG && hdToggle) {
                 hideCaption();
-                slices.hover.TRG.IMGS_HD = !slices.hover.TRG.IMGS_HD;
-                const stack = slices.hover.TRG.IMGS_c || slices.hover.TRG.IMGS_c_resolved;
-                delete slices.hover.TRG.IMGS_c;
-                set(slices.hover.TRG.IMGS_HD_stack);
-                slices.hover.TRG.IMGS_HD_stack = stack;
+                targetMeta.setHd(slices.hover.TRG, !targetMeta.isHd(slices.hover.TRG));
+                const stack =
+                    targetMeta.getCandidates(slices.hover.TRG) ||
+                    targetMeta.getRemainingSources(slices.hover.TRG);
+                targetMeta.setCandidates(slices.hover.TRG, undefined);
+                set(hdToggle);
+                targetMeta.setHdToggleSources(slices.hover.TRG, stack);
             }
             if (event?.shiftKey) {
                 cfg.hz.hiRes = !cfg.hz.hiRes;
@@ -249,7 +254,7 @@ export function createGalleryMethods(
                 !slices.dom.IMG
             )
                 return false;
-            if (slices.hover.TRG.IMGS_HD !== false) return false;
+            if (targetMeta.isHd(slices.hover.TRG) !== false) return false;
             if (slices.dom.IMG.naturalWidth < 800 && slices.dom.IMG.naturalHeight < 800)
                 return false;
             const ratio = slices.dom.IMG.naturalWidth / slices.dom.IMG.naturalHeight;

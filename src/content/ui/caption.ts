@@ -1,7 +1,8 @@
 "use strict";
 
 import { buildNodes, cfg } from "../../common/app.ts";
-import { parseExtensionTags, type ParsedExtensionCaption } from "../extension/extension-tags.ts";
+import { parseExtensionTags } from "../extension/extension-tags.ts";
+import { targetMeta } from "../resolver/rule-host.ts";
 import type {
     DomRefs,
     HoverState,
@@ -60,10 +61,12 @@ export function createCaptionMethods(
             slices.dom.CAP_TIME = cap.children[2] as HTMLElement;
             let el = cap.firstElementChild as HTMLElement | null;
             while (el) {
-                el.IMGS_ = el.IMGS_c = true;
+                targetMeta.markPopupNode(el);
+                targetMeta.setCandidates(el, true);
                 el = el.nextElementSibling as HTMLElement | null;
             }
-            cap.IMGS_ = cap.IMGS_c = true;
+            targetMeta.markPopupNode(cap);
+            targetMeta.setCandidates(cap, true);
             create();
             const capStyle = cfg.hz.capStyle;
             slices.popup.palette.wh_fg = capStyle ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
@@ -84,15 +87,14 @@ export function createCaptionMethods(
         },
 
         prepareCaption: function (trg: HTMLElement, caption?: unknown) {
-            const extTarget = trg as HTMLElement & { IMGS_ext?: ParsedExtensionCaption };
             if (caption && typeof caption === "string") {
                 const parsed = parseExtensionTags(caption);
                 let text: string;
                 if (parsed) {
-                    extTarget.IMGS_ext = parsed;
+                    targetMeta.setExtensionMeta(trg, parsed);
                     text = parsed.caption;
                 } else {
-                    delete extTarget.IMGS_ext;
+                    targetMeta.setExtensionMeta(trg, undefined);
                     text = caption;
                 }
                 if (text.includes("<")) {
@@ -104,10 +106,10 @@ export function createCaptionMethods(
                         slices.hover.domParser.parseFromString(text, "text/html").body
                             .textContent || "";
                 }
-                trg.IMGS_caption = text.trim().replace(/[\n\r]+/g, " ");
+                targetMeta.setCaption(trg, text.trim().replace(/[\n\r]+/g, " "));
             } else {
-                delete extTarget.IMGS_ext;
-                trg.IMGS_caption = "";
+                targetMeta.setExtensionMeta(trg, undefined);
+                targetMeta.setCaption(trg, "");
             }
         },
 
@@ -116,8 +118,8 @@ export function createCaptionMethods(
                 !popupRotation() &&
                 slices.dom.CAP.state !== 0 &&
                 (slices.dom.CAP.state === 2 ||
-                    (slices.hover.TRG?.IMGS_caption && cfg.hz.capText) ||
-                    slices.hover.TRG?.IMGS_album ||
+                    (targetMeta.getCaption(slices.hover.TRG) && cfg.hz.capText) ||
+                    targetMeta.getAlbumId(slices.hover.TRG) ||
                     cfg.hz.capWH)
                 ? slices.dom.CAP.overhead
                 : 0;
@@ -208,8 +210,9 @@ export function createCaptionMethods(
             }
 
             const firstChild = cap.firstChild as HTMLElement | null;
-            if (slices.hover.TRG?.IMGS_album && firstChild) {
-                const album = cache.getAlbum(slices.hover.TRG.IMGS_album);
+            const albumId = targetMeta.getAlbumId(slices.hover.TRG);
+            if (albumId && firstChild) {
+                const album = cache.getAlbum(albumId);
                 if (firstChild.style.display === "none" && album && album[2]) {
                     firstChild.style.color = slices.popup.palette.pile_fg;
                     firstChild.style.backgroundColor = slices.popup.palette.pile_bg;
@@ -230,7 +233,7 @@ export function createCaptionMethods(
                     whEl.style.display = "inline-block";
                     whEl.style.color =
                         slices.popup.palette[
-                            slices.hover.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"
+                            targetMeta.isHd(slices.hover.TRG) === false ? "wh_fg_hd" : "wh_fg"
                         ];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
                     const size = (slices.dom.CNT === slices.dom.VIDEOJS &&
@@ -252,7 +255,7 @@ export function createCaptionMethods(
             const textEl = cap.lastChild as HTMLElement | null;
             if (textEl) {
                 if (cfg.hz.capText || cap.state === 2) {
-                    textEl.textContent = slices.hover.TRG.IMGS_caption || "";
+                    textEl.textContent = targetMeta.getCaption(slices.hover.TRG) || "";
                     textEl.style.display = "inline";
                 } else textEl.style.display = "none";
             }

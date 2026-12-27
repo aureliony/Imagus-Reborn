@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMediaCache } from "../../src/content/runtime/cache.ts";
 import {
+    createRuleConfigView,
     createRuleHost,
     createRulePlatformGlobal,
-    createRulePortShim
+    createRulePortShim,
+    normalizeLegacyFindTarget,
+    targetMeta
 } from "../../src/content/resolver/rule-host.ts";
 
 function makeViewer() {
@@ -191,4 +194,90 @@ test("createRulePlatformGlobal requires both Firefox and content.XMLHttpRequest"
         createRulePlatformGlobal("firefox", { content: { XMLHttpRequest: MockXHR } }),
         { firefox: true }
     );
+});
+
+test("targetMeta encapsulates IMGS_* expandos while keeping DOM nodes as backing store", () => {
+    const el = {} as HTMLElement;
+
+    targetMeta.markPopupNode(el);
+    assert.equal(targetMeta.isPopupNode(el), true);
+    assert.equal(targetMeta.isPopupNode(null), false);
+
+    targetMeta.setAlbumId(el, "album-1");
+    targetMeta.setRemainingSources(el, ["https://example.com/a.jpg"]);
+    targetMeta.setFallbackZoom(el, "https://example.com/fb.jpg");
+    targetMeta.setCaption(el, "hello");
+    targetMeta.setFilename(el, "file.jpg");
+    targetMeta.setExtensionData(el, { ok: true });
+    targetMeta.setCandidates(el, true);
+    targetMeta.setHd(el, false);
+    targetMeta.setSvg(el, true);
+
+    assert.equal((el as unknown as Record<string, unknown>).IMGS_album, "album-1");
+    assert.equal(targetMeta.getAlbumId(el), "album-1");
+    assert.equal(targetMeta.getCaption(el), "hello");
+    assert.equal(targetMeta.getFilename(el), "file.jpg");
+    assert.deepEqual(targetMeta.getExtensionData(el), { ok: true });
+
+    // clearResolvedState keeps album when requested and preserves caption/filename/ext_data
+    targetMeta.clearResolvedState(el, true);
+    assert.equal(targetMeta.getAlbumId(el), "album-1");
+    assert.equal(targetMeta.getCandidates(el), undefined);
+    assert.equal(targetMeta.getRemainingSources(el), undefined);
+    assert.equal(targetMeta.getFallbackZoom(el), undefined);
+    assert.equal(targetMeta.isHd(el), undefined);
+    assert.equal(targetMeta.isSvg(el), undefined);
+    assert.equal(targetMeta.getCaption(el), "hello");
+
+    targetMeta.clearResolvedState(el, false);
+    assert.equal(targetMeta.getAlbumId(el), undefined);
+});
+
+test("normalizeLegacyFindTarget maps IMGS_TRG and preserves it for .url rules", () => {
+    const { slices, actions, calls } = makeViewer();
+    const { host } = createRuleHost(slices as never, actions);
+    const origin = { localName: "iframe" } as unknown as HTMLElement;
+
+    const normalized = normalizeLegacyFindTarget({
+        href: "https://example.com/next",
+        IMGS_TRG: origin,
+        IMGS_loop_count: 2
+    }) as Record<string, unknown>;
+
+    assert.equal(normalized.href, "https://example.com/next");
+    assert.equal(normalized.target, origin);
+    assert.equal(normalized.IMGS_TRG, origin);
+    assert.equal(normalized.loopCount, 2);
+
+    (host.find as (t: unknown) => unknown)({
+        href: "https://example.com/via-host",
+        IMGS_TRG: origin
+    });
+    assert.equal(calls.length, 1);
+    const passed = (calls[0] as unknown[])[1] as Record<string, unknown>;
+    assert.equal(passed.target, origin);
+    assert.equal(passed.IMGS_TRG, origin);
+});
+
+test("createRuleConfigView exposes live hz flags and legacy sieve entries", () => {
+    const config = {
+        hz: { hiRes: true, capWH: false, capText: true },
+        tls: {},
+        sieve: [
+            { id: 0, off: 0, img: /^example\.com\/(.+)/ },
+            { id: 1, off: 1, img: /^disabled\.example\/(.+)/ }
+        ]
+    };
+    const view = createRuleConfigView(() => config as never);
+
+    assert.equal(view.hz.hiRes, true);
+    assert.equal(view.hz.capWH, false);
+    assert.equal(view.hz.capText, true);
+    assert.deepEqual(
+        view.sieve.filter((i) => i.off !== 1).map((i) => (i.img as RegExp | undefined)?.source),
+        ["^example\\.com\\/(.+)"]
+    );
+
+    config.hz.hiRes = false;
+    assert.equal(view.hz.hiRes, false);
 });

@@ -3,6 +3,7 @@
 import { cfg, sendCommand } from "../../common/app.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
 import { pdsp } from "../runtime/utils.ts";
+import { targetMeta } from "../resolver/rule-host.ts";
 
 /**
  * Owns popup shadow-DOM creation, style/animation metrics, CSS/JS injection,
@@ -159,10 +160,7 @@ export function createDomShell(
             cursor_hide?: () => void;
         };
         const vid = doc.createElement("video");
-        const img = doc.createElement("img") as HTMLImageElement & {
-            IMGS_?: boolean;
-            IMGS_c?: boolean | string | string[];
-        };
+        const img = doc.createElement("img");
         const ldr = img.cloneNode(false) as HTMLImageElement;
         const cur = doc.createElement("div");
         const hvr = doc.createElement("div");
@@ -182,13 +180,10 @@ export function createDomShell(
         slices.dom.MSG = msg;
         slices.dom.PREVIEW = preview;
         slices.dom.POSTVIEW = postview;
-        (div as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_ =
-            (div as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_c =
-            (vid as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_ =
-            (vid as HTMLElement & { IMGS_?: boolean; IMGS_c?: boolean }).IMGS_c =
-            img.IMGS_ =
-            img.IMGS_c =
-                true;
+        for (const el of [div, vid, img]) {
+            targetMeta.markPopupNode(el);
+            targetMeta.setCandidates(el, true);
+        }
 
         div.id = "imagus-popup";
         if (!cfg.hz.displayMessages) div.classList.add("no-messages");

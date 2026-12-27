@@ -46,9 +46,11 @@ import { createDomShell } from "./ui/dom-shell.ts";
 import { createMediaLoader } from "./media/media-loader.ts";
 import { createEventController } from "./runtime/events.ts";
 import {
+    createRuleConfigView,
     createRuleHost,
     createRulePlatformGlobal,
-    createRulePortShim
+    createRulePortShim,
+    targetMeta
 } from "./resolver/rule-host.ts";
 import type { RulePortShim } from "./resolver/rule-host.ts";
 import { createListenerScope } from "./runtime/listener-scope.ts";
@@ -384,9 +386,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (cfg.hz.fzDefault && !popup.fzDefaultSuspended && popup.state === 4) {
                 win.requestAnimationFrame(() => fullzoom.fzEnable());
             }
-            dom.DIV?.classList.toggle("album", !!hover.TRG?.IMGS_album);
+            dom.DIV?.classList.toggle("album", !!targetMeta.getAlbumId(hover.TRG));
             if (hover.TRG?.title) {
-                hover.TRG.IMGS_title = hover.TRG.title;
+                targetMeta.setSavedTitle(hover.TRG, hover.TRG.title);
                 hover.TRG.title = "";
             }
         }
@@ -491,6 +493,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         if (payload.params.rule.req_res_async === true) {
                             const fn = AsyncFunction(
                                 "$",
+                                "cfg",
                                 "XMLHttpRequest",
                                 "__imagusMapAsync",
                                 "__imagusForEachAsync",
@@ -500,13 +503,21 @@ globalThis.getMainWorldVar = getMainWorldVar;
                                 return fn.call(
                                     this,
                                     params,
+                                    ruleCfg,
                                     AsyncXMLHttpRequest,
                                     mapAsync,
                                     forEachAsync
                                 );
                             };
                         } else {
-                            rule.res = AsyncFunction("$", `${debug}${payload.params.rule.req_res}`);
+                            const fn = AsyncFunction(
+                                "$",
+                                "cfg",
+                                `${debug}${payload.params.rule.req_res}`
+                            );
+                            rule.res = function (this: unknown, params: unknown) {
+                                return fn.call(this, params, ruleCfg);
+                            };
                         }
                     }
                     hover.node = trg;
@@ -517,7 +528,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if (trg !== hover.TRG) return;
 
                     if (dom.CNT?.filename && trg) {
-                        trg.IMGS_filename = dom.CNT.filename;
+                        targetMeta.setFilename(trg, dom.CNT.filename);
                     }
                 } catch (ex: unknown) {
                     const errMsg = ex instanceof Error ? ex.message : String(ex);
@@ -537,7 +548,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 if (isExtensionUrl(payload.m) || isExtensionUrl(mObj?.loop)) {
                     // Handle imagus://extension natively so the legacy [EXT] rule never executes.
                     payload.noloop = true;
-                    const extData = trg?.IMGS_ext_data;
+                    const extData = targetMeta.getExtensionData(trg);
                     if (Array.isArray(extData)) {
                         payload.m = extData;
                     } else {
@@ -567,7 +578,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         });
                         if (mArr.length > 1) {
                             const albumUrl = payload.params.url as string;
-                            trg.IMGS_album = albumUrl;
+                            targetMeta.setAlbumId(trg, albumUrl);
                             if (mediaCache.hasAlbum(albumUrl)) {
                                 const album = mediaCache.getAlbum(albumUrl)!;
                                 payload.m = album[album[0]];
@@ -590,29 +601,32 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     const rawCaption = entry[1];
                     const resolvedSrc = resolvedExt ? resolvedExt.entry[0] : entry[0];
                     if (cfg.hz.capText && resolvedSrc) {
+                        const savedCaption = targetMeta.getCaption(trg);
                         if (rawCaption) caption.prepareCaption(trg, rawCaption);
-                        else if (/* cfg.hz.capLinkText && */ trg.IMGS_caption)
-                            entry[1] = trg.IMGS_caption;
+                        else if (/* cfg.hz.capLinkText && */ savedCaption) entry[1] = savedCaption;
                     } else if (resolvedSrc && rawCaption) {
                         caption.prepareCaption(trg, rawCaption);
                     }
                     if (entry[3]) {
-                        trg.IMGS_filename = entry[3] as string;
+                        targetMeta.setFilename(trg, entry[3] as string);
                     }
                     payload.m = resolvedSrc;
                 } else payload.m = null;
             } else if (typeof payload.m !== "object" && typeof payload.m !== "string")
                 payload.m = false;
             if (payload.m) {
+                const trgAlbumId = targetMeta.getAlbumId(trg);
                 if (
                     !payload.noloop &&
-                    !trg.IMGS_album &&
+                    !trgAlbumId &&
                     typeof payload.m === "string" &&
                     (payload.loop ||
                         (rule.loop &&
                             rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
                 ) {
-                    payload.m = hostFind({ href: payload.m, IMGS_TRG: trg });
+                    const loopTarget = { href: payload.m, target: trg };
+                    targetMeta.setOriginalTarget(loopTarget as unknown as HTMLElement, trg);
+                    payload.m = hostFind(loopTarget);
                     if (payload.m === null || payload.m === 1) return payload.m;
                     else if (payload.m === false) {
                         if (!payload.return_url) show("R_res");
@@ -621,25 +635,26 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 }
                 if (payload.return_url) return payload.m;
                 if (trg === hover.TRG)
-                    if (trg.IMGS_album) gallery.album(payload.idx || "1");
+                    if (trgAlbumId) gallery.album(payload.idx || "1");
                     else hostSet(payload.m);
                 else {
                     if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
-                    trg.IMGS_c_resolved = payload.m;
+                    targetMeta.setRemainingSources(trg, payload.m);
                 }
             } else if (payload.return_url) {
-                if (hover.TRG) delete hover.TRG.IMGS_c_resolved;
+                if (hover.TRG) targetMeta.setRemainingSources(hover.TRG, undefined);
                 return payload.m;
             } else if (trg === hover.TRG) {
-                if (trg.IMGS_fallback_zoom) {
-                    hostSet(trg.IMGS_fallback_zoom);
-                    delete trg.IMGS_fallback_zoom;
+                const fallbackZoom = targetMeta.getFallbackZoom(trg);
+                if (fallbackZoom) {
+                    hostSet(fallbackZoom);
+                    targetMeta.setFallbackZoom(trg, undefined);
                     return;
                 }
                 if (payload.m === false) {
                     events.methods.m_over({ relatedTarget: trg } as never);
-                    trg.IMGS_c = true;
-                    delete trg.IMGS_c_resolved;
+                    targetMeta.setCandidates(trg, true);
+                    targetMeta.setRemainingSources(trg, undefined);
                 } else show("R_res");
             }
         } else if (payload.cmd === "reinit") {
@@ -771,7 +786,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 shortcuts.loadKeymap();
                 const pageLoaded = function () {
                     doc.removeEventListener("DOMContentLoaded", pageLoaded);
-                    if (doc.body) doc.body.IMGS_c = true;
+                    if (doc.body) targetMeta.setCandidates(doc.body, true);
                     if (cfg.hz.preload === 3) preload.preload();
                     domShell.create();
                 };
@@ -986,6 +1001,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         toggleCaptionWrap: () => caption.toggleCaptionWrap(),
         toggleFullscreen: () => fullzoom.toggleFullscreen()
     });
+
+    const ruleCfg = createRuleConfigView(() => cfg);
 
     const ruleHost = createRuleHost(
         { dom, hover, media, cache: mediaCache },

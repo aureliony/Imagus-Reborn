@@ -4,6 +4,7 @@ import { shortcut, cfg, sendCommand } from "../../common/app.ts";
 import * as Keybindings from "../../common/keybindings.ts";
 import { RESIZE_MODE, pdsp, isTextInput, serializeEvent } from "./utils.ts";
 import { createListenerScope } from "./listener-scope.ts";
+import { targetMeta } from "../resolver/rule-host.ts";
 import type { ListenerScope } from "./listener-scope.ts";
 import type { KeyboardLikeEvent } from "../../types/config.ts";
 import type { AlbumList, MediaCache, ViewerSlices } from "../../types/viewer.ts";
@@ -178,7 +179,7 @@ export function createShortcutMethods(
                     else
                         load(
                             slices.media.SRC === null
-                                ? slices.hover.TRG?.IMGS_c_resolved
+                                ? targetMeta.getRemainingSources(slices.hover.TRG)
                                 : slices.media.SRC
                         );
                 enableUntilPageReload();
@@ -216,7 +217,7 @@ export function createShortcutMethods(
                 popup: slices.popup.state > 2 || !!slices.popup.LDR_msg,
                 visible: slices.popup.state === 4,
                 fullZm: !!slices.popup.fullZm,
-                album: !!slices.hover.TRG?.IMGS_album,
+                album: !!targetMeta.getAlbumId(slices.hover.TRG),
                 video: isVideo(),
                 image: slices.dom.CNT === slices.dom.IMG,
                 singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
@@ -435,7 +436,7 @@ export function createShortcutActions(
             album(false, true);
         },
         "album.jump": function () {
-            const albumData = cache.getAlbum(slices.hover.TRG?.IMGS_album) as
+            const albumData = cache.getAlbum(targetMeta.getAlbumId(slices.hover.TRG)) as
                 | (AlbumList & { search?: string })
                 | undefined;
             if (!albumData) return;

@@ -16,27 +16,6 @@ declare const __IMAGUS_IFRAME_REWRITES__:
 declare var __imagusVideojsCss: string | undefined;
 
 interface HTMLElement {
-    IMGS_?: boolean;
-    IMGS_c?: boolean | string | string[];
-    IMGS_c_resolved?: unknown;
-    IMGS_album?: string;
-    IMGS_album_idx?: number;
-    IMGS_HD?: boolean;
-    IMGS_HD_stack?: unknown;
-    IMGS_SVG?: boolean;
-    IMGS_caption?: string;
-    IMGS_thumb?: string | boolean | null;
-    IMGS_thumb_ok?: boolean;
-    IMGS_filename?: string;
-    IMGS_src?: string;
-    IMGS_src_arr?: string[];
-    IMGS_MEDIA?: boolean | { src?: string };
-    IMGS_title?: string;
-    IMGS_ext_data?: unknown;
-    IMGS_fallback_zoom?: string;
-    IMGS_nohistory?: boolean;
-    IMGS_loop_count?: number;
-    IMGS_TRG?: HTMLElement;
     curdeg?: number;
     scale?: number;
     loaded?: boolean;

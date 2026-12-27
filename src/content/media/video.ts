@@ -2,6 +2,7 @@
 
 import { cfg } from "../../common/app.ts";
 import { normalizeMediaUrl } from "../runtime/utils.ts";
+import { targetMeta } from "../resolver/rule-host.ts";
 import type { VideoJsPlayer, VideoSource, ViewerSlices } from "../../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
@@ -253,7 +254,7 @@ export function createVideoMethods(
                 slices.media.onVideojsReady = null;
                 if (!slices.dom.VIDEOJS || !slices.media.PLAYER) return;
                 slices.dom.CNT = slices.dom.VIDEOJS;
-                slices.dom.VIDEOJS.IMGS_src = src;
+                targetMeta.setSourceUrl(slices.dom.VIDEOJS, src);
                 const cleanUrl = src.split("#")[0];
                 slices.media.PLAYER._qualitySwitch = null;
                 slices.media.PLAYER._manualSources = sources;
@@ -344,7 +345,7 @@ export function createVideoMethods(
                     videojs,
                     qLevels,
                     (source: VideoSource) => {
-                        if (videojsEl) videojsEl.IMGS_src = source.raw;
+                        if (videojsEl) targetMeta.setSourceUrl(videojsEl, source.raw);
                     }
                 );
                 if (qualityBtnName) {
@@ -391,10 +392,10 @@ export function createVideoMethods(
                             player.loop(player.duration() < 60);
                         }
 
+                        const trackedMedia = targetMeta.getMediaElement(slices.hover.TRG);
                         const imgsMedia =
-                            slices.hover.TRG?.IMGS_MEDIA &&
-                            typeof slices.hover.TRG.IMGS_MEDIA === "object"
-                                ? (slices.hover.TRG.IMGS_MEDIA as HTMLVideoElement)
+                            trackedMedia && typeof trackedMedia === "object"
+                                ? (trackedMedia as HTMLVideoElement)
                                 : null;
                         const vid =
                             imgsMedia?.nodeName === "VIDEO"
