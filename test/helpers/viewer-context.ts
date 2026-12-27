@@ -175,6 +175,7 @@ export function createTestViewerContext(overrides: DeepPartial<ViewerContext> = 
         isDisabled: overrides.isDisabled ?? (() => false),
         enableUntilPageReload: overrides.enableUntilPageReload ?? (() => false),
         isUrlIgnored: overrides.isUrlIgnored ?? (() => false),
+        isPopupNode: overrides.isPopupNode ?? (() => false),
         getElementFromPoint: overrides.getElementFromPoint ?? (() => null),
         getElementsFromPoint: overrides.getElementsFromPoint ?? (() => []),
         checkIMG: overrides.checkIMG ?? (() => null),

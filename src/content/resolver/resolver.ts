@@ -15,13 +15,7 @@ import {
     resetAllNodes,
     resetNode
 } from "./resolver-dom.ts";
-import {
-    createRuleConfigView,
-    ensureTargetState,
-    getLegacy,
-    getTargetState,
-    setLegacy
-} from "./rule-host.ts";
+import { createRuleConfigView, ensureNodeMeta, getLegacy, setLegacy } from "./rule-host.ts";
 import type { ExtractedImages, ResolverSieveRule, ResolverTarget } from "./resolver-dom.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
@@ -64,6 +58,11 @@ export function createResolverMethods(
         },
 
         resetNode: function (node: HTMLElement | null | undefined, keepAlbum?: boolean) {
+            if (node && node === slices.hover.target) {
+                slices.hover.isHd = undefined;
+                slices.hover.hdToggleSources = undefined;
+                slices.hover.isSvg = undefined;
+            }
             resetNode(node, keepAlbum);
         },
 
@@ -257,7 +256,13 @@ export function createResolverMethods(
             return null;
         },
 
-        find: function (trg: ResolverTarget, x?: number, y?: number, srcOnly?: boolean) {
+        find: function (
+            trg: ResolverTarget,
+            x?: number,
+            y?: number,
+            srcOnly?: boolean,
+            loopDepth = 0
+        ) {
             let index = 0,
                 n: ResolverTarget | null = trg,
                 resolvedHref = "",
@@ -333,7 +338,7 @@ export function createResolverMethods(
                             const mediaTarget = (getLegacy(trg, "originalTarget") ||
                                 trg) as ResolverTarget;
                             if (mediaTarget.nodeType === 1) {
-                                ensureTargetState(mediaTarget).mediaElement = el;
+                                ensureNodeMeta(mediaTarget).mediaElement = el;
                             }
                             break;
                         }
@@ -526,7 +531,7 @@ export function createResolverMethods(
                             else if (ret === 2) return false;
                             if (trg.nodeType === 1) {
                                 attrModNode = trg;
-                                if (cfg.hz.history) ensureTargetState(trg).skipHistory = true;
+                                if (cfg.hz.history) ensureNodeMeta(trg).skipHistory = true;
                             }
                             break;
                         }
@@ -545,15 +550,19 @@ export function createResolverMethods(
                 typeof ret === "string" &&
                 rule.loop & (use_img ? 2 : 1)
             ) {
-                const loopCount = getTargetState(trg)?.loopCount ?? 0;
-                if ((trg.nodeType !== 1 && ret === trg.href) || loopCount > 5) return false;
+                if ((trg.nodeType !== 1 && ret === trg.href) || loopDepth > 5) return false;
                 const prevRet = ret;
                 rule = prevRet;
                 const nextOriginal = (getLegacy(trg, "originalTarget") || trg) as HTMLElement;
                 const nextTarget = { href: prevRet } as unknown as ResolverTarget;
                 setLegacy(nextTarget, "originalTarget", nextOriginal);
-                ensureTargetState(nextTarget).loopCount = 1 + loopCount;
-                ret = resolverMethods.find(nextTarget);
+                ret = resolverMethods.find(
+                    nextTarget,
+                    undefined,
+                    undefined,
+                    undefined,
+                    loopDepth + 1
+                );
                 if (ret) ret = Array.isArray(ret) ? ret.concat(prevRet) : [ret, prevRet];
                 else if (ret !== null) ret = prevRet;
             }
@@ -607,7 +616,7 @@ export function createResolverMethods(
                 });
                 const prevFallback = getLegacy(trg, "fallbackZoom");
                 if (overflow.overflowParent) {
-                    ensureTargetState(trg).overflowParent = overflow.overflowParent;
+                    ensureNodeMeta(trg).overflowParent = overflow.overflowParent;
                 } else if (overflow.useFallback) {
                     chosenSrc = trg.currentSrc || trg.src || null;
                     setLegacy(
@@ -630,7 +639,7 @@ export function createResolverMethods(
                     if (ret !== chosenSrc) ret = [ret, chosenSrc];
                 } else {
                     ret = chosenSrc;
-                    if (cfg.hz.history) ensureTargetState(trg).skipHistory = true;
+                    if (cfg.hz.history) ensureNodeMeta(trg).skipHistory = true;
                 }
             }
             if (!ret && ret !== null) {
@@ -638,9 +647,10 @@ export function createResolverMethods(
                 return ret;
             }
             if (use_img && imgs) {
-                if (use_img === 2) ensureTargetState(trg).thumbOk = true;
-                ensureTargetState(trg).thumb = imgs;
-            } else if (use_img === 3) ensureTargetState(trg).thumb = true;
+                const meta = ensureNodeMeta(trg);
+                if (use_img === 2) meta.thumbOk = true;
+                meta.thumb = imgs;
+            } else if (use_img === 3) ensureNodeMeta(trg).thumb = true;
             extractCaption(trg, n, imgs, {
                 isDisabled,
                 prepareCaption: (t, text) => modules.caption.prepareCaption(t, text)

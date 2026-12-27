@@ -50,7 +50,6 @@ import {
     createRuleHost,
     createRulePlatformGlobal,
     createRulePortShim,
-    ensureTargetState,
     getLegacy,
     setLegacy
 } from "./resolver/rule-host.ts";
@@ -388,7 +387,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             }
             dom.popup?.classList.toggle("album", !!getLegacy(hover.target, "albumId"));
             if (hover.target?.title) {
-                ensureTargetState(hover.target).savedTitle = hover.target.title;
+                hover.savedTitle = hover.target.title;
                 hover.target.title = "";
             }
         }
@@ -931,6 +930,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         isDisabled,
         enableUntilPageReload,
         isUrlIgnored,
+        isPopupNode: (node) => node instanceof Node && Boolean(dom.popup?.contains(node)),
         getElementFromPoint,
         getElementsFromPoint,
         checkIMG,
@@ -972,7 +972,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     args[0] as never,
                     args[1] as never,
                     args[2] as never,
-                    args[3] as never
+                    args[3] as never,
+                    args[4] as never
                 ),
             album: (...args) => modules.gallery.album(args[0] as never, args[1] as never),
             show: (...args) => show(args[0] as never),

@@ -13,7 +13,6 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     } as never);
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
-    const { ensureTargetState } = await import("../../src/content/resolver/rule-host.ts");
     const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
     const slices = {
         dom: { helperLink: { href: "" } },
@@ -39,8 +38,7 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
 
     assert.doesNotThrow(() => {
         const syntheticTarget = { href: "https://example.com/step1", IMGS_TRG: {} };
-        ensureTargetState(syntheticTarget as unknown as HTMLElement).loopCount = 1;
-        find(syntheticTarget as never);
+        find(syntheticTarget as never, undefined, undefined, undefined, 1);
     });
 });
 
@@ -180,7 +178,7 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
     } as never);
 
     const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
-    const { getTargetState } = await import("../../src/content/resolver/rule-host.ts");
+    const { getNodeMeta } = await import("../../src/content/resolver/rule-host.ts");
     const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
     let elsAtPoint: FakeHTMLElement[] = [];
@@ -237,7 +235,7 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
     slices.hover.target = postB;
     elsAtPoint = [imgA];
     find(postA as never, 10, 10);
-    assert.equal(getTargetState(postA as unknown as HTMLElement)?.mediaElement, imgA);
-    assert.equal(getTargetState(postB as unknown as HTMLElement)?.mediaElement, undefined);
+    assert.equal(getNodeMeta(postA as unknown as HTMLElement)?.mediaElement, imgA);
+    assert.equal(getNodeMeta(postB as unknown as HTMLElement)?.mediaElement, undefined);
     assert.equal("IMGS_MEDIA" in postA, false);
 });

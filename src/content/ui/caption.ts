@@ -3,14 +3,14 @@
 import { buildNodes, cfg } from "../../common/app.ts";
 import { parseExtensionTags } from "../extension/extension-tags.ts";
 import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
-import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
+import { ensureNodeMeta, getLegacy, getNodeMeta, setLegacy } from "../resolver/rule-host.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { DomRefs, HoverState, MediaPlaybackState, PopupState } from "../../types/viewer.ts";
 
 export function createCaptionMethods(
     slices: {
         dom: Pick<DomRefs, "caption" | "captionTime" | "media" | "popup" | "image" | "videojs">;
-        hover: Pick<HoverState, "target" | "domParser" | "pileFlickerTimer">;
+        hover: Pick<HoverState, "target" | "domParser" | "pileFlickerTimer" | "isHd">;
         media: Pick<MediaPlaybackState, "player">;
         popup: Pick<PopupState, "boxMetrics" | "anim" | "galleryState" | "palette">;
     },
@@ -44,11 +44,9 @@ export function createCaptionMethods(
             slices.dom.captionTime = cap.children[2] as HTMLElement;
             let el = cap.firstElementChild as HTMLElement | null;
             while (el) {
-                ensureTargetState(el).isPopup = true;
                 setLegacy(el, "candidates", true);
                 el = el.nextElementSibling as HTMLElement | null;
             }
-            ensureTargetState(cap).isPopup = true;
             setLegacy(cap, "candidates", true);
             modules.domShell.create();
             const capStyle = cfg.hz.capStyle;
@@ -84,10 +82,11 @@ export function createCaptionMethods(
                 const parsed = parsedExt !== undefined ? parsedExt : parseExtensionTags(caption);
                 let text: string;
                 if (parsed) {
-                    ensureTargetState(trg).extensionMeta = parsed;
+                    ensureNodeMeta(trg).extensionMeta = parsed;
                     text = parsed.caption;
                 } else {
-                    ensureTargetState(trg).extensionMeta = undefined;
+                    const meta = getNodeMeta(trg);
+                    if (meta) delete meta.extensionMeta;
                     text = caption;
                 }
                 if (text.includes("<")) {
@@ -101,7 +100,8 @@ export function createCaptionMethods(
                 }
                 setLegacy(trg, "caption", text.trim().replace(/[\n\r]+/g, " "));
             } else {
-                ensureTargetState(trg).extensionMeta = undefined;
+                const meta = getNodeMeta(trg);
+                if (meta) delete meta.extensionMeta;
                 setLegacy(trg, "caption", "");
             }
         },
@@ -224,11 +224,7 @@ export function createCaptionMethods(
                 if (cfg.hz.capWH || cap.state === 2) {
                     whEl.style.display = "inline-block";
                     whEl.style.color =
-                        slices.popup.palette[
-                            getTargetState(slices.hover.target)?.isHd === false
-                                ? "wh_fg_hd"
-                                : "wh_fg"
-                        ];
+                        slices.popup.palette[slices.hover.isHd === false ? "wh_fg_hd" : "wh_fg"];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
                     const size = (slices.dom.media === slices.dom.videojs &&
                         slices.dom.videojs?.videoSize) || [

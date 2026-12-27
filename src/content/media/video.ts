@@ -3,7 +3,7 @@
 import { cfg } from "../../common/app.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import { normalizeMediaUrl } from "../runtime/utils.ts";
-import { ensureTargetState, getTargetState } from "../resolver/rule-host.ts";
+import { getNodeMeta } from "../resolver/rule-host.ts";
 import type { VideoJsPlayer, VideoSource, ViewerSlices } from "../../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
@@ -237,7 +237,7 @@ export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
                 slices.media.onVideojsReady = null;
                 if (!slices.dom.videojs || !slices.media.player) return;
                 slices.dom.media = slices.dom.videojs;
-                ensureTargetState(slices.dom.videojs).sourceUrl = src;
+                slices.media.videojsSrc = src;
                 const cleanUrl = src.split("#")[0];
                 slices.media.player._qualitySwitch = null;
                 slices.media.player.src({
@@ -327,7 +327,7 @@ export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
                     videojs,
                     qLevels,
                     (source: VideoSource) => {
-                        if (videojsEl) ensureTargetState(videojsEl).sourceUrl = source.raw;
+                        slices.media.videojsSrc = source.raw;
                     }
                 );
                 if (qualityBtnName) {
@@ -374,7 +374,7 @@ export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
                             player.loop(player.duration() < 60);
                         }
 
-                        const trackedMedia = getTargetState(slices.hover.target)?.mediaElement;
+                        const trackedMedia = getNodeMeta(slices.hover.target)?.mediaElement;
                         const imgsMedia =
                             trackedMedia && typeof trackedMedia === "object"
                                 ? (trackedMedia as HTMLVideoElement)

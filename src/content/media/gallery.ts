@@ -2,7 +2,7 @@
 
 import { buildNodes, cfg } from "../../common/app.ts";
 import { resolveExtensionEntry } from "../extension/extension-tags.ts";
-import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
+import { getLegacy, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl } from "./video.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type {
@@ -16,7 +16,7 @@ import type {
 export function createGalleryMethods(
     slices: {
         dom: Pick<DomRefs, "caption" | "popup" | "gallery" | "image">;
-        hover: Pick<HoverState, "target">;
+        hover: Pick<HoverState, "target" | "isHd" | "hdToggleSources">;
         media: Pick<MediaPlaybackState, "player">;
         popup: Pick<PopupState, "fullZoomMode" | "galleryState" | "state">;
     },
@@ -216,17 +216,16 @@ export function createGalleryMethods(
         },
 
         hiResToggle: function (event?: KeyboardEvent) {
-            const hdToggle = getTargetState(slices.hover.target)?.hdToggleSources;
+            const hdToggle = slices.hover.hdToggleSources;
             if (slices.hover.target && hdToggle) {
                 modules.caption.hideCaption();
-                ensureTargetState(slices.hover.target).isHd = !getTargetState(slices.hover.target)
-                    ?.isHd;
+                slices.hover.isHd = !slices.hover.isHd;
                 const stack =
                     getLegacy(slices.hover.target, "candidates") ||
                     getLegacy(slices.hover.target, "remaining");
                 setLegacy(slices.hover.target, "candidates", undefined);
                 ctx.hostSet(hdToggle);
-                ensureTargetState(slices.hover.target).hdToggleSources = stack;
+                slices.hover.hdToggleSources = stack;
             }
             if (event?.shiftKey) {
                 cfg.hz.hiRes = !cfg.hz.hiRes;
@@ -241,7 +240,7 @@ export function createGalleryMethods(
                 !slices.dom.image
             )
                 return false;
-            if (getTargetState(slices.hover.target)?.isHd !== false) return false;
+            if (slices.hover.isHd !== false) return false;
             if (slices.dom.image.naturalWidth < 800 && slices.dom.image.naturalHeight < 800)
                 return false;
             const ratio = slices.dom.image.naturalWidth / slices.dom.image.naturalHeight;

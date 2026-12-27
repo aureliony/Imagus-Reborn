@@ -1,7 +1,7 @@
 "use strict";
 
 import { cfg } from "../../common/app.ts";
-import { ensureTargetState, setLegacy } from "../resolver/rule-host.ts";
+import { ensureNodeMeta, setLegacy } from "../resolver/rule-host.ts";
 import type {
     AlbumList,
     DomRefs,
@@ -157,8 +157,9 @@ export function onIframeMessage(
         albumIdx = "" + (cache.getAlbum(d.album.id)?.[0] ?? 1);
     }
     if (d.thumb && d.thumb[0]) {
-        ensureTargetState(slices.hover.target).thumb = d.thumb[0];
-        ensureTargetState(slices.hover.target).thumbOk = d.thumb[1];
+        const meta = ensureNodeMeta(slices.hover.target);
+        meta.thumb = d.thumb[0];
+        meta.thumbOk = d.thumb[1];
     }
     if (albumIdx) album(albumIdx);
     else set(d.src);

@@ -123,7 +123,13 @@ export interface ViewerModules {
         preload(): void;
     };
     resolver: {
-        find(trg: ResolverTarget, x?: number, y?: number, srcOnly?: boolean): unknown;
+        find(
+            trg: ResolverTarget,
+            x?: number,
+            y?: number,
+            srcOnly?: boolean,
+            loopDepth?: number
+        ): unknown;
         resolve(url: string, rule: unknown, trg: ResolverTarget, nowait?: boolean): unknown;
         resetNode(node: HTMLElement | null | undefined, keepAlbum?: boolean): void;
         resetAllNodes(): void;
@@ -157,6 +163,7 @@ export interface ViewerContext {
     isDisabled(): boolean;
     enableUntilPageReload(): boolean;
     isUrlIgnored(url: unknown): boolean;
+    isPopupNode(node: EventTarget | null | undefined): boolean;
     getElementFromPoint(x: number, y: number): Element | null;
     getElementsFromPoint(x: number, y: number, importantFirst?: boolean): Element[];
     checkIMG(el: Element): unknown;

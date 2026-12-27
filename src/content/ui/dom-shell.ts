@@ -3,7 +3,7 @@
 import { cfg, sendCommand } from "../../common/app.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
 import { pdsp } from "../runtime/utils.ts";
-import { ensureTargetState, setLegacy } from "../resolver/rule-host.ts";
+import { setLegacy } from "../resolver/rule-host.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 
 /**
@@ -155,7 +155,6 @@ export function createDomShell(
         slices.dom.preview = preview;
         slices.dom.postview = postview;
         for (const el of [div, vid, img]) {
-            ensureTargetState(el).isPopup = true;
             setLegacy(el, "candidates", true);
         }
 

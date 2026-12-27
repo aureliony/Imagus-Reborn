@@ -3,7 +3,6 @@
 import { cfg } from "../../common/app.ts";
 import { isVideoControlBarTarget } from "../runtime/utils.ts";
 import { computeLoaderLayout } from "../media/positioning.ts";
-import { getTargetState } from "../resolver/rule-host.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
 
@@ -13,7 +12,7 @@ import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
 export function createCursorMethods(
     slices: {
         dom: Pick<DomRefs, "cursorIndicator" | "popup" | "gallery">;
-        hover: Pick<HoverState, "target" | "lastEvent" | "lastTargetStyle">;
+        hover: Pick<HoverState, "target" | "lastEvent" | "lastTargetStyle" | "isHd">;
         popup: Pick<
             PopupState,
             "fullZoomMode" | "galleryState" | "state" | "loaderSize" | "x" | "y"
@@ -28,8 +27,7 @@ export function createCursorMethods(
         HD_cursor: function (reset?: boolean) {
             if (
                 !slices.hover.target ||
-                (!reset &&
-                    (cfg.hz.capWH || getTargetState(slices.hover.target)?.isHd === undefined))
+                (!reset && (cfg.hz.capWH || slices.hover.isHd === undefined))
             )
                 return;
             if (reset) {

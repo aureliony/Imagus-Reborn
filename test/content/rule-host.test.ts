@@ -7,9 +7,9 @@ import {
     createRuleHost,
     createRulePlatformGlobal,
     createRulePortShim,
-    ensureTargetState,
+    ensureNodeMeta,
     getLegacy,
-    getTargetState,
+    getNodeMeta,
     setLegacy
 } from "../../src/content/resolver/rule-host.ts";
 
@@ -199,14 +199,15 @@ test("createRulePlatformGlobal requires both Firefox and content.XMLHttpRequest"
     );
 });
 
-test("WeakMap target state keeps internal flags off the DOM node while legacy helpers write IMGS_* keys", () => {
-    const el = {} as HTMLElement;
+test("NodeMeta WeakMap keeps per-element state off the DOM node while legacy helpers write IMGS_* keys", () => {
+    const el = { nodeType: 1 } as unknown as HTMLElement;
 
-    ensureTargetState(el).isPopup = true;
-    ensureTargetState(el).hoverBound = true;
-    assert.equal(Boolean(getTargetState(el)?.isPopup), true);
-    assert.equal(Boolean(getTargetState(el)?.hoverBound), true);
-    assert.equal(Boolean(getTargetState(null)?.isPopup), false);
+    ensureNodeMeta(el).skipHistory = true;
+    ensureNodeMeta(el).thumb = "https://example.com/thumb.jpg";
+    ensureNodeMeta(el).thumbOk = true;
+    assert.equal(getNodeMeta(el)?.skipHistory, true);
+    assert.equal(getNodeMeta(el)?.thumb, "https://example.com/thumb.jpg");
+    assert.equal(getNodeMeta(null)?.skipHistory, undefined);
 
     setLegacy(el, "albumId", "album-1");
     setLegacy(el, "remaining", ["https://example.com/a.jpg"]);
@@ -214,10 +215,6 @@ test("WeakMap target state keeps internal flags off the DOM node while legacy he
     setLegacy(el, "caption", "hello");
     setLegacy(el, "filename", "file.jpg");
     setLegacy(el, "candidates", true);
-    ensureTargetState(el).isHd = false;
-    ensureTargetState(el).isSvg = true;
-    ensureTargetState(el).savedTitle = "orig title";
-    ensureTargetState(el).loopCount = 2;
 
     // Sieve-facing keys remain on the DOM node
     assert.equal((el as unknown as Record<string, unknown>).IMGS_album, "album-1");
@@ -225,7 +222,7 @@ test("WeakMap target state keeps internal flags off the DOM node while legacy he
     assert.equal(getLegacy(el, "caption"), "hello");
     assert.equal(getLegacy(el, "filename"), "file.jpg");
 
-    // Internal-only flags must not leak as IMGS_* properties on the DOM node
+    // Internal-only fields must not leak as IMGS_* properties on the DOM node
     const raw = el as unknown as Record<string, unknown>;
     for (const internalKey of [
         "IMGS_",
@@ -233,25 +230,23 @@ test("WeakMap target state keeps internal flags off the DOM node while legacy he
         "IMGS_HD",
         "IMGS_SVG",
         "IMGS_title",
-        "IMGS_loop_count"
+        "IMGS_loop_count",
+        "IMGS_thumb",
+        "IMGS_nohistory"
     ]) {
         assert.equal(internalKey in raw, false, `${internalKey} should not be written to DOM node`);
     }
-    assert.equal(getTargetState(el)?.isHd, false);
-    assert.equal(getTargetState(el)?.isSvg, true);
-    assert.equal(getTargetState(el)?.savedTitle, "orig title");
-    assert.equal(getTargetState(el)?.loopCount, 2);
 
-    // clearResolvedState keeps album when requested and preserves caption/filename/savedTitle
+    // clearResolvedState keeps album when requested and preserves caption/filename/skipHistory
     clearResolvedState(el, true);
     assert.equal(getLegacy(el, "albumId"), "album-1");
     assert.equal(getLegacy(el, "candidates"), undefined);
     assert.equal(getLegacy(el, "remaining"), undefined);
     assert.equal(getLegacy(el, "fallbackZoom"), undefined);
-    assert.equal(getTargetState(el)?.isHd, undefined);
-    assert.equal(getTargetState(el)?.isSvg, undefined);
+    assert.equal(getNodeMeta(el)?.thumb, undefined);
+    assert.equal(getNodeMeta(el)?.thumbOk, undefined);
     assert.equal(getLegacy(el, "caption"), "hello");
-    assert.equal(getTargetState(el)?.savedTitle, "orig title");
+    assert.equal(getNodeMeta(el)?.skipHistory, true);
 
     clearResolvedState(el, false);
     assert.equal(getLegacy(el, "albumId"), undefined);

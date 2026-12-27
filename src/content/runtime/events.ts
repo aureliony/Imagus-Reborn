@@ -3,7 +3,7 @@
 import { cfg, sendCommand } from "../../common/app.ts";
 import { serializeEvent, pdsp, checkBG, isVideoControlBarTarget } from "./utils.ts";
 import { computeFullZoomBox } from "../media/fullzoom.ts";
-import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "../resolver/rule-host.ts";
+import { getLegacy, getNodeMeta, setLegacy } from "../resolver/rule-host.ts";
 import type { ResolverTarget } from "../resolver/resolver-dom.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
@@ -110,15 +110,12 @@ export function createEventController(
         winH = height;
     }
 
+    const boundShadowRoots = new WeakSet<ShadowRoot>();
+
     function teardownHoverState(e: EventMouseLike): boolean {
-        const isFromPopup =
-            e.relatedTarget === slices.dom.root ||
-            Boolean(getTargetState(e.relatedTarget)?.isPopup);
+        const isFromPopup = e.relatedTarget === slices.dom.root || ctx.isPopupNode(e.relatedTarget);
         const tgt = e.target as HTMLElement | null;
-        if (
-            tgt &&
-            (Boolean(getTargetState(tgt)?.isPopup) || (isFromPopup && tgt === slices.hover.target))
-        )
+        if (tgt && (ctx.isPopupNode(tgt) || (isFromPopup && tgt === slices.hover.target)))
             return true;
         if (
             slices.popup.state > 2 &&
@@ -154,11 +151,13 @@ export function createEventController(
                 timers.clear("no_anim_in_album");
                 slices.dom.popup.style.transition = slices.popup.anim.css ?? "";
             }
-            const savedTitle = getTargetState(slices.hover.target)?.savedTitle;
-            if (savedTitle) {
-                slices.hover.target.title = savedTitle;
-                ensureTargetState(slices.hover.target).savedTitle = undefined;
+            if (slices.hover.savedTitle) {
+                slices.hover.target.title = slices.hover.savedTitle;
+                slices.hover.savedTitle = undefined;
             }
+            slices.hover.isHd = undefined;
+            slices.hover.hdToggleSources = undefined;
+            slices.hover.isSvg = undefined;
             slices.hover.target = null;
         }
         if (slices.popup.hideTime === 0 && slices.popup.state < 3)
@@ -616,7 +615,7 @@ export function createEventController(
             )
         )
             return;
-        const isPopup = Boolean(getTargetState(trg)?.isPopup);
+        const isPopup = ctx.isPopupNode(trg);
         if (slices.popup.state < 3) {
             if (cfg.hz.delayOnIdle && !slices.popup.immediateReload && slices.popup.state < 2) {
                 timers.clear("resolver");
@@ -662,7 +661,7 @@ export function createEventController(
         onPageScroll: function (e?: Event) {
             if (e) {
                 if (slices.popup.fullZoomMode !== "off") return;
-                if (!getTargetState(e.target)?.isPopup && e.target !== slices.dom.root) {
+                if (!ctx.isPopupNode(e.target) && e.target !== slices.dom.root) {
                     if (
                         slices.hover.lastScrollTarget &&
                         slices.hover.lastScrollTarget !== e.target
@@ -918,7 +917,7 @@ export function createEventController(
 
             trg = e.target as HTMLElement;
             const candidates = getLegacy(trg, "candidates");
-            if (candidates === true || Boolean(getTargetState(trg)?.hoverBound)) {
+            if (candidates === true || (trg.shadowRoot && boundShadowRoots.has(trg.shadowRoot))) {
                 if (slices.popup.hidePending) modules.mediaLoader.hide(e);
                 modules.hoverMark.showHVR(false);
                 return;
@@ -944,13 +943,13 @@ export function createEventController(
             ) {
                 scheduleHoverPreview(e, trg, src, cachedSrc, Boolean(isFrozen));
             } else if (trg.shadowRoot) {
-                if (!getTargetState(trg)?.hoverBound) {
+                if (!boundShadowRoots.has(trg.shadowRoot)) {
                     trg.shadowRoot.addEventListener(
                         "mouseover",
                         methods.onMouseOver as EventListener,
                         true
                     );
-                    ensureTargetState(trg).hoverBound = true;
+                    boundShadowRoots.add(trg.shadowRoot);
                 }
             } else {
                 setLegacy(trg, "candidates", true);
@@ -978,7 +977,7 @@ export function createEventController(
             if (slices.media.source !== undefined) slices.media.source = undefined;
             if (slices.media.altM2 !== undefined) slices.media.altM2 = undefined;
             slices.popup.targetRect = (
-                getTargetState(slices.hover.target)?.overflowParent || slices.hover.target
+                getNodeMeta(slices.hover.target)?.overflowParent || slices.hover.target
             ).getBoundingClientRect() as EventViewer["popup"]["targetRect"];
             slices.popup.targetRect!.Left = slices.popup.targetRect!.left + win.scrollX;
             slices.popup.targetRect!.Right =
@@ -1027,10 +1026,7 @@ export function createEventController(
             }
             const albumId = getLegacy(slices.hover.target, "albumId");
             if (albumId) {
-                const idx =
-                    getTargetState(slices.hover.target)?.albumIndex ??
-                    cache.getAlbum(albumId)?.[0] ??
-                    1;
+                const idx = cache.getAlbum(albumId)?.[0] ?? 1;
                 modules.gallery.album(String(idx));
                 return;
             }

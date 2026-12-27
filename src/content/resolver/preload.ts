@@ -2,7 +2,7 @@
 
 import { cfg } from "../../common/app.ts";
 import { SVG_RE } from "../runtime/utils.ts";
-import { ensureTargetState, getLegacy, getTargetState, setLegacy } from "./rule-host.ts";
+import { getLegacy, getNodeMeta, setLegacy } from "./rule-host.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { HoverState, PopupState } from "../../types/viewer.ts";
 
@@ -30,7 +30,7 @@ export function createPreloadMethods(
     let domObserver: MutationObserver | null = null;
 
     function enqueueFromRoot(root: HTMLElement) {
-        if (!root || Boolean(getTargetState(root)?.isPopup) || root.nodeType !== 1) return;
+        if (!root || ctx.isPopupNode(root) || root.nodeType !== 1) return;
         const nodes: HTMLElement[] = [];
         if (root.matches?.(PRELOAD_SELECTOR)) {
             nodes.push(root);
@@ -52,12 +52,6 @@ export function createPreloadMethods(
         let node: HTMLElement | undefined;
         let src: unknown;
         let processAmount = 50;
-        const onImgError = function (this: HTMLImageElement) {
-            const urls = getTargetState(this)?.sourceUrls;
-            const next = urls?.shift();
-            if (next !== undefined) this.src = next.replace(/^#/, "");
-            if (!urls?.length) this.onerror = null;
-        };
         slices.hover.resolveDelay = 200;
         while ((node = slices.hover.preloading?.shift())) {
             if (
@@ -65,23 +59,27 @@ export function createPreloadMethods(
                 getLegacy(node, "remaining") ||
                 getLegacy(node, "candidates") ||
                 typeof getLegacy(node, "caption") === "string" ||
-                getTargetState(node)?.thumb
+                getNodeMeta(node)?.thumb
             )
                 continue;
             if ((src = ctx.withRuleTarget(node, () => ctx.hostFind(node)))) {
                 setLegacy(node, "remaining", src);
                 if (Array.isArray(src)) {
-                    const img = new ImageCtor();
                     const urls: string[] = [];
                     for (let index = 0; index < src.length; ++index) {
                         if (typeof src[index] !== "string") continue;
                         if (cfg.hz.hiRes && src[index][0] === "#") urls.push(src[index].slice(1));
                         else if (src[index][0] !== "#") urls.push(src[index]);
                     }
-                    ensureTargetState(img).sourceUrls = urls;
                     if (!urls.length) continue;
+                    const img = new ImageCtor();
+                    const onImgError = () => {
+                        const next = urls.shift();
+                        if (next !== undefined) img.src = next.replace(/^#/, "");
+                        if (!urls.length) img.onerror = null;
+                    };
                     img.onerror = onImgError;
-                    img.onerror(new Event("error"));
+                    onImgError();
                 } else if (typeof src === "string" && !SVG_RE.test(src)) new ImageCtor().src = src;
                 break;
             }

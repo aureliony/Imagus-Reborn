@@ -256,12 +256,17 @@ export interface HoverState {
     pileFlickerTimer: number | null;
     httpsRe: RegExp;
     pageProtocol: string;
+    savedTitle?: string;
+    isHd?: boolean;
+    hdToggleSources?: unknown;
+    isSvg?: boolean;
 }
 
 export interface MediaPlaybackState {
     player: VideoJsPlayer | null;
     videojsLoading: boolean;
     onVideojsReady: (() => void) | null;
+    videojsSrc?: string;
     manualQualityBtn?: {
         setSources(list: VideoSource[], activeUrl: string | null): void;
         hide?: () => void;

@@ -8,7 +8,6 @@ test("updateCaption reads natural dimensions for SVG media", async () => {
     const app = await import("../../src/common/app.ts");
     app.setCfg({ hz: { capWH: true, capText: false, capFlashCount: 0 } } as never);
     const { createCaptionMethods } = await import("../../src/content/ui/caption.ts");
-    const { ensureTargetState } = await import("../../src/content/resolver/rule-host.ts");
     const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
     const cache = createMediaCache();
@@ -26,7 +25,6 @@ test("updateCaption reads natural dimensions for SVG media", async () => {
     };
     const cnt = { naturalWidth: 320, naturalHeight: 240, offsetHeight: 240 };
     const target = {} as HTMLElement;
-    ensureTargetState(target).isSvg = true;
     const slices = {
         dom: {
             caption: cap,
@@ -35,7 +33,8 @@ test("updateCaption reads natural dimensions for SVG media", async () => {
             videojs: {}
         },
         hover: {
-            target
+            target,
+            isSvg: true
         },
         media: {},
         popup: {

@@ -28,43 +28,34 @@ const LEGACY_KEYS = {
 
 export type LegacyField = keyof typeof LEGACY_KEYS;
 
-export interface TargetState {
-    isPopup?: boolean;
-    hoverBound?: boolean;
-    albumIndex?: number;
-    isHd?: boolean;
-    hdToggleSources?: unknown;
-    isSvg?: boolean;
+export interface NodeMeta {
     thumb?: unknown;
     thumbOk?: unknown;
-    sourceUrl?: string;
-    sourceUrls?: string[];
     mediaElement?: Element | boolean | { src?: string };
-    savedTitle?: string;
     extensionMeta?: ParsedExtensionCaption;
     skipHistory?: boolean;
-    loopCount?: number;
     overflowParent?: HTMLElement;
 }
 
 type MaybeElement = HTMLElement | Element | EventTarget | null | undefined;
 
-const targetStates = new WeakMap<object, TargetState>();
+const nodeMetas = new WeakMap<Element, NodeMeta>();
 
 function asLegacy(el: MaybeElement): LegacyTargetElement | null | undefined {
     return el as LegacyTargetElement | null | undefined;
 }
 
-export function getTargetState(el: MaybeElement): TargetState | undefined {
-    return el && typeof el === "object" ? targetStates.get(el) : undefined;
+export function getNodeMeta(el: Element | null | undefined): NodeMeta | undefined {
+    return el ? nodeMetas.get(el) : undefined;
 }
 
-export function ensureTargetState(el: MaybeElement): TargetState {
-    const existing = getTargetState(el);
-    if (existing) return existing;
-    const state: TargetState = {};
-    if (el && typeof el === "object") targetStates.set(el, state);
-    return state;
+export function ensureNodeMeta(el: Element): NodeMeta {
+    let meta = nodeMetas.get(el);
+    if (!meta) {
+        meta = {};
+        nodeMetas.set(el, meta);
+    }
+    return meta;
 }
 
 export function getLegacy<K extends LegacyField>(
@@ -86,15 +77,12 @@ export function setLegacy<K extends Exclude<LegacyField, "extData">>(
     else legacy[key] = value;
 }
 
-export function clearResolvedState(el: MaybeElement, keepAlbum?: boolean): void {
-    const state = getTargetState(el);
-    if (state) {
-        delete state.thumb;
-        delete state.thumbOk;
-        delete state.isSvg;
-        delete state.isHd;
-        delete state.hdToggleSources;
-        delete state.extensionMeta;
+export function clearResolvedState(el: Element | null | undefined, keepAlbum?: boolean): void {
+    const meta = getNodeMeta(el);
+    if (meta) {
+        delete meta.thumb;
+        delete meta.thumbOk;
+        delete meta.extensionMeta;
     }
     const legacy = asLegacy(el);
     if (!legacy) return;
