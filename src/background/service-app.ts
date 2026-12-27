@@ -73,6 +73,12 @@ export function createServiceWorker() {
         }
     }
 
+    function isExtensionPageSender(sender: chrome.runtime.MessageSender | null): boolean {
+        if (!sender?.url) return false;
+        if (chrome.runtime?.id && sender.id !== chrome.runtime.id) return false;
+        return sender.url.startsWith(chrome.runtime.getURL(""));
+    }
+
     const _ = function (msg: string): string {
         try {
             return chrome.i18n.getMessage(msg) || msg;
@@ -473,6 +479,7 @@ export function createServiceWorker() {
                     .then((resp) => sendResponse(resp));
                 return true;
             case "savePrefs":
+                if (!isExtensionPageSender(sender)) return false;
                 updatePrefs(msg.prefs as Record<string, unknown> | undefined)
                     .then((res) => sendResponse(res))
                     .catch((error) => sendResponse({ error: errMsg(error) }));

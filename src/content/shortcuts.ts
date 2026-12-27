@@ -501,13 +501,11 @@ export function createShortcutActions(
         "view.scaleUp": function () {
             if (!slices.popup.fullZm && slices.popup.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
-                sendCommand({ cmd: "savePrefs", prefs: { hz: { scaleUp: cfg.hz.scaleUp } } });
                 show();
             }
         },
         "view.fullSpace": function () {
             cfg.hz.fullspace = !cfg.hz.fullspace;
-            sendCommand({ cmd: "savePrefs", prefs: { hz: { fullspace: cfg.hz.fullspace } } });
             show();
         },
         "view.fullscreen": function () {
@@ -528,7 +526,6 @@ export function createShortcutActions(
         "caption.wrap": function () {
             toggleCaptionWrap();
             cfg.hz.capWrapByDef = !cfg.hz.capWrapByDef;
-            sendCommand({ cmd: "savePrefs", prefs: { hz: { capWrapByDef: cfg.hz.capWrapByDef } } });
         },
         "caption.cycle": function () {
             cycleCaptionState();
