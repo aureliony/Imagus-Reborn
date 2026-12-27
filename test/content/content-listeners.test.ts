@@ -337,7 +337,16 @@ function makeEvent(type: string, props: Record<string, unknown> = {}) {
     return ev;
 }
 
-async function loadContentScript(hzOverride: Record<string, unknown> = {}) {
+async function loadContentScript(
+    hzOverride: Record<string, unknown> = {},
+    opts: {
+        sieve?: Array<Record<string, unknown>>;
+        onResolve?: (msg: Record<string, unknown>, reply: (payload: unknown) => void) => void;
+        immediateTimeouts?: boolean;
+        onReady?: (ctx: { doc: FakeEventTarget; body: FakeElement }) => void;
+        onChildListObserver?: (cb: (records: Array<{ addedNodes: unknown[] }>) => void) => void;
+    } = {}
+) {
     class HTMLDocument {}
     class Node {}
     class Element extends Node {}
@@ -394,7 +403,7 @@ async function loadContentScript(hzOverride: Record<string, unknown> = {}) {
     const prefs = JSON.parse(JSON.stringify(defaults)) as Record<string, unknown> & {
         hz: Record<string, unknown>;
     };
-    prefs.sieve = {};
+    prefs.sieve = opts.sieve ?? {};
     prefs.grantUrls = [];
     prefs.messages = {};
     prefs.app = { name: "Imagus Reborn" };
@@ -424,6 +433,13 @@ async function loadContentScript(hzOverride: Record<string, unknown> = {}) {
                     if (cb) cb(reply);
                     else onRuntimeMessage?.(reply);
                     return Promise.resolve(reply);
+                }
+                if (msg?.cmd === "resolve" && opts.onResolve) {
+                    opts.onResolve(msg as Record<string, unknown>, (payload) => {
+                        if (cb) cb(payload);
+                        else onRuntimeMessage?.(payload);
+                    });
+                    return Promise.resolve({});
                 }
                 return Promise.resolve({});
             },
@@ -473,11 +489,25 @@ async function loadContentScript(hzOverride: Record<string, unknown> = {}) {
             return 1;
         },
         cancelAnimationFrame: () => {},
-        setTimeout: () => 1,
+        setTimeout: (fn: () => void) => {
+            if (opts.immediateTimeouts) queueMicrotask(fn);
+            return 1;
+        },
         clearTimeout: () => {},
         setInterval: () => 1,
         clearInterval: () => {},
-        MutationObserver: undefined,
+        MutationObserver: opts.onChildListObserver
+            ? class {
+                  cb: (records: Array<{ addedNodes: unknown[] }>) => void;
+                  constructor(cb: (records: Array<{ addedNodes: unknown[] }>) => void) {
+                      this.cb = cb;
+                  }
+                  observe(_target: unknown, config?: { childList?: boolean }) {
+                      if (config?.childList) opts.onChildListObserver?.(this.cb);
+                  }
+                  disconnect() {}
+              }
+            : undefined,
         Image: class {
             src = "";
         }
@@ -506,11 +536,18 @@ async function loadContentScript(hzOverride: Record<string, unknown> = {}) {
     const context = vm.createContext(win);
     vm.runInContext(bundle.outputFiles[0].text, context, { filename: contentPath });
 
+    opts.onReady?.({ doc, body: doc.body });
+
     // Wake initialization via initial mousemove -> hello handshake.
     win.dispatch(makeEvent("mousemove", { clientX: 5, clientY: 5 }));
     await new Promise((r) => setImmediate(r));
 
-    return { win, doc, makeElement: (tag: string) => doc.createElement(tag) };
+    return {
+        win,
+        doc,
+        makeElement: (tag: string) => doc.createElement(tag),
+        sendRuntimeMessage: (msg: unknown) => onRuntimeMessage?.(msg)
+    };
 }
 
 test("full-zoom enter, drag, and click-out remove all window listeners and preserve page scroll", async () => {
@@ -774,4 +811,135 @@ test("createListenerScope allocates lazily, aborts idempotently, and renews clea
     assert.equal(hits, 1);
     scope.abort();
     assert.equal(win.listeners("click", true).length, 0);
+});
+
+test("preload isolates this.TRG so hovering postA does not poison postB cache", async () => {
+    const observerHolder: {
+        cb: ((records: Array<{ addedNodes: unknown[] }>) => void) | null;
+    } = { cb: null };
+    const { win, makeElement } = await loadContentScript(
+        { preload: 3 },
+        {
+            sieve: [
+                {
+                    link: "^feed\\.example/post/(\\w+)",
+                    to: `:\nconst active = this.TRG || this.node;\nreturn active?.href ? active.href.replace("feed.example/post/", "cdn.example/") + ".jpg" : "";`
+                }
+            ],
+            onChildListObserver(cb) {
+                observerHolder.cb = cb;
+            }
+        }
+    );
+
+    const postA = makeElement("a");
+    postA.href = "https://feed.example/post/alpha";
+    const postB = makeElement("a");
+    postB.href = "https://feed.example/post/beta";
+    postB.matches = () => true;
+
+    // Hover postA first so hover.target is postA when preload processes newly added postB
+    win.dispatch(makeEvent("mouseover", { target: postA, clientX: 40, clientY: 40 }));
+    await new Promise((r) => setImmediate(r));
+    assert.equal(
+        (postA as unknown as Record<string, unknown>).IMGS_c_resolved,
+        "https://cdn.example/alpha.jpg"
+    );
+
+    observerHolder.cb?.([{ addedNodes: [postB] }]);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(
+        (postB as unknown as Record<string, unknown>).IMGS_c_resolved,
+        "https://cdn.example/beta.jpg"
+    );
+});
+
+test("stale resolved replies and background loops do not hijack the currently hovered link", async () => {
+    const pendingReplies: Array<{
+        msg: Record<string, unknown>;
+        reply: (payload: unknown) => void;
+    }> = [];
+    const { win, doc, makeElement, sendRuntimeMessage } = await loadContentScript(
+        {},
+        {
+            immediateTimeouts: true,
+            sieve: [
+                {
+                    link: "^feed\\.example/post/(\\w+)",
+                    res: "https://feed.example/loop/(\\w+)",
+                    loop: 1
+                },
+                {
+                    link: "^feed\\.example/loop/(\\w+)",
+                    to: `:\nconst active = this.TRG || this.node;\nreturn active?.href ? active.href.replace(/feed\\.example\\/(?:post|loop)\\//, "cdn.example/") + ".jpg" : "";`
+                }
+            ],
+            onResolve(msg, reply) {
+                pendingReplies.push({ msg, reply });
+            }
+        }
+    );
+
+    const postA = makeElement("a");
+    postA.href = "https://feed.example/post/alpha";
+    const postB = makeElement("a");
+    postB.href = "https://feed.example/post/beta";
+
+    // Hover postA (starts resolve #0), then move to postB (starts resolve #1)
+    win.dispatch(makeEvent("mouseover", { target: postA, clientX: 20, clientY: 20 }));
+    await new Promise((r) => setImmediate(r));
+    win.dispatch(
+        makeEvent("mouseover", { target: postB, relatedTarget: postA, clientX: 60, clientY: 60 })
+    );
+    await new Promise((r) => setImmediate(r));
+    assert.equal(pendingReplies.length, 2);
+
+    // Late reply for postA must NOT hijack postB via this.TRG or overwrite postA cache
+    const reqA = pendingReplies[0];
+    reqA.reply({
+        cmd: "resolved",
+        id: reqA.msg.id,
+        m: "https://feed.example/loop/alpha",
+        params: { rule: { id: 0, loop_param: "link" } }
+    });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(
+        (
+            (postA as unknown as Record<string, unknown>).IMGS_c_resolved as
+                | { URL?: string }
+                | undefined
+        )?.URL,
+        "https://feed.example/post/alpha"
+    );
+
+    // Unknown/stale reply id must NOT fall back to hover.target (postB)
+    type TestEl = {
+        id: string;
+        src?: string;
+        children: TestEl[];
+        classList: { contains(cls: string): boolean };
+        shadowRoot?: { children: TestEl[] };
+    };
+    const rootChildren = doc.documentElement.children as unknown as TestEl[];
+    const imgEl = rootChildren
+        .find((c) => c.classList.contains("imagus"))
+        ?.shadowRoot?.children.find((c) => c.id === "imagus-popup")
+        ?.children.find((c) => c.id === "imagus-img");
+    assert.ok(imgEl, "imagus-img element should exist");
+    sendRuntimeMessage({
+        cmd: "resolved",
+        id: 9999,
+        m: "https://cdn.example/wrong.jpg",
+        params: { rule: { id: 1, loop_param: "link" } }
+    });
+    await new Promise((r) => setImmediate(r));
+    assert.notEqual(imgEl.src, "https://cdn.example/wrong.jpg");
+    assert.equal(
+        (
+            (postB as unknown as Record<string, unknown>).IMGS_c_resolved as
+                | { URL?: string }
+                | undefined
+        )?.URL,
+        "https://feed.example/post/beta"
+    );
 });

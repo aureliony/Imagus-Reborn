@@ -278,6 +278,7 @@ export function createResolverMethods(
         find: function (trg: ResolverTarget, x?: number, y?: number, srcOnly?: boolean) {
             let index = 0,
                 n: ResolverTarget | null = trg,
+                resolvedHref = "",
                 ret: unknown = false,
                 URL: string = "",
                 rule: ResolverSieveRule | string | undefined,
@@ -307,7 +308,7 @@ export function createResolverMethods(
                     if (n.href === "") resolverMethods.listen_attr_changes(n);
                     break;
                 }
-                n.href ||= "";
+                resolvedHref = n.href || "";
                 if (n instanceof win.HTMLElement) {
                     if (typeof x === "number" && typeof y === "number") {
                         const els = getElementsFromPoint(x, y) as ResolverTarget[];
@@ -329,7 +330,7 @@ export function createResolverMethods(
                                 (el.style.backgroundImage.startsWith("url(") &&
                                     el.style.backgroundImage.slice(4, -1).replace(/["']/g, ""));
                             if (!src) continue;
-                            n.href ||= src;
+                            resolvedHref ||= src;
 
                             const elRect = el.getBoundingClientRect();
                             if (
@@ -347,8 +348,12 @@ export function createResolverMethods(
                                 )
                                     imgs = resolverMethods.getImages(el);
                             }
-                            if (slices.hover.target)
-                                targetMeta.setMediaElement(slices.hover.target, el);
+                            const mediaTarget = (trg.target ||
+                                targetMeta.getOriginalTarget(trg) ||
+                                trg) as ResolverTarget;
+                            if (mediaTarget.nodeType === 1) {
+                                targetMeta.setMediaElement(mediaTarget, el);
+                            }
                             break;
                         }
                     }
@@ -367,10 +372,15 @@ export function createResolverMethods(
                         tmp_el = xlinkHref;
                         if (!xlinkHref) continue;
                         n = { href: xlinkHref } as ResolverTarget;
+                        resolvedHref = xlinkHref;
                     }
-                    n.href = resolverMethods.normalizeURL(n.href ?? "");
+                    resolvedHref = resolverMethods.normalizeURL(resolvedHref);
+                    const hrefTarget = n as { href?: string; nodeType?: number };
+                    if (hrefTarget.nodeType === undefined) {
+                        hrefTarget.href = resolvedHref;
+                    }
                 }
-                const urlStr = (n.href ?? "").replace(slices.hover.httpsRe, "");
+                const urlStr = resolvedHref.replace(slices.hover.httpsRe, "");
                 URL = urlStr;
                 if (
                     imgs &&
@@ -421,7 +431,7 @@ export function createResolverMethods(
                     if (rule.res && (!tmp_el || (!rule.to && rule.url))) {
                         if (
                             win.location.href.replace(HASH_RE, "") ===
-                            (n.href ?? "").replace(HASH_RE, "")
+                            resolvedHref.replace(HASH_RE, "")
                         )
                             break;
                         if (resolverMethods.toFunction(rule, "url", true) === false) return 1;
@@ -431,11 +441,11 @@ export function createResolverMethods(
                         ret = resolverMethods.resolve(
                             resolverMethods.httpPrepend(
                                 (ret as string) || urlStr,
-                                (n.href ?? "").slice(0, (n.href ?? "").length - urlStr.length)
+                                resolvedHref.slice(0, resolvedHref.length - urlStr.length)
                             ),
                             {
                                 id: index,
-                                $: [n.href ?? ""].concat((urlStr.match(activeRx) || []).slice(1)),
+                                $: [resolvedHref].concat((urlStr.match(activeRx) || []).slice(1)),
                                 loop_param: tmp_el ? "img" : "link",
                                 skip_resolve: ret === ""
                             },
@@ -447,7 +457,7 @@ export function createResolverMethods(
                         ret = resolverMethods.replace(
                             rule,
                             urlStr,
-                            n.href ?? "",
+                            resolvedHref,
                             tmp_el ? "img" : "link",
                             trg
                         );
@@ -576,11 +586,11 @@ export function createResolverMethods(
                 if (ret) ret = Array.isArray(ret) ? ret.concat(prevRet) : [ret, prevRet];
                 else if (ret !== null) ret = prevRet;
             }
-            if (tmp_el === true) targetMeta.setFallbackZoom(trg, n?.href);
+            if (tmp_el === true) targetMeta.setFallbackZoom(trg, resolvedHref || n?.href);
             if (ret && (typeof ret === "string" || Array.isArray(ret))) {
                 const protoRx = /^https?:\/\//;
                 const urls: [string | undefined, string | false | undefined] = [
-                    n && n.href ? n.href.replace(protoRx, "") : undefined,
+                    resolvedHref ? resolvedHref.replace(protoRx, "") : undefined,
                     trg.nodeType === 1 &&
                         trg.src &&
                         trg.hasAttribute("src") &&

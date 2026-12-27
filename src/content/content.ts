@@ -479,10 +479,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
         };
         const payload = msg as ContentMessage;
         if (payload.cmd === "resolved") {
-            const trg = hover.resolving[payload.id] || hover.target;
+            const trg = hover.resolving[payload.id];
             const sieveArr = cfg.sieve as Record<string | number, { res?: unknown; loop?: number }>;
             const rule = sieveArr[payload.params.rule.id];
             delete hover.resolving[payload.id];
+            if (!trg) return;
             if (!payload.return_url) domShell.create();
             if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
                 if (!trg || trg !== hover.target) return;
@@ -624,9 +625,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         (rule.loop &&
                             rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
                 ) {
+                    if (!payload.return_url && trg !== hover.target) return;
                     const loopTarget = { href: payload.m, target: trg };
                     targetMeta.setOriginalTarget(loopTarget as unknown as HTMLElement, trg);
-                    payload.m = hostFind(loopTarget);
+                    payload.m = withRuleTarget(trg, () => hostFind(loopTarget));
                     if (payload.m === null || payload.m === 1) return payload.m;
                     else if (payload.m === false) {
                         if (!payload.return_url) show("R_res");
@@ -1026,6 +1028,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
     );
 
+    const withRuleTarget = <T>(target: HTMLElement | null, fn: () => T): T => {
+        const prevTarget = hover.target;
+        const prevNode = hover.node;
+        hover.target = target;
+        hover.node = target;
+        try {
+            return fn();
+        } finally {
+            hover.target = prevTarget;
+            hover.node = prevNode;
+        }
+    };
+
     const hostFind = (trg: unknown, x?: number, y?: number, srcOnly?: boolean) =>
         (ruleHost.host.find as (...args: unknown[]) => unknown).call(
             ruleHost.host,
@@ -1082,7 +1097,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     preload = createPreloadMethods({ hover, popup }, doc, {
         timers,
         httpPrepend: (url) => resolver.httpPrepend(url),
-        find: (node) => hostFind(node)
+        find: (node) => withRuleTarget(node, () => hostFind(node))
     });
 
     gallery = createGalleryMethods(
