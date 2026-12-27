@@ -3,11 +3,9 @@
 import type { AppConfig, BuildNodeSpec, KeyboardLikeEvent } from "../types/config.ts";
 import type { BackgroundCommand, BackgroundRequest, ReplyOf } from "../types/messages.ts";
 
-// Function-compiled sieve rules resolve these bindings in the isolated global scope.
 export let cfg: AppConfig;
 export function setCfg(val: AppConfig): void {
     cfg = val;
-    globalThis.cfg = val;
 }
 
 export const app: Record<string, unknown> = {};
