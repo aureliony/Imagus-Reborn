@@ -142,17 +142,13 @@ export function createMediaActionHelpers(
     const flip = function (ori?: boolean) {
         const el = slices.dom.media === slices.dom.videojs ? slices.dom.video : slices.dom.media;
         if (!el) return;
-        const scaleObj = (el.scale as unknown as { h: number; v: number } | undefined) ?? {
-            h: 1,
-            v: 1
-        };
-        scaleObj[ori ? "h" : "v"] *= -1;
-        el.scale = scaleObj as unknown as number;
-        const transform =
-            scaleObj.h !== 1 || scaleObj.v !== 1
-                ? "scale(" + scaleObj.h + "," + scaleObj.v + ")"
+        const flipState = el.flip ?? { h: 1, v: 1 };
+        flipState[ori ? "h" : "v"] *= -1;
+        el.flip = flipState;
+        el.style.transform =
+            flipState.h !== 1 || flipState.v !== 1
+                ? "scale(" + flipState.h + "," + flipState.v + ")"
                 : "";
-        el.style.transform = transform;
     };
 
     const rotate = function (deg?: number | boolean) {

@@ -267,7 +267,8 @@ export function createEventController(
                 (slices.popup.hideTime && Date.now() - slices.popup.hideTime < 200))
         ) {
             if (slices.popup.hideTime) slices.popup.hideTime = 0;
-            slices.popup.hidePending = 1;
+            slices.popup.hidePending = true;
+            slices.popup.immediateReload = true;
             methods.load(slices.media.source);
             return;
         }
@@ -285,6 +286,7 @@ export function createEventController(
             if (slices.popup.hideTime) slices.popup.hideTime = 0;
         }
         slices.popup.hidePending = true;
+        slices.popup.immediateReload = false;
         if (cfg.hz.markOnHovered && (isFrozen || (cfg.hz.delay ?? 0) >= 25)) {
             if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
                 slices.hover.lastTargetStyle.cursor = trg.style.cursor;
@@ -312,7 +314,8 @@ export function createEventController(
     }
 
     function releaseFreeze(e?: MouseEvent | Event) {
-        if (typeof slices.input.freeze === "number") {
+        if (slices.input.tempFreeze) {
+            slices.input.tempFreeze = false;
             slices.input.freeze = !isDisabled();
             return;
         }
@@ -348,7 +351,10 @@ export function createEventController(
 
         if (slices.popup.hidePending && slices.popup.state < 3 && !shouldFreeze) {
             methods.onMouseOver({ relatedTarget: slices.hover.target });
-            if (!slices.input.freeze || slices.hover.lastScrollTarget) slices.input.freeze = 1;
+            if (!slices.input.freeze || slices.hover.lastScrollTarget) {
+                slices.input.freeze = true;
+                slices.input.tempFreeze = true;
+            }
             return;
         }
         if (e.button === 0) {
@@ -386,7 +392,10 @@ export function createEventController(
                     clientX: e.clientX,
                     clientY: e.clientY
                 });
-            if (!slices.input.freeze || slices.hover.lastScrollTarget) slices.input.freeze = 1;
+            if (!slices.input.freeze || slices.hover.lastScrollTarget) {
+                slices.input.freeze = true;
+                slices.input.tempFreeze = true;
+            }
 
             if (slices.popup.iFrame) {
                 sendCommand({
@@ -426,7 +435,7 @@ export function createEventController(
             }
         } else if (slices.input.freezeOnKeyUp) {
             keyup_freeze();
-            slices.input.freeze = slices.input.freeze ? 1 : 0;
+            slices.input.tempFreeze = Boolean(slices.input.freeze);
         }
         mdownstart = e.timeStamp;
         slices.input.mouseDownX = e.clientX;
@@ -673,7 +682,7 @@ export function createEventController(
             return;
         const isPopup = Boolean(getTargetState(trg)?.isPopup);
         if (slices.popup.state < 3) {
-            if (cfg.hz.delayOnIdle && slices.popup.hidePending !== 1 && slices.popup.state < 2) {
+            if (cfg.hz.delayOnIdle && !slices.popup.immediateReload && slices.popup.state < 2) {
                 timers.clear("resolver");
                 timers.setTimeout("preview", methods.load, cfg.hz.delay);
             }
@@ -722,8 +731,9 @@ export function createEventController(
                         slices.hover.lastScrollTarget &&
                         slices.hover.lastScrollTarget !== e.target
                     ) {
-                        slices.hover.lastScrollTarget = false;
-                    } else if (slices.hover.lastScrollTarget !== false) {
+                        slices.hover.multiScrollTarget = true;
+                        slices.hover.lastScrollTarget = null;
+                    } else if (!slices.hover.multiScrollTarget) {
                         slices.hover.lastScrollTarget = e.target;
                     }
                 }
@@ -743,14 +753,18 @@ export function createEventController(
             win.removeEventListener("mousemove", methods.mover, true);
             if (slices.input.freezeOnKeyUp) {
                 slices.hover.lastScrollTarget = null;
+                slices.hover.multiScrollTarget = false;
                 return;
             }
-            if (slices.input.freeze === true) slices.input.freeze = !isDisabled();
-            if (slices.hover.lastScrollTarget !== e.target) {
+            if (slices.input.freeze && !slices.input.tempFreeze) {
+                slices.input.freeze = !isDisabled();
+            }
+            if (slices.hover.multiScrollTarget || slices.hover.lastScrollTarget !== e.target) {
                 if (slices.popup.hideTime !== null) slices.popup.hideTime -= 1e3;
                 methods.onMouseOver(e as unknown as EventMouseLike);
             }
             slices.hover.lastScrollTarget = null;
+            slices.hover.multiScrollTarget = false;
         },
 
         shouldScroll: function (

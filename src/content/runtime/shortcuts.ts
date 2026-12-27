@@ -108,6 +108,7 @@ export function createShortcutMethods(
         keyup_freeze: function (e?: ShortcutEvent) {
             if (!e || shortcut.key(e) === cfg.hz.actTrigger) {
                 slices.input.freeze = !isDisabled();
+                slices.input.tempFreeze = false;
                 slices.input.freezeOnKeyUp = false;
                 freezeScope.abort();
             }
@@ -170,7 +171,7 @@ export function createShortcutMethods(
 
             if (shortcut.isModifier(e)) {
                 shortcutMethods.trackModifierTap(e);
-                if (slices.input.freezeOnKeyUp || typeof slices.input.freeze === "number") return;
+                if (slices.input.freezeOnKeyUp || slices.input.tempFreeze) return;
                 if (!e.repeat && slices.popup.fullZoom && (e.shiftKey || e.altKey || e.ctrlKey))
                     onMouseMove(e as unknown as Event);
                 if (e.repeat || shortcut.key(e) !== cfg.hz.actTrigger) return;

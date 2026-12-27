@@ -224,6 +224,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         galleryState: 0,
         iFrame: undefined,
         hidePending: false,
+        immediateReload: false,
         hideTime: null,
         x: 0,
         y: 0,
@@ -260,6 +261,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         lastTargetStyle: { cursor: null, outline: null },
         lastEvent: null,
         lastScrollTarget: null,
+        multiScrollTarget: false,
         resolveDelay: 0,
         pileFlickerTimer: null,
         httpsRe: /^https?:\/\/(?:www\.)?/,
@@ -749,6 +751,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         null;
             }
             hover.lastScrollTarget = null;
+            hover.multiScrollTarget = false;
         } else {
             if (popup.iFrame === undefined) {
                 popup.iFrame = !!e?.isIframe;

@@ -504,6 +504,7 @@ export function createMediaLoader(
         hide: function (e?: { relatedTarget?: EventTarget | null } | boolean) {
             HD_cursor(true);
             slices.popup.hidePending = false;
+            slices.popup.immediateReload = false;
             if (slices.popup.iFrame) {
                 sendCommand({ cmd: "from_frame", hide: true });
                 return;
@@ -564,8 +565,8 @@ export function createMediaLoader(
                 slices.dom.popup.style.left = slices.dom.popup.style.top = "auto";
             hideCaption({ resetBadge: true, resetTime: true });
             for (const picture of [slices.dom.image, slices.dom.video]) {
-                if (!picture?.scale) continue;
-                delete picture.scale;
+                if (!picture?.flip) continue;
+                delete picture.flip;
                 picture.style.transform = "";
             }
             if (slices.dom.videojs) slices.dom.videojs.dataset.rotate = "";

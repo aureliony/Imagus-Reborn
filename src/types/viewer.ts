@@ -99,7 +99,7 @@ export interface MediaElement extends HTMLElement {
     loaded?: boolean;
     filename?: string;
     rotationDeg?: number;
-    scale?: number;
+    flip?: { h: number; v: number };
     opacity?: string;
     state?: number;
     overhead?: number;
@@ -190,7 +190,7 @@ export interface DomRefs {
     hoverMark: (HTMLElement & { state?: number; target?: HTMLElement | null }) | null;
     cursorIndicator: HTMLElement | null;
     media: MediaElement | null;
-    video: (HTMLVideoElement & { scale?: number; filename?: string }) | null;
+    video: (HTMLVideoElement & { flip?: { h: number; v: number }; filename?: string }) | null;
     videojs: MediaElement | null;
     image: MediaElement | null;
     caption: (HTMLElement & { state?: number; overhead?: number }) | null;
@@ -207,7 +207,8 @@ export interface PopupState {
     fullZoom: number | boolean;
     galleryState: number;
     iFrame: boolean | undefined;
-    hidePending: boolean | number;
+    hidePending: boolean;
+    immediateReload: boolean;
     hideTime: number | null;
     x: number;
     y: number;
@@ -241,7 +242,8 @@ export interface HoverState {
     resolving: Array<HTMLElement | null>;
     lastTargetStyle: { cursor: string | null; outline?: string | null };
     lastEvent: Event | null;
-    lastScrollTarget: HTMLElement | EventTarget | boolean | null;
+    lastScrollTarget: HTMLElement | EventTarget | null;
+    multiScrollTarget: boolean;
     lastScrollTime?: number;
     resolveDelay: number;
     preloading?: HTMLElement[];
@@ -271,7 +273,8 @@ export interface InputState {
     pauseIsDown: number;
     pauseKey?: string;
     tappedModifier?: string | null;
-    freeze?: boolean | number;
+    freeze?: boolean;
+    tempFreeze?: boolean;
     freezeOnKeyUp?: boolean;
     mouseDownX: number;
     mouseDownY: number;
