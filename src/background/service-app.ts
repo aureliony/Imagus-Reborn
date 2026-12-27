@@ -1,7 +1,7 @@
 "use strict";
 
 import { platform } from "../common/app.ts";
-import * as Keybindings from "../common/keybindings.ts";
+import { mergePrefs } from "../common/prefs.ts";
 import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
 import { transformToAsync } from "./async_transform.ts";
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
@@ -144,59 +144,7 @@ export function createServiceWorker() {
 
         const defaults: Record<string, unknown> = await (await fetch("/data/defaults.json")).json();
         const storedPrefs: Record<string, unknown> = await cfg.get(Object.keys(defaults));
-        const newPrefs: Record<string, unknown> = {};
-        const changes: Record<string, unknown> = {};
-
-        for (const key in defaults) {
-            let isChanged = false;
-            if (key === "keybindings") {
-                // Replaced as a whole, so removing an action's override restores its defaults.
-                newPrefs[key] = Keybindings.sanitizeOverrides(
-                    prefs[key] ?? storedPrefs[key] ?? defaults[key]
-                );
-                isChanged = true;
-            } else if (typeof defaults[key] === "object") {
-                isChanged = true;
-                if (Array.isArray(defaults[key])) {
-                    newPrefs[key] = prefs[key] || storedPrefs[key] || defaults[key];
-                } else {
-                    const defObj = defaults[key] as Record<string, unknown>;
-                    const mergedObj = Object.assign(
-                        {},
-                        defObj,
-                        storedPrefs[key] as Record<string, unknown> | undefined,
-                        prefs[key] as Record<string, unknown> | undefined
-                    );
-                    const cachedObj = state.cachedPrefs?.[key] as
-                        | Record<string, unknown>
-                        | undefined;
-                    for (const subKey in defObj) {
-                        if (
-                            mergedObj[subKey] === undefined ||
-                            typeof mergedObj[subKey] !== typeof defObj[subKey]
-                        ) {
-                            mergedObj[subKey] =
-                                cachedObj?.[subKey] !== undefined
-                                    ? cachedObj[subKey]
-                                    : defObj[subKey];
-                        }
-                    }
-                    newPrefs[key] = mergedObj;
-                }
-            } else {
-                let value = prefs[key] ?? storedPrefs[key] ?? defaults[key];
-                if (typeof value !== typeof defaults[key]) {
-                    value = defaults[key];
-                }
-                if (!state.cachedPrefs || state.cachedPrefs[key] !== value) {
-                    isChanged = true;
-                }
-                newPrefs[key] = value;
-            }
-            if (isChanged || storedPrefs[key] === undefined) {
-                changes[key] = newPrefs[key];
-            }
-        }
+        const { newPrefs, changes } = mergePrefs(defaults, storedPrefs, prefs, state.cachedPrefs);
 
         const processedGrants = normalizeStoredGrants(newPrefs.grants, (url, err) => {
             console.warn(manifest.name + ": invalid grant RegExp skipped:", url, errMsg(err));
@@ -226,6 +174,37 @@ export function createServiceWorker() {
             }
         }
         return needsSieveUpdate;
+    }
+
+    function reloadPrefsFromStorage() {
+        const run = async () => {
+            const defaults: Record<string, unknown> = await (
+                await fetch("/data/defaults.json")
+            ).json();
+            const storedPrefs: Record<string, unknown> = await cfg.get([
+                ...Object.keys(defaults),
+                "sieve"
+            ]);
+            const { newPrefs } = mergePrefs(defaults, storedPrefs, null, state.cachedPrefs);
+            const processedGrants = normalizeStoredGrants(newPrefs.grants, (url, err) => {
+                console.warn(manifest.name + ": invalid grant RegExp skipped:", url, errMsg(err));
+            });
+            if (processedGrants.length) {
+                newPrefs.grants = processedGrants;
+            } else {
+                delete newPrefs.grants;
+            }
+            state.cachedPrefs = newPrefs as ServicePrefs;
+            if (storedPrefs.sieve) {
+                cacheSieve(state, storedPrefs.sieve);
+            } else {
+                state.cachedPrefs.sieve = [];
+                state.cachedSieveRes = [];
+            }
+        };
+        const next = updatePrefsQueue.then(run, run);
+        updatePrefsQueue = next.catch(() => {});
+        return next;
     }
 
     function updatePrefs(prefs?: Record<string, unknown> | null, callback?: () => void) {
@@ -343,14 +322,8 @@ export function createServiceWorker() {
                 return true;
             case "deinit_tabs":
                 if (!isExtensionPageSender(sender)) return false;
-                deinitTabs();
+                reloadPrefsFromStorage().finally(() => deinitTabs());
                 break;
-            case "savePrefs":
-                if (!isExtensionPageSender(sender)) return false;
-                updatePrefs(msg.prefs as Record<string, unknown> | undefined)
-                    .then((res) => sendResponse(res))
-                    .catch((error) => sendResponse({ error: errMsg(error) }));
-                return true;
             case "update_sieve":
                 if (!isExtensionPageSender(sender)) return false;
                 runUpdateSieve().then((res) => sendResponse(res));
@@ -462,6 +435,11 @@ export function createServiceWorker() {
         return onMessage(message, sender, sendResponse);
     }
 
+    chrome.storage.onChanged?.addListener((_changes, areaName) => {
+        if (areaName === "local" && prefsReadyDone) {
+            reloadPrefsFromStorage();
+        }
+    });
     chrome.runtime.onMessage?.addListener(onMessage);
     chrome.runtime.onUserScriptMessage?.addListener(onUserScriptMessage);
 

@@ -361,10 +361,6 @@ export function createFullzoomMethods(
                 const zoom = natW > 0 ? size[rot ? 1 : 0] / natW : 1;
                 if (zoom !== cfg.hz.lockedZoom) {
                     cfg.hz.lockedZoom = zoom;
-                    sendCommand({
-                        cmd: "savePrefs",
-                        prefs: { hz: { lockedZoom: cfg.hz.lockedZoom } }
-                    });
                 }
             }
             const nextXy: Array<number | boolean | null> = xyImg ?? [true, null];
@@ -374,12 +370,6 @@ export function createFullzoomMethods(
 
         setResizeMode: function (mode: string, e?: Event | null) {
             slices.popup.resizeMode = cfg.hz.resizeMode = mode;
-            if (cfg.hz.resizeModeType === "memory") {
-                sendCommand({
-                    cmd: "savePrefs",
-                    prefs: { hz: { resizeMode: slices.popup.resizeMode } }
-                });
-            }
 
             if (slices.popup.fullZm) {
                 transitionOnce();

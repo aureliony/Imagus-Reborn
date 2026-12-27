@@ -710,10 +710,6 @@ export function createEventController(
                 cfg.hz.galleryGridSize = Math.round(
                     (cfg.hz.galleryGridSize ?? 150) * (e.deltaY < 0 ? 1.25 : 1 / 1.25)
                 );
-                sendCommand({
-                    cmd: "savePrefs",
-                    prefs: { hz: { galleryGridSize: cfg.hz.galleryGridSize } }
-                });
                 gallery(2);
                 return;
             } else if (

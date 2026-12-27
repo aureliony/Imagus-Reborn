@@ -1,6 +1,7 @@
 "use strict";
 
 import { app, cfg, buildNodes, readCfg, platform, sendCommand } from "../common/app.ts";
+import { savePrefsToStorage } from "../common/prefs.ts";
 import { ShortcutEditor } from "./shortcuts.ts";
 import { SieveUI } from "./SieveUI.ts";
 import { parseNumericField } from "./numeric.ts";
@@ -169,10 +170,7 @@ const save = async function () {
     }
     prefs.keybindings = ShortcutEditor.getOverrides();
 
-    const saveRes = await sendCommand({ cmd: "savePrefs", prefs: prefs });
-    if (saveRes?.error) {
-        throw new Error(saveRes.error);
-    }
+    await savePrefsToStorage(prefs);
     await readCfg();
     if (SieveUI.loaded && prefs.sieve) {
         SieveUI.sieve = prefs.sieve as Record<string, import("../types/config.ts").RawSieveRule>;
@@ -206,7 +204,7 @@ const prefs = function (
             if (opts.clear) {
                 await chrome.storage.local.remove(Object.keys(data));
             }
-            await sendCommand({ cmd: "savePrefs", prefs: data as Record<string, unknown> });
+            await savePrefsToStorage(data as Record<string, unknown>);
             location.reload();
         })();
         return;
