@@ -266,9 +266,7 @@ function makeElement(tag: string, ownerDoc: unknown): FakeElement {
         matches() {
             return false;
         },
-        querySelector(this: FakeElement, sel: string) {
-            if (sel === "#imagus-toolbar")
-                return this.children.find((c) => c.id === "imagus-toolbar") || null;
+        querySelector() {
             return null;
         },
         querySelectorAll() {

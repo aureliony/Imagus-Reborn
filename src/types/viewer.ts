@@ -198,7 +198,6 @@ export interface DomRefs {
     CAP: (HTMLElement & { state?: number; overhead?: number }) | null;
     CAP_TIME: HTMLElement | null;
     GLR: (HTMLElement & { _width?: number; _height?: number }) | null;
-    TBAR: HTMLElement | null;
     PREVIEW: HTMLElement | null;
     POSTVIEW: HTMLElement | null;
     HLP: HTMLAnchorElement | null;

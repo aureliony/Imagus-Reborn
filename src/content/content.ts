@@ -168,7 +168,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         CAP: null,
         CAP_TIME: null,
         GLR: null,
-        TBAR: null,
         PREVIEW: null,
         POSTVIEW: null,
         HLP: doc.createElement("a"),
@@ -859,14 +858,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     ));
 
     domShell = createDomShell({ dom, popup }, win, doc, {
-        _,
         timers,
-        rotate,
-        copyImg,
-        copyUrls,
-        gallery: () => gallery.gallery(),
-        runShortcutAction: (action) => shortcuts.runShortcutAction(action),
-        toggleFullscreen: () => fullzoom.toggleFullscreen(),
         content_onerror: (event) => mediaLoader.content_onerror(dom.IMG, event),
         content_onload: (event) =>
             dom.IMG && mediaLoader.content_onload.call(dom.IMG as HTMLImageElement, event),
@@ -914,7 +906,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
         setCursorHint: (show, target, hint) => cursor.setCursorHint(show, target, hint),
         show: (msg) => show(msg),
         showHVR: (visible, target) => hoverMark.showHVR(visible, target),
-        tbarClick: (e) => domShell.tbarClick(e),
         updateCaption: (e, width, height) => caption.updateCaption(e, width, height)
     });
     const { releaseFreeze, onMouseDown, onContextMenu, viewportDimensions, resetWheelState } =

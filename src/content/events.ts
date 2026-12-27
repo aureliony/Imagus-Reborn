@@ -82,7 +82,6 @@ interface EventDeps {
     ): void;
     show(msg?: string | boolean): void;
     showHVR(show?: boolean, target?: Node | null): void;
-    tbarClick(e: Event): void;
     updateCaption(e?: Event | null, width?: number, height?: number): void;
 }
 
@@ -127,7 +126,6 @@ export function createEventController(
         setCursorHint,
         show,
         showHVR,
-        tbarClick,
         updateCaption
     }: EventDeps
 ) {
@@ -192,12 +190,7 @@ export function createEventController(
             const me = e as MouseEvent;
             const target = me.composedPath?.()[0] as Node | undefined;
             if ([1, 3, 4].includes(me.button)) {
-                if (me.button === 1 && target && slices.dom.TBAR?.contains(target)) {
-                    // middle click on the toolbar
-                    tbarClick(me);
-                } else {
-                    key_action(me);
-                }
+                key_action(me);
                 return;
             }
             if (target !== slices.dom.ROOT || slices.popup.fullZm || me.button !== 0) return;
@@ -273,8 +266,8 @@ export function createEventController(
         // middle button pressed
         if (
             e.button === 1 &&
-            ((target && slices.dom.TBAR?.contains(target)) || // on the toolbar
-                (slices.popup.state === 4 && slices.input.keymap?.usesKey("M1"))) // visible and the middle button is bound
+            slices.popup.state === 4 &&
+            slices.input.keymap?.usesKey("M1") // visible and the middle button is bound
         ) {
             e.preventDefault();
             return;

@@ -34,7 +34,7 @@ export function computeFullZoomBox({
 
 export function createFullzoomMethods(
     slices: {
-        dom: Pick<DomRefs, "BOX" | "CNT" | "DIV" | "GLR" | "IMG" | "ROOT" | "TBAR" | "VIDEOJS">;
+        dom: Pick<DomRefs, "BOX" | "CNT" | "DIV" | "GLR" | "IMG" | "ROOT" | "VIDEOJS">;
         hover: Pick<HoverState, "TRG" | "lastEvent">;
         media: Pick<MediaPlaybackState, "PLAYER">;
         popup: Pick<
@@ -214,10 +214,9 @@ export function createFullzoomMethods(
 
             if (
                 (target && slices.dom.GLR?.contains(target)) ||
-                (target && slices.dom.TBAR?.contains(target)) ||
                 targetEl?.closest?.("#imagus-extension, .imagus-iframe-control")
             ) {
-                // clicking inside the gallery, toolbar, or extension overlay - ignore
+                // clicking inside the gallery or extension overlay - ignore
                 return;
             }
 

@@ -233,7 +233,7 @@ export function createShortcutMethods(
             );
         },
 
-        // Runs an action directly, for the toolbar, the mouse wheel, and right-click full-zoom,
+        // Runs an action directly, for the mouse wheel and right-click full-zoom,
         // so they keep working however the action's keys are bound.  Like a key press, it's
         // forwarded from an iframe to the top frame, and it does nothing outside the action's
         // context.

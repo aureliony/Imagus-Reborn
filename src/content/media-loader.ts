@@ -539,7 +539,6 @@ export function createMediaLoader(
             slices.dom.DIV.classList.remove("video1", "video2", "album");
             if (slices.dom.CNT && slices.dom.CNT === slices.dom.IMG)
                 slices.dom.CNT.removeAttribute("src");
-            if (slices.dom.TBAR) slices.dom.TBAR.style.display = "";
             slices.media.PLAYER?.pause();
             slices.media.PLAYER?.poster("");
             if (slices.media.PLAYER) {

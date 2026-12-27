@@ -99,20 +99,12 @@ export function createServiceWorker() {
     };
 
     const SCRIPT_MESSAGE_KEYS = [
-        "HIDE_TOOLBAR",
-        "GALLERY",
-        "GOTO_SEARCH",
-        "ROTATE_RIGHT",
-        "COPY_URL",
-        "COPY_CAPTION",
-        "COPY_IMG",
         "COPY_IMG_START",
         "COPY_IMG_DONE",
         "COPY_IMG_FAIL",
         "COPY_URL_DONE",
         "COPY_URLS_DONE",
         "COPY_CAPTION_DONE",
-        "FULLSCREEN",
         "SC_FULLSCREEN"
     ];
     const scriptMessages: Record<string, string> = Object.fromEntries(

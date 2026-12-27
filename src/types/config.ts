@@ -151,7 +151,6 @@ export interface HzConfig {
     resizeModeType?: string;
     lockedZoom?: number;
     galleryGridSize?: number;
-    toolbarButtons?: string;
     grantUrlsEnabled?: boolean;
     autoplay?: boolean;
     hideControlsDelay?: number;
@@ -170,7 +169,6 @@ export interface HzConfig {
     move?: boolean;
     customCss?: string;
     customCssOptions?: string;
-    toolbar?: number | string;
     [key: string]: unknown;
 }
 

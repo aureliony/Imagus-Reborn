@@ -1,25 +1,18 @@
 "use strict";
 
-import { buildNodes, cfg, sendCommand } from "../common/app.ts";
+import { cfg, sendCommand } from "../common/app.ts";
 import type { ViewerSlices } from "../types/viewer.ts";
 import { pdsp } from "./utils.ts";
 
 /**
  * Owns popup shadow-DOM creation, style/animation metrics, CSS/JS injection,
- * toast messages, and toolbar button clicks.
+ * and toast messages.
  */
 interface DomShellDeps {
-    _: (msg: string) => string;
     timers: {
         setTimeout(name: string, fn: () => void, ms: number): void;
         clear(name: string): void;
     };
-    rotate(cw?: boolean): void;
-    copyImg(): void;
-    copyUrls(e?: Event | null, caption?: boolean): void;
-    gallery(): void;
-    runShortcutAction(action: string): void;
-    toggleFullscreen(): void;
     content_onerror: EventListener;
     content_onload: EventListener;
     isVideo(): boolean;
@@ -37,14 +30,7 @@ export function createDomShell(
     win: Window,
     doc: Document,
     {
-        _,
         timers,
-        rotate,
-        copyImg,
-        copyUrls,
-        gallery,
-        runShortcutAction,
-        toggleFullscreen,
         content_onerror,
         content_onload,
         isVideo,
@@ -154,44 +140,6 @@ export function createDomShell(
         elemStyle = win.getComputedStyle(slices.dom.LDR!);
         slices.popup.wh.ldrW = parseInt(elemStyle.width, 10) || slices.popup.wh.ldrW;
         slices.popup.wh.ldrH = parseInt(elemStyle.height, 10) || slices.popup.wh.ldrH;
-    }
-
-    function tbarClick(event: Event) {
-        const target = event.target instanceof Element ? event.target : null;
-        const action = target?.closest<HTMLElement>("[data-action]")?.dataset?.action;
-        if (event.type === "mousedown") {
-            return pdsp(event);
-        }
-
-        switch (action) {
-            case "hide":
-                if (slices.dom.TBAR) slices.dom.TBAR.style.display = "none";
-                break;
-            case "gallery":
-                gallery();
-                break;
-            case "goto":
-                runShortcutAction("album.jump");
-                break;
-            case "rotate":
-                rotate(true);
-                break;
-            case "fullscreen":
-                toggleFullscreen();
-                break;
-            case "copy":
-                copyUrls(event);
-                break;
-            case "copy_caption":
-                copyUrls(event, true);
-                break;
-            case "copy_image":
-                copyImg();
-                break;
-            default:
-                break;
-        }
-        pdsp(event);
     }
 
     function create() {
@@ -338,79 +286,6 @@ export function createDomShell(
         glr.addEventListener("mousedown", pdsp, true);
         glr.addEventListener("click", galleryClick, true);
 
-        // create popup toolbar
-        const BUTTONS = {
-            X: {
-                tag: "button",
-                attrs: { "data-action": "hide", title: _("HIDE_TOOLBAR") },
-                nodes: [
-                    { tag: "span", attrs: { class: "icon-menu" } },
-                    { tag: "span", attrs: { class: "icon-close" } }
-                ]
-            },
-            C: {
-                tag: "button",
-                attrs: { class: "icon-copy", "data-action": "copy", title: _("COPY_URL") }
-            },
-            T: {
-                tag: "button",
-                attrs: {
-                    class: "icon-copy-caption",
-                    "data-action": "copy_caption",
-                    title: _("COPY_CAPTION")
-                }
-            },
-            I: {
-                tag: "button",
-                attrs: {
-                    class: "icon-copy-image",
-                    "data-action": "copy_image",
-                    title: _("COPY_IMG")
-                }
-            },
-            G: {
-                tag: "button",
-                attrs: { class: "icon-gallery", "data-action": "gallery", title: _("GALLERY") }
-            },
-            "#": {
-                tag: "button",
-                attrs: { class: "icon-goto", "data-action": "goto", title: _("GOTO_SEARCH") }
-            },
-            R: {
-                tag: "button",
-                attrs: {
-                    class: "icon-rotate",
-                    "data-action": "rotate",
-                    title: _("ROTATE_RIGHT")
-                }
-            },
-            F: {
-                tag: "button",
-                attrs: {
-                    class: "icon-fullscreen",
-                    "data-action": "fullscreen",
-                    title: _("FULLSCREEN")
-                }
-            }
-        };
-        const buttonsMap: Record<string, import("../types/config.ts").BuildNodeSpec> = BUTTONS;
-        const btns = (cfg.hz.toolbarButtons ?? "")
-            .toUpperCase()
-            .split("")
-            .map((btnKey: string) => buttonsMap[btnKey] || null)
-            .filter((btn): btn is import("../types/config.ts").BuildNodeSpec => Boolean(btn));
-        buildNodes(div, [
-            {
-                tag: "div",
-                attrs: { id: "imagus-toolbar", "data-mode": cfg.hz.toolbar },
-                nodes: btns
-            }
-        ]);
-        const tbar = div.querySelector<HTMLElement>("#imagus-toolbar")!;
-        slices.dom.TBAR = tbar;
-        tbar.addEventListener("click", tbarClick);
-        tbar.addEventListener("mousedown", tbarClick);
-
         // append message container
         msg.id = "imagus-message-area";
         docEl.appendChild(msg);
@@ -437,7 +312,6 @@ export function createDomShell(
         transitionOnce,
         computeStyles,
         create,
-        showMsg,
-        tbarClick
+        showMsg
     };
 }

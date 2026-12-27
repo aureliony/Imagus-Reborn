@@ -249,8 +249,7 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
             IMG: mkEl(),
             VID: mkEl(),
             LDR: mkEl(),
-            CUR: mkEl(),
-            TBAR: mkEl()
+            CUR: mkEl()
         },
         hover: {},
         input: {},
