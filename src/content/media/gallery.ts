@@ -16,10 +16,10 @@ import type {
 
 export function createGalleryMethods(
     slices: {
-        dom: Pick<DomRefs, "CAP" | "DIV" | "GLR" | "IMG">;
-        hover: Pick<HoverState, "TRG">;
-        media: Pick<MediaPlaybackState, "PLAYER">;
-        popup: Pick<PopupState, "fullZm" | "galleryState" | "state">;
+        dom: Pick<DomRefs, "caption" | "popup" | "gallery" | "image">;
+        hover: Pick<HoverState, "target">;
+        media: Pick<MediaPlaybackState, "player">;
+        popup: Pick<PopupState, "fullZoom" | "galleryState" | "state">;
     },
     {
         cache,
@@ -51,13 +51,13 @@ export function createGalleryMethods(
         album: function (idx: string | number | boolean, manual?: boolean) {
             let stateVal: number;
             let index: number;
-            const albumId = targetMeta.getAlbumId(slices.hover.TRG);
-            if (!slices.hover.TRG || !albumId) return;
+            const albumId = targetMeta.getAlbumId(slices.hover.target);
+            if (!slices.hover.target || !albumId) return;
             const album = cache.getAlbum(albumId);
             if (!album || album.length < 2) return;
-            if (!slices.popup.fullZm && timers.has("no_anim_in_album") && slices.dom.DIV) {
+            if (!slices.popup.fullZoom && timers.has("no_anim_in_album") && slices.dom.popup) {
                 timers.clear("no_anim_in_album");
-                slices.dom.DIV.style.transition = "all 0s";
+                slices.dom.popup.style.transition = "all 0s";
             }
             let targetIdx: number;
             switch (typeof idx) {
@@ -111,12 +111,12 @@ export function createGalleryMethods(
             const current = parseExtensionItem(entry) || entry;
 
             galleryMethods.gallery(1);
-            resetNode(slices.hover.TRG, true);
+            resetNode(slices.hover.target, true);
             hideCaption({ resetTime: true });
-            if (slices.dom.CAP?.firstChild) {
-                slices.dom.CAP.firstChild.textContent = targetIdx + " / " + (album.length - 1);
+            if (slices.dom.caption?.firstChild) {
+                slices.dom.caption.firstChild.textContent = targetIdx + " / " + (album.length - 1);
             }
-            prepareCaption(slices.hover.TRG, entry[1]);
+            prepareCaption(slices.hover.target, entry[1]);
             set(current[0]);
 
             stateVal =
@@ -134,9 +134,9 @@ export function createGalleryMethods(
         },
 
         gallery: function (state?: number) {
-            const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.TRG));
-            if (!album || album.length < 2 || !slices.dom.GLR || !slices.dom.DIV) return;
-            const glr = slices.dom.GLR;
+            const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.target));
+            if (!album || album.length < 2 || !slices.dom.gallery || !slices.dom.popup) return;
+            const glr = slices.dom.gallery;
 
             slices.popup.galleryState = state ?? (slices.popup.galleryState === 2 ? 1 : 2);
 
@@ -151,8 +151,8 @@ export function createGalleryMethods(
                 }
             } else {
                 fzEnable();
-                slices.media.PLAYER?.pause();
-                resetNode(slices.hover.TRG, true);
+                slices.media.player?.pause();
+                resetNode(slices.hover.target, true);
 
                 if (!glr.childElementCount) {
                     const nodes = [];
@@ -209,7 +209,7 @@ export function createGalleryMethods(
                     Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio))
                 );
                 const rows = Math.max(2, Math.ceil(album.length / cols));
-                slices.dom.DIV.style.setProperty("--gallery-grid-size", `${gridSize}px`);
+                slices.dom.popup.style.setProperty("--gallery-grid-size", `${gridSize}px`);
                 glr._height = Math.floor(Math.min(rows * cellSize, window.innerHeight / 1.2)) + 16;
                 glr._width = Math.floor(Math.min(cols * cellSize, window.innerWidth / 1.2)) + 16;
                 set(
@@ -230,16 +230,16 @@ export function createGalleryMethods(
         },
 
         hiResToggle: function (event?: KeyboardEvent) {
-            const hdToggle = targetMeta.getHdToggleSources(slices.hover.TRG);
-            if (slices.hover.TRG && hdToggle) {
+            const hdToggle = targetMeta.getHdToggleSources(slices.hover.target);
+            if (slices.hover.target && hdToggle) {
                 hideCaption();
-                targetMeta.setHd(slices.hover.TRG, !targetMeta.isHd(slices.hover.TRG));
+                targetMeta.setHd(slices.hover.target, !targetMeta.isHd(slices.hover.target));
                 const stack =
-                    targetMeta.getCandidates(slices.hover.TRG) ||
-                    targetMeta.getRemainingSources(slices.hover.TRG);
-                targetMeta.setCandidates(slices.hover.TRG, undefined);
+                    targetMeta.getCandidates(slices.hover.target) ||
+                    targetMeta.getRemainingSources(slices.hover.target);
+                targetMeta.setCandidates(slices.hover.target, undefined);
                 set(hdToggle);
-                targetMeta.setHdToggleSources(slices.hover.TRG, stack);
+                targetMeta.setHdToggleSources(slices.hover.target, stack);
             }
             if (event?.shiftKey) {
                 cfg.hz.hiRes = !cfg.hz.hiRes;
@@ -248,16 +248,16 @@ export function createGalleryMethods(
 
         switchToHiResInFZ: function () {
             if (
-                !slices.popup.fullZm ||
-                !slices.hover.TRG ||
+                !slices.popup.fullZoom ||
+                !slices.hover.target ||
                 (cfg.hz.hiResOnFZ ?? 0) < 1 ||
-                !slices.dom.IMG
+                !slices.dom.image
             )
                 return false;
-            if (targetMeta.isHd(slices.hover.TRG) !== false) return false;
-            if (slices.dom.IMG.naturalWidth < 800 && slices.dom.IMG.naturalHeight < 800)
+            if (targetMeta.isHd(slices.hover.target) !== false) return false;
+            if (slices.dom.image.naturalWidth < 800 && slices.dom.image.naturalHeight < 800)
                 return false;
-            const ratio = slices.dom.IMG.naturalWidth / slices.dom.IMG.naturalHeight;
+            const ratio = slices.dom.image.naturalWidth / slices.dom.image.naturalHeight;
             if ((ratio < 1 ? 1 / ratio : ratio) < (cfg.hz.hiResOnFZ ?? 0)) return false;
             show("load");
             galleryMethods.hiResToggle();

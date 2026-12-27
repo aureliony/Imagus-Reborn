@@ -8,8 +8,8 @@ export interface GrantRecord {
     url?: string;
 }
 
-const rgxNewLine = /[\r\n]+/;
-const rgxGrant = /^(?:(;.+)|([!~]{1,2}):(.+))/;
+const NEWLINE_RE = /[\r\n]+/;
+const GRANT_RE = /^(?:(;.+)|([!~]{1,2}):(.+))/;
 
 /**
  * Pure serialization/parsing helpers for options textareas (zero DOM/chrome dependencies).
@@ -26,10 +26,10 @@ export function formatGrantEntries(entries: GrantRecord[]): string {
 
 export function parseGrantEntries(text: string): GrantRecord[] {
     if (text === "") return [];
-    const lines = text.trim().split(rgxNewLine);
+    const lines = text.trim().split(NEWLINE_RE);
     const parsed: GrantRecord[] = [];
     for (let index = 0; index < lines.length; ++index) {
-        const match = rgxGrant.exec(lines[index].trim());
+        const match = GRANT_RE.exec(lines[index].trim());
         if (!match) continue;
         if (match[1]) {
             const txt = match[1].trim();

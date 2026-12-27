@@ -46,9 +46,9 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
 
     const received: Array<{ cmd: string; params: { url: string[] }; return_url: boolean }> = [];
     const slices = {
-        dom: { HLP: null },
+        dom: { helperLink: null },
         hover: { resolving: [] },
-        popup: { state: 0, fireHide: false, hideTime: 0 }
+        popup: { state: 0, hidePending: false, hideTime: 0 }
     };
     const resolver = createResolverMethods(
         slices as never,
@@ -90,13 +90,13 @@ test("isVideo() returns false when uninitialized or deinited", async () => {
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
 
     const slices: {
-        dom: { CNT: unknown; VID: unknown; VIDEOJS: unknown };
+        dom: { media: unknown; video: unknown; videojs: unknown };
         hover: Record<string, unknown>;
         input: Record<string, unknown>;
         media: Record<string, unknown>;
         popup: Record<string, unknown>;
     } = {
-        dom: { CNT: undefined, VID: undefined, VIDEOJS: undefined },
+        dom: { media: undefined, video: undefined, videojs: undefined },
         hover: {},
         input: {},
         media: {},
@@ -122,11 +122,11 @@ test("isVideo() returns false when uninitialized or deinited", async () => {
     );
 
     assert.equal(methods.isVideo(), false);
-    slices.dom.CNT = slices.dom.VID = slices.dom.VIDEOJS = null;
+    slices.dom.media = slices.dom.video = slices.dom.videojs = null;
     assert.equal(methods.isVideo(), false);
 
     const vidEl = {};
-    slices.dom.CNT = slices.dom.VID = vidEl;
+    slices.dom.media = slices.dom.video = vidEl;
     assert.equal(methods.isVideo(), true);
 });
 
@@ -137,7 +137,7 @@ test("onContextMenu() does not throw when viewer.DIV is null", async () => {
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
 
     const slices = {
-        dom: { DIV: null, ROOT: null },
+        dom: { popup: null, root: null },
         hover: {},
         input: {},
         media: {},
@@ -182,15 +182,15 @@ test("openVideojs() retries after being deinited during injectJs", async () => {
     let resolveFirst!: () => void;
     let injectCalls = 0;
     const slices: {
-        dom: { VID: unknown; VIDEOJS: unknown; DIV: unknown; CNT: unknown };
+        dom: { video: unknown; videojs: unknown; popup: unknown; media: unknown };
         hover: Record<string, unknown>;
         media: Record<string, unknown>;
     } = {
         dom: {
-            VID: { style: { display: "" } },
-            VIDEOJS: null,
-            DIV: { curdeg: 0 },
-            CNT: null
+            video: { style: { display: "" } },
+            videojs: null,
+            popup: { rotationDeg: 0 },
+            media: null
         },
         hover: {},
         media: {}
@@ -214,14 +214,14 @@ test("openVideojs() retries after being deinited during injectJs", async () => {
     const loadPromise = video.openVideojs("https://example.com/clip.mp4");
 
     // Simulate deinit before the first injectJs resolves
-    slices.dom.VID = null;
-    slices.dom.DIV = null;
+    slices.dom.video = null;
+    slices.dom.popup = null;
     resolveFirst();
     await loadPromise;
 
     // A subsequent openVideojs() must be able to retry loading instead of staying wedged
-    slices.dom.VID = { style: { display: "" } };
-    slices.dom.DIV = { curdeg: 0 };
+    slices.dom.video = { style: { display: "" } };
+    slices.dom.popup = { rotationDeg: 0 };
     video.openVideojs("https://example.com/retry.mp4");
     assert.equal(injectCalls, 2);
 });
@@ -244,12 +244,12 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
         popup: { anim: Record<string, unknown> };
     } = {
         dom: {
-            DIV: mkEl(),
-            CNT: mkEl(),
-            IMG: mkEl(),
-            VID: mkEl(),
-            LDR: mkEl(),
-            CUR: mkEl()
+            popup: mkEl(),
+            media: mkEl(),
+            image: mkEl(),
+            video: mkEl(),
+            loader: mkEl(),
+            cursorIndicator: mkEl()
         },
         hover: {},
         input: {},
@@ -308,34 +308,34 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
     const box = { style: { left: "10px", top: "20px", width: "100px", height: "100px" } };
     const slices: {
         dom: Record<string, unknown>;
-        hover: { TRG: unknown };
+        hover: { target: unknown };
         input: Record<string, unknown>;
         media: Record<string, unknown>;
         popup: {
             state: number;
-            fullZm: number;
+            fullZoom: number;
             x: number;
             y: number;
-            DBOX: Record<string, number> | undefined;
-            wh: { ldrW: number; ldrH: number };
+            boxMetrics: Record<string, number> | undefined;
+            loaderSize: { loaderWidth: number; loaderHeight: number };
         };
     } = {
         dom: {
-            ROOT: { shadowRoot: { elementsFromPoint: () => [] } },
-            DIV: box,
-            BOX: box,
-            CNT: { naturalWidth: 100, naturalHeight: 100 }
+            root: { shadowRoot: { elementsFromPoint: () => [] } },
+            popup: box,
+            box: box,
+            media: { naturalWidth: 100, naturalHeight: 100 }
         },
-        hover: { TRG: {} },
+        hover: { target: {} },
         input: {},
         media: {},
         popup: {
             state: 4,
-            fullZm: 3,
+            fullZoom: 3,
             x: 50,
             y: 50,
-            DBOX: undefined,
-            wh: { ldrW: 32, ldrH: 32 }
+            boxMetrics: undefined,
+            loaderSize: { loaderWidth: 32, loaderHeight: 32 }
         }
     };
     const { methods } = createEventController(
@@ -370,21 +370,28 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
 
     // Missing DBOX must not throw
     assert.doesNotThrow(() => {
-        methods.m_move({ target: {}, clientX: 0, clientY: 100 } as never);
+        methods.onMouseMove({ target: {}, clientX: 0, clientY: 100 } as never);
     });
 
     // With DBOX populated, clientX === 0 must pan instead of returning early
     slices.popup.x = 50;
     slices.popup.y = 50;
-    slices.popup.DBOX = { wpb: 0, hpb: 0, wm: 0, hm: 0, ml: 0, mt: 0 };
-    methods.m_move({ target: {}, clientX: 0, clientY: 100 } as never);
+    slices.popup.boxMetrics = {
+        paddingBorderX: 0,
+        paddingBorderY: 0,
+        marginX: 0,
+        marginY: 0,
+        marginLeft: 0,
+        marginTop: 0
+    };
+    methods.onMouseMove({ target: {}, clientX: 0, clientY: 100 } as never);
     assert.equal(box.style.left, "-40px");
 
     // Genuine keydown (no clientX) still calls preventDefault and returns early
     let prevented = false;
     slices.popup.x = 50;
     box.style.left = "10px";
-    methods.m_move({
+    methods.onMouseMove({
         target: {},
         preventDefault: () => {
             prevented = true;
@@ -401,11 +408,18 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
             ...slices,
             popup: {
                 state: 4,
-                fullZm: 2,
+                fullZoom: 2,
                 x: 640,
                 y: 360,
-                DBOX: { wpb: 0, hpb: 0, wm: 0, hm: 0, ml: 0, mt: 0 },
-                wh: { ldrW: 32, ldrH: 32 }
+                boxMetrics: {
+                    paddingBorderX: 0,
+                    paddingBorderY: 0,
+                    marginX: 0,
+                    marginY: 0,
+                    marginLeft: 0,
+                    marginTop: 0
+                },
+                loaderSize: { loaderWidth: 32, loaderHeight: 32 }
             }
         } as never,
         {
@@ -441,7 +455,7 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
             checkIMG: () => null
         } as never
     );
-    fzMethods.m_move([true, null, 400, 300] as never, false);
+    fzMethods.onMouseMove([true, null, 400, 300] as never, false);
     assert.equal(box.style.width, "400px");
     assert.equal(box.style.height, "300px");
     assert.deepEqual(captions, [[null, 400, 300]]);
@@ -449,7 +463,7 @@ test("m_move() does not treat clientX === 0 as a keydown event and guards missin
     // fullZm === 2 delta pan [dx, dy] shifts left/top
     box.style.left = "100px";
     box.style.top = "50px";
-    fzMethods.m_move([15, -10] as never);
+    fzMethods.onMouseMove([15, -10] as never);
     assert.equal(box.style.left, "115px");
     assert.equal(box.style.top, "40px");
 });

@@ -15,10 +15,10 @@ import type {
 
 export function createCaptionMethods(
     slices: {
-        dom: Pick<DomRefs, "CAP" | "CAP_TIME" | "CNT" | "DIV" | "IMG" | "VIDEOJS">;
-        hover: Pick<HoverState, "TRG" | "domParser" | "pileflicker">;
-        media: Pick<MediaPlaybackState, "PLAYER">;
-        popup: Pick<PopupState, "DBOX" | "anim" | "galleryState" | "palette">;
+        dom: Pick<DomRefs, "caption" | "captionTime" | "media" | "popup" | "image" | "videojs">;
+        hover: Pick<HoverState, "target" | "domParser" | "pileFlickerTimer">;
+        media: Pick<MediaPlaybackState, "player">;
+        popup: Pick<PopupState, "boxMetrics" | "anim" | "galleryState" | "palette">;
     },
     _win: Window,
     doc: Document,
@@ -38,9 +38,9 @@ export function createCaptionMethods(
 ) {
     const captionMethods = {
         createCAP: function () {
-            if (slices.dom.CAP) return;
+            if (slices.dom.caption) return;
             const cap = doc.createElement("div") as MediaElement;
-            slices.dom.CAP = cap;
+            slices.dom.caption = cap;
             cap.id = "imagus-caption";
             buildNodes(cap, [
                 { tag: "b", attrs: { style: "display: none;" } },
@@ -58,7 +58,7 @@ export function createCaptionMethods(
                     }
                 }
             ]);
-            slices.dom.CAP_TIME = cap.children[2] as HTMLElement;
+            slices.dom.captionTime = cap.children[2] as HTMLElement;
             let el = cap.firstElementChild as HTMLElement | null;
             while (el) {
                 targetMeta.markPopupNode(el);
@@ -74,8 +74,14 @@ export function createCaptionMethods(
             cap.style.cssText = `white-space: ${cfg.hz.capWrapByDef ? "pre-line" : "nowrap"};`;
             const pos: "bottom" | "top" = cfg.hz.capPos ? "bottom" : "top";
             const capShift = cfg.hz.capOver ? 0 : -18;
-            const dboxPad = slices.popup.DBOX?.[pos[0] + "p"] ?? 0;
-            const dboxBorder = slices.popup.DBOX?.[pos[0] + "bm"] ?? 0;
+            const dboxPad =
+                (pos === "top"
+                    ? slices.popup.boxMetrics?.paddingTop
+                    : slices.popup.boxMetrics?.paddingBottom) ?? 0;
+            const dboxBorder =
+                (pos === "top"
+                    ? slices.popup.boxMetrics?.topInset
+                    : slices.popup.boxMetrics?.bottomInset) ?? 0;
             cap.overhead = Math.max(capShift, Math.min(0, dboxPad + capShift));
             cap.style[pos] = cap.overhead + "px";
             cap.overhead = Math.max(0, -cap.overhead - dboxBorder);
@@ -83,7 +89,7 @@ export function createCaptionMethods(
             cap.classList.toggle("bottom", cfg.hz.capPos === 1);
             cap.classList.toggle("outside", !cfg.hz.capOver);
             cap.classList.toggle("light", cfg.hz.capStyle === 1);
-            slices.dom.DIV?.appendChild(cap);
+            slices.dom.popup?.appendChild(cap);
         },
 
         prepareCaption: function (trg: HTMLElement, caption?: unknown) {
@@ -114,31 +120,31 @@ export function createCaptionMethods(
         },
 
         getCapHeight() {
-            return slices.dom.CAP?.overhead &&
+            return slices.dom.caption?.overhead &&
                 !popupRotation() &&
-                slices.dom.CAP.state !== 0 &&
-                (slices.dom.CAP.state === 2 ||
-                    (targetMeta.getCaption(slices.hover.TRG) && cfg.hz.capText) ||
-                    targetMeta.getAlbumId(slices.hover.TRG) ||
+                slices.dom.caption.state !== 0 &&
+                (slices.dom.caption.state === 2 ||
+                    (targetMeta.getCaption(slices.hover.target) && cfg.hz.capText) ||
+                    targetMeta.getAlbumId(slices.hover.target) ||
                     cfg.hz.capWH)
-                ? slices.dom.CAP.overhead
+                ? slices.dom.caption.overhead
                 : 0;
         },
 
         flash_caption: function () {
-            slices.hover.pileflicker = 0;
+            slices.hover.pileFlickerTimer = 0;
             timers.setInterval("pile_flash", captionMethods.flick_caption, 150);
         },
 
         flick_caption: function () {
-            const count = slices.hover.pileflicker ?? 0;
-            slices.hover.pileflicker = count + 1;
+            const count = slices.hover.pileFlickerTimer ?? 0;
+            slices.hover.pileFlickerTimer = count + 1;
             if (count >= (cfg.hz.capFlashCount ?? 0) * 2) {
-                slices.hover.pileflicker = null;
+                slices.hover.pileFlickerTimer = null;
                 timers.clear("pile_flash");
                 return;
             }
-            const first = slices.dom.CAP?.firstChild as HTMLElement | null;
+            const first = slices.dom.caption?.firstChild as HTMLElement | null;
             if (!first) return;
             first.style.backgroundColor =
                 first.style.backgroundColor === slices.popup.palette.pile_bg
@@ -147,27 +153,27 @@ export function createCaptionMethods(
         },
 
         hideCaption: function ({ resetBadge = false, resetTime = false } = {}) {
-            if (!slices.dom.CAP) return;
-            slices.dom.CAP.style.display = "none";
-            if (resetBadge && slices.dom.CAP.children?.[0]) {
-                (slices.dom.CAP.children[0] as HTMLElement).style.display = "none";
+            if (!slices.dom.caption) return;
+            slices.dom.caption.style.display = "none";
+            if (resetBadge && slices.dom.caption.children?.[0]) {
+                (slices.dom.caption.children[0] as HTMLElement).style.display = "none";
             }
-            if (resetTime && slices.dom.CAP_TIME) {
-                slices.dom.CAP_TIME.style.display = "none";
+            if (resetTime && slices.dom.captionTime) {
+                slices.dom.captionTime.style.display = "none";
             }
         },
 
         toggleCaptionWrap: function () {
-            if (slices.dom.CAP) {
-                slices.dom.CAP.style.whiteSpace =
-                    slices.dom.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
+            if (slices.dom.caption) {
+                slices.dom.caption.style.whiteSpace =
+                    slices.dom.caption.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
             }
         },
 
         cycleCaptionState: function () {
-            if (!slices.dom.CAP) return false;
+            if (!slices.dom.caption) return false;
             let captionState: number;
-            switch (slices.dom.CAP.state) {
+            switch (slices.dom.caption.state) {
                 case 0:
                     captionState = cfg.hz.capWH || cfg.hz.capText ? 1 : 2;
                     break;
@@ -177,7 +183,7 @@ export function createCaptionMethods(
                 default:
                     captionState = cfg.hz.capWH && cfg.hz.capText ? 0 : 2;
             }
-            slices.dom.CAP.state = captionState;
+            slices.dom.caption.state = captionState;
             captionMethods.hideCaption();
             captionMethods.updateCaption();
             show();
@@ -185,13 +191,13 @@ export function createCaptionMethods(
         },
 
         updateCaption: function (event?: Event | null, _width?: number, height?: number) {
-            const cap = slices.dom.CAP;
-            if (!cap || cap.state === 0 || !slices.hover.TRG) return;
+            const cap = slices.dom.caption;
+            if (!cap || cap.state === 0 || !slices.hover.target) return;
 
             if (event?.type === "timeupdate" || event?.type === "loadedmetadata") {
                 // display video remaining time
-                const player = slices.media.PLAYER;
-                if (player?.duration() && slices.dom.CAP_TIME) {
+                const player = slices.media.player;
+                if (player?.duration() && slices.dom.captionTime) {
                     const remain = Math.max(
                         0,
                         Math.floor(player.duration() - player.currentTime())
@@ -202,15 +208,15 @@ export function createCaptionMethods(
                     ) {
                         player._remain = remain;
                         const text = `[-${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}]`;
-                        slices.dom.CAP_TIME.textContent = text;
-                        slices.dom.CAP_TIME.style.display = "inline-block";
+                        slices.dom.captionTime.textContent = text;
+                        slices.dom.captionTime.style.display = "inline-block";
                     }
                 }
                 return;
             }
 
             const firstChild = cap.firstChild as HTMLElement | null;
-            const albumId = targetMeta.getAlbumId(slices.hover.TRG);
+            const albumId = targetMeta.getAlbumId(slices.hover.target);
             if (albumId && firstChild) {
                 const album = cache.getAlbum(albumId);
                 if (firstChild.style.display === "none" && album && album[2]) {
@@ -228,22 +234,23 @@ export function createCaptionMethods(
                 }
             }
             const whEl = cap.children[1] as HTMLElement | undefined;
-            if (slices.dom.CNT && whEl) {
+            if (slices.dom.media && whEl) {
                 if (cfg.hz.capWH || cap.state === 2) {
                     whEl.style.display = "inline-block";
                     whEl.style.color =
                         slices.popup.palette[
-                            targetMeta.isHd(slices.hover.TRG) === false ? "wh_fg_hd" : "wh_fg"
+                            targetMeta.isHd(slices.hover.target) === false ? "wh_fg_hd" : "wh_fg"
                         ];
                     // a turned video's player takes the turned shape, but the caption gives the video's own size
-                    const size = (slices.dom.CNT === slices.dom.VIDEOJS &&
-                        slices.dom.VIDEOJS?.videoSize) || [
-                        slices.dom.CNT.naturalWidth,
-                        slices.dom.CNT.naturalHeight
+                    const size = (slices.dom.media === slices.dom.videojs &&
+                        slices.dom.videojs?.videoSize) || [
+                        slices.dom.media.naturalWidth,
+                        slices.dom.media.naturalHeight
                     ];
                     whEl.textContent = size.join("×");
                     const scale = Math.round(
-                        ((height || slices.dom.CNT.offsetHeight) / slices.dom.CNT.naturalHeight) *
+                        ((height || slices.dom.media.offsetHeight) /
+                            slices.dom.media.naturalHeight) *
                             100
                     );
                     if (scale !== 100 && Number.isFinite(scale) && slices.popup.galleryState < 2) {
@@ -255,7 +262,7 @@ export function createCaptionMethods(
             const textEl = cap.lastChild as HTMLElement | null;
             if (textEl) {
                 if (cfg.hz.capText || cap.state === 2) {
-                    textEl.textContent = targetMeta.getCaption(slices.hover.TRG) || "";
+                    textEl.textContent = targetMeta.getCaption(slices.hover.target) || "";
                     textEl.style.display = "inline";
                 } else textEl.style.display = "none";
             }

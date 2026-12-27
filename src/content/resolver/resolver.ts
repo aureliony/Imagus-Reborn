@@ -1,7 +1,7 @@
 "use strict";
 
 import { cfg, sendCommandToListener } from "../../common/app.ts";
-import { rgxHash, rgxIsSVG, shouldResetForStyleChange } from "../runtime/utils.ts";
+import { HASH_RE, SVG_RE, shouldResetForStyleChange } from "../runtime/utils.ts";
 import {
     decodeIfEnabled,
     dedupeResolvedUrls,
@@ -89,7 +89,7 @@ export function createResolverMethods(
                 win,
                 getTopWinSize,
                 normalizeURL: resolverMethods.normalizeURL,
-                rgxHTTPs: slices.hover.rgxHTTPs
+                httpsRe: slices.hover.httpsRe
             });
         },
 
@@ -211,7 +211,7 @@ export function createResolverMethods(
                 typeof (existingRemaining as { URL?: unknown }).URL !== "string"
             )
                 return false;
-            URL = URL.replace(rgxHash, "");
+            URL = URL.replace(HASH_RE, "");
             if (cache.hasAlbum(URL)) {
                 targetMeta.setAlbumId(trg, URL);
                 const album = cache.getAlbum(URL)!;
@@ -253,12 +253,12 @@ export function createResolverMethods(
                 } else delete rule.skip_resolve;
             if (
                 !cfg.hz.waitHide &&
-                ((slices.popup.fireHide && slices.popup.state > 2) ||
+                ((slices.popup.hidePending && slices.popup.state > 2) ||
                     slices.popup.state === 2 ||
                     (slices.popup.hideTime && Date.now() - slices.popup.hideTime < 200))
             )
                 nowait = true;
-            if (!slices.hover.resolve_delay) timers.clear("resolver");
+            if (!slices.hover.resolveDelay) timers.clear("resolver");
             targetMeta.setRemainingSources(trg, { URL: URL, params: params });
             timers.setTimeout(
                 "resolver",
@@ -270,7 +270,7 @@ export function createResolverMethods(
                         id: slices.hover.resolving.push(trg) - 1
                     });
                 },
-                slices.hover.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay ?? 0))
+                slices.hover.resolveDelay || (nowait ? 50 : Math.max(50, cfg.hz.delay ?? 0))
             );
             return null;
         },
@@ -347,7 +347,8 @@ export function createResolverMethods(
                                 )
                                     imgs = resolverMethods.getImages(el);
                             }
-                            if (slices.hover.TRG) targetMeta.setMediaElement(slices.hover.TRG, el);
+                            if (slices.hover.target)
+                                targetMeta.setMediaElement(slices.hover.target, el);
                             break;
                         }
                     }
@@ -369,7 +370,7 @@ export function createResolverMethods(
                     }
                     n.href = resolverMethods.normalizeURL(n.href ?? "");
                 }
-                const urlStr = (n.href ?? "").replace(slices.hover.rgxHTTPs, "");
+                const urlStr = (n.href ?? "").replace(slices.hover.httpsRe, "");
                 URL = urlStr;
                 if (
                     imgs &&
@@ -419,8 +420,8 @@ export function createResolverMethods(
 
                     if (rule.res && (!tmp_el || (!rule.to && rule.url))) {
                         if (
-                            win.location.href.replace(rgxHash, "") ===
-                            (n.href ?? "").replace(rgxHash, "")
+                            win.location.href.replace(HASH_RE, "") ===
+                            (n.href ?? "").replace(HASH_RE, "")
                         )
                             break;
                         if (resolverMethods.toFunction(rule, "url", true) === false) return 1;
@@ -609,7 +610,7 @@ export function createResolverMethods(
                     if (ret === (trg.currentSrc || trg.src) && (!n || !n.href || n !== trg))
                         use_img = ret = false;
                     else if (typeof use_img === "number") use_img = 3;
-                if (rgxIsSVG.test(trg.currentSrc || trg.src || "")) break imgFallbackCheck;
+                if (SVG_RE.test(trg.currentSrc || trg.src || "")) break imgFallbackCheck;
                 const bestSrc = findBestSrcsetCandidate(trg, resolverMethods.normalizeURL);
                 let chosenSrc: string | null = null;
                 if (bestSrc.src && isEnlargeable(trg, bestSrc)) chosenSrc = bestSrc.src;

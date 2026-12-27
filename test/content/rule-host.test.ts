@@ -14,17 +14,17 @@ function makeViewer() {
     const calls: unknown[][] = [];
     const slices = {
         dom: {
-            CNT: { tag: "IMG" } as unknown as HTMLElement,
-            DIV: { id: "imagus-popup" } as unknown as HTMLElement,
-            IMG: { tag: "IMG" } as unknown as HTMLElement,
-            VID: { tag: "VIDEO" } as unknown as HTMLElement
+            media: { tag: "IMG" } as unknown as HTMLElement,
+            popup: { id: "imagus-popup" } as unknown as HTMLElement,
+            image: { tag: "IMG" } as unknown as HTMLElement,
+            video: { tag: "VIDEO" } as unknown as HTMLElement
         },
         hover: {
             node: null as HTMLElement | null,
-            TRG: null as HTMLElement | null
+            target: null as HTMLElement | null
         },
         media: {
-            EXTENSION: undefined as Record<string, unknown> | undefined
+            extension: undefined as Record<string, unknown> | undefined
         },
         cache: createMediaCache()
     };
@@ -53,14 +53,14 @@ test("createRuleHost proxies verified sieve contract properties and methods", ()
     host.node = el;
     host.TRG = el;
     assert.equal(slices.hover.node, el);
-    assert.equal(slices.hover.TRG, el);
-    assert.equal(host.CNT, slices.dom.CNT);
-    assert.equal(host.DIV, slices.dom.DIV);
-    assert.equal(host.IMG, slices.dom.IMG);
-    assert.equal(host.VID, slices.dom.VID);
+    assert.equal(slices.hover.target, el);
+    assert.equal(host.CNT, slices.dom.media);
+    assert.equal(host.DIV, slices.dom.popup);
+    assert.equal(host.IMG, slices.dom.image);
+    assert.equal(host.VID, slices.dom.video);
 
     (host.VID as unknown as Record<string, unknown>).filename = "clip.mp4";
-    assert.equal(slices.dom.VID?.filename, "clip.mp4");
+    assert.equal(slices.dom.video?.filename, "clip.mp4");
 
     (host.createCAP as () => void)();
     (host.stack as Record<string, unknown>)["album-1"] = [1, ["https://example.com/1.jpg"]];
@@ -104,7 +104,7 @@ test("createRuleHost supports monkey-patching find and restoring via resetExtens
     host.EXTENSION = { active: true };
     resetExtension();
 
-    assert.equal(slices.media.EXTENSION, undefined);
+    assert.equal(slices.media.extension, undefined);
     assert.equal(host.find_original, undefined);
     assert.equal((host.find as (x: unknown) => unknown)("d"), "original-find");
 });

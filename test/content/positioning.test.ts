@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computePopupLayout, computeLoaderLayout } from "../../src/content/media/positioning.ts";
 
-const baseDbox = { wm: 0, hm: 0, wpb: 0, hpb: 0 };
+const baseDbox = { marginX: 0, marginY: 0, paddingBorderX: 0, paddingBorderY: 0 };
 
 test("computePopupLayout centers popup on placement 2 and clamps to viewport", () => {
     const res = computePopupLayout({
@@ -85,8 +85,8 @@ test("computeLoaderLayout places loader to right of cursor when x < winW/2", () 
         y: 100,
         winW: 1000,
         winH: 800,
-        ldrW: 38,
-        ldrH: 38,
+        loaderWidth: 38,
+        loaderHeight: 38,
         placement: 0
     });
     assert.deepEqual(res, { left: 113, top: 113 });
@@ -98,8 +98,8 @@ test("computeLoaderLayout uses minPopupDistance when placement is 1", () => {
         y: 100,
         winW: 1000,
         winH: 800,
-        ldrW: 38,
-        ldrH: 38,
+        loaderWidth: 38,
+        loaderHeight: 38,
         placement: 1,
         minPopupDistance: 25
     });

@@ -232,9 +232,9 @@ export function normalizeLegacyFindTarget(target: unknown): unknown {
  */
 export function createRuleHost(
     slices: {
-        dom: Pick<DomRefs, "CNT" | "DIV" | "IMG" | "VID">;
-        hover: Pick<HoverState, "TRG" | "node">;
-        media: Pick<MediaPlaybackState, "EXTENSION">;
+        dom: Pick<DomRefs, "media" | "popup" | "image" | "video">;
+        hover: Pick<HoverState, "target" | "node">;
+        media: Pick<MediaPlaybackState, "extension">;
         cache: MediaCache;
     },
     actions: {
@@ -260,28 +260,28 @@ export function createRuleHost(
             slices.hover.node = v;
         },
         get TRG() {
-            return slices.hover.TRG;
+            return slices.hover.target;
         },
         set TRG(v: HTMLElement | null) {
-            slices.hover.TRG = v;
+            slices.hover.target = v;
         },
         get CNT() {
-            return slices.dom.CNT;
+            return slices.dom.media;
         },
         get DIV() {
-            return slices.dom.DIV;
+            return slices.dom.popup;
         },
         get IMG() {
-            return slices.dom.IMG;
+            return slices.dom.image;
         },
         get VID() {
-            return slices.dom.VID;
+            return slices.dom.video;
         },
         get EXTENSION() {
-            return slices.media.EXTENSION;
+            return slices.media.extension;
         },
-        set EXTENSION(v: MediaPlaybackState["EXTENSION"]) {
-            slices.media.EXTENSION = v;
+        set EXTENSION(v: MediaPlaybackState["extension"]) {
+            slices.media.extension = v;
         },
         stack: slices.cache.asLegacyStack(),
         find: (target?: unknown, ...rest: unknown[]) =>
@@ -336,7 +336,7 @@ export function createRuleHost(
     });
 
     function resetExtension() {
-        slices.media.EXTENSION = undefined;
+        slices.media.extension = undefined;
         overrides.clear();
     }
 

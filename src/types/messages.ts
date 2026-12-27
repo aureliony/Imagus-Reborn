@@ -47,7 +47,7 @@ export interface ToFrameMessage {
     frameId?: number;
     reset?: boolean;
     state?: number;
-    fullZm?: boolean | number;
+    fullZoom?: boolean | number;
 }
 
 export type BackgroundRequest =

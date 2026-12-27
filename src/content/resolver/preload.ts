@@ -1,7 +1,7 @@
 "use strict";
 
 import { cfg } from "../../common/app.ts";
-import { rgxIsSVG } from "../runtime/utils.ts";
+import { SVG_RE } from "../runtime/utils.ts";
 import { targetMeta } from "./rule-host.ts";
 import type { HoverState, PopupState, TimerRegistry } from "../../types/viewer.ts";
 
@@ -13,7 +13,7 @@ const PRELOAD_SELECTOR = 'img[src], :not(img)[style*="background-image"], a[href
 export function createPreloadMethods(
     slices: {
         popup: Pick<PopupState, "state">;
-        hover: Pick<HoverState, "preloading" | "resolve_delay">;
+        hover: Pick<HoverState, "preloading" | "resolveDelay">;
     },
     doc: Document,
     {
@@ -61,7 +61,7 @@ export function createPreloadMethods(
             if (next !== undefined) this.src = next.replace(/^#/, "");
             if (!urls?.length) this.onerror = null;
         };
-        slices.hover.resolve_delay = 200;
+        slices.hover.resolveDelay = 200;
         while ((node = slices.hover.preloading?.shift())) {
             if (
                 (node.nodeName.toUpperCase() === "A" && node.childElementCount) ||
@@ -85,13 +85,12 @@ export function createPreloadMethods(
                     if (!urls.length) continue;
                     img.onerror = onImgError;
                     img.onerror(new Event("error"));
-                } else if (typeof src === "string" && !rgxIsSVG.test(src))
-                    new ImageCtor().src = src;
+                } else if (typeof src === "string" && !SVG_RE.test(src)) new ImageCtor().src = src;
                 break;
             }
             if (src === null || processAmount-- < 1) break;
         }
-        slices.hover.resolve_delay = 0;
+        slices.hover.resolveDelay = 0;
         if (slices.hover.preloading?.length) timers.setTimeout("preload", processQueue, 300);
         else timers.clear("preload");
     }

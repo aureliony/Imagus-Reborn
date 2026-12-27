@@ -13,9 +13,9 @@ import type { DomRefs, MediaPlaybackState, PopupState } from "../../types/viewer
  */
 export function createExtensionUi(
     slices: {
-        dom: Pick<DomRefs, "DIV" | "ROOT">;
-        media: Pick<MediaPlaybackState, "EXTENSION">;
-        popup: Pick<PopupState, "fullZm">;
+        dom: Pick<DomRefs, "popup" | "root">;
+        media: Pick<MediaPlaybackState, "extension">;
+        popup: Pick<PopupState, "fullZoom">;
     },
     win: Window,
     doc: Document
@@ -26,7 +26,7 @@ export function createExtensionUi(
     let activeKey = "";
 
     function ensureContainer(): HTMLElement | null {
-        const div = slices.dom.DIV;
+        const div = slices.dom.popup;
         if (!div) return null;
         if (container && container.parentNode === div) return container;
 
@@ -57,13 +57,13 @@ export function createExtensionUi(
         if (styleEl) {
             styleEl.textContent = "";
         }
-        slices.dom.DIV?.style.setProperty("--sbar-translate", "");
-        slices.media.EXTENSION = undefined;
+        slices.dom.popup?.style.setProperty("--sbar-translate", "");
+        slices.media.extension = undefined;
         activeKey = "";
     }
 
     function positionSidebar() {
-        if (!container || !slices.dom.DIV || !container.classList.contains("imagus-sidebar")) {
+        if (!container || !slices.dom.popup || !container.classList.contains("imagus-sidebar")) {
             return;
         }
         const rect = container.getBoundingClientRect();
@@ -80,7 +80,7 @@ export function createExtensionUi(
                 : rect.bottom > win.innerHeight
                   ? win.innerHeight - rect.bottom
                   : 0;
-        slices.dom.DIV.style.setProperty(
+        slices.dom.popup.style.setProperty(
             "--sbar-translate",
             `${Math.round(tfX)}px ${Math.round(tfY)}px`
         );
@@ -98,7 +98,7 @@ export function createExtensionUi(
             ext.banner?.url ?? "",
             ext.banner?.text ?? ""
         ]);
-        if (nextKey === activeKey && container?.parentNode === slices.dom.DIV) {
+        if (nextKey === activeKey && container?.parentNode === slices.dom.popup) {
             positionSidebar();
             return;
         }
@@ -136,9 +136,9 @@ export function createExtensionUi(
                 },
                 true
             );
-            slices.dom.ROOT?.shadowRoot?.appendChild(control);
+            slices.dom.root?.shadowRoot?.appendChild(control);
             iframeControl = control;
-            slices.media.EXTENSION = { IFRAME: iframe };
+            slices.media.extension = { iframe: iframe };
         } else if (ext.sidebar !== undefined) {
             el.className = "imagus-sidebar";
             el.style.display = "block";
@@ -149,7 +149,7 @@ export function createExtensionUi(
             }
             el.appendChild(fragment);
             el.scrollTop = 0;
-            slices.media.EXTENSION = {};
+            slices.media.extension = {};
             positionSidebar();
         } else if (ext.banner) {
             el.className = "imagus-banner";
@@ -168,7 +168,7 @@ export function createExtensionUi(
             });
             link.appendChild(textSpan);
             el.appendChild(link);
-            slices.media.EXTENSION = {};
+            slices.media.extension = {};
         }
     }
 

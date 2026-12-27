@@ -26,13 +26,13 @@ test("updateCaption reads natural dimensions for SVG media", async () => {
     const cnt = { naturalWidth: 320, naturalHeight: 240, offsetHeight: 240 };
     const slices = {
         dom: {
-            CAP: cap,
-            CNT: cnt,
-            IMG: { src: "https://example.com/missing.svg" },
-            VIDEOJS: {}
+            caption: cap,
+            media: cnt,
+            image: { src: "https://example.com/missing.svg" },
+            videojs: {}
         },
         hover: {
-            TRG: { IMGS_SVG: true }
+            target: { IMGS_SVG: true }
         },
         media: {},
         popup: {
@@ -67,7 +67,12 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
         show: () => {}
     };
 
-    const nullSlices = { dom: { CAP: null, CAP_TIME: null }, hover: {}, media: {}, popup: {} };
+    const nullSlices = {
+        dom: { caption: null, captionTime: null },
+        hover: {},
+        media: {},
+        popup: {}
+    };
     const nullMethods = createCaptionMethods(
         nullSlices as never,
         {} as never,
@@ -83,7 +88,7 @@ test("hideCaption, toggleCaptionWrap, and cycleCaptionState handle null and acti
     const cap = { state: 1, style: { display: "block", whiteSpace: "nowrap" }, children: [badge] };
     const capTime = { style: { display: "inline-block" } };
     const slices = {
-        dom: { CAP: cap, CAP_TIME: capTime },
+        dom: { caption: cap, captionTime: capTime },
         hover: {},
         media: {},
         popup: {}

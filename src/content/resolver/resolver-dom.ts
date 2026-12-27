@@ -98,12 +98,12 @@ export function extractElementImages(
         win,
         getTopWinSize,
         normalizeURL,
-        rgxHTTPs
+        httpsRe
     }: {
         win: Window & typeof globalThis;
         getTopWinSize: () => [number, number];
         normalizeURL: (url: string) => string;
-        rgxHTTPs: RegExp;
+        httpsRe: RegExp;
     }
 ): ExtractedImages | null {
     let el = initialEl;
@@ -176,7 +176,7 @@ export function extractElementImages(
         ) {
             imgs.imgSRC_o = null;
         }
-        if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(rgxHTTPs, "");
+        if (imgs.imgSRC_o) imgs.imgSRC = imgs.imgSRC_o.replace(httpsRe, "");
     }
     if (!isHTMLElement) return imgs.imgSRC ? imgs : null;
     imgs.imgBG_o = getBgUrl(el.style.backgroundImage);
@@ -199,7 +199,7 @@ export function extractElementImages(
     if (!bgMatches || bgMatches.length !== 1) return imgs.imgSRC ? imgs : null;
     const normalizedBg = normalizeURL(bgMatches[0]);
     imgs.imgBG_o = normalizedBg;
-    imgs.imgBG = normalizedBg.replace(rgxHTTPs, "");
+    imgs.imgBG = normalizedBg.replace(httpsRe, "");
     return imgs;
 }
 

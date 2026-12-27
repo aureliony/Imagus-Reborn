@@ -25,8 +25,8 @@ interface ShortcutMethodsDeps {
     enableUntilPageReload(): boolean;
     shortcutActions: Record<string, ShortcutActionHandler>;
     setCursorHint(e?: Event | null): void;
-    m_move(e?: Event | Array<number | boolean | null>): void;
-    m_over(e: { relatedTarget: HTMLElement | null }): void;
+    onMouseMove(e?: Event | Array<number | boolean | null>): void;
+    onMouseOver(e: { relatedTarget: HTMLElement | null }): void;
     mover(e: { target: HTMLElement }): void;
     load(src: unknown): void;
     isVideo(): boolean;
@@ -43,8 +43,8 @@ export function createShortcutMethods(
         enableUntilPageReload,
         shortcutActions,
         setCursorHint,
-        m_move,
-        m_over,
+        onMouseMove,
+        onMouseOver,
         mover,
         load,
         isVideo
@@ -57,7 +57,7 @@ export function createShortcutMethods(
         abortTransientListeners: function () {
             slices.input.tappedModifier = null;
             modifierTapScope.abort();
-            slices.input.keyup_freeze_on = false;
+            slices.input.freezeOnKeyUp = false;
             freezeScope.abort();
         },
         trackModifierTap: function (e: ShortcutEvent) {
@@ -108,7 +108,7 @@ export function createShortcutMethods(
         keyup_freeze: function (e?: ShortcutEvent) {
             if (!e || shortcut.key(e)[0] === cfg.hz.actTrigger) {
                 slices.input.freeze = !isDisabled();
-                slices.input.keyup_freeze_on = false;
+                slices.input.freezeOnKeyUp = false;
                 freezeScope.abort();
             }
         },
@@ -117,7 +117,7 @@ export function createShortcutMethods(
             if (!slices.input.pauseIsDown) return;
             if (shortcut.key(e)[0] !== slices.input.pauseKey) return;
 
-            const player = slices.media.PLAYER;
+            const player = slices.media.player;
             if (!player) {
                 slices.input.pauseIsDown = 0;
                 pauseScope.abort();
@@ -170,20 +170,20 @@ export function createShortcutMethods(
 
             if (shortcut.isModifier(e)) {
                 shortcutMethods.trackModifierTap(e);
-                if (slices.input.keyup_freeze_on || typeof slices.input.freeze === "number") return;
-                if (!e.repeat && slices.popup.fullZm && (e.shiftKey || e.altKey || e.ctrlKey))
-                    m_move(e as unknown as Event);
+                if (slices.input.freezeOnKeyUp || typeof slices.input.freeze === "number") return;
+                if (!e.repeat && slices.popup.fullZoom && (e.shiftKey || e.altKey || e.ctrlKey))
+                    onMouseMove(e as unknown as Event);
                 if (e.repeat || shortcut.key(e)[0] !== cfg.hz.actTrigger) return;
-                if (slices.popup.fireHide && slices.popup.state < 3)
-                    if (isDisabled()) m_over({ relatedTarget: slices.hover.TRG });
+                if (slices.popup.hidePending && slices.popup.state < 3)
+                    if (isDisabled()) onMouseOver({ relatedTarget: slices.hover.target });
                     else
                         load(
-                            slices.media.SRC === null
-                                ? targetMeta.getRemainingSources(slices.hover.TRG)
-                                : slices.media.SRC
+                            slices.media.source === null
+                                ? targetMeta.getRemainingSources(slices.hover.target)
+                                : slices.media.source
                         );
                 enableUntilPageReload();
-                slices.input.keyup_freeze_on = true;
+                slices.input.freezeOnKeyUp = true;
                 win.addEventListener(
                     "keyup",
                     (ev) => shortcutMethods.keyup_freeze(ev as KeyboardEvent),
@@ -195,13 +195,13 @@ export function createShortcutMethods(
             shortcutMethods.cancelModifierTap();
 
             if (!e.repeat) {
-                if (slices.input.keyup_freeze_on) shortcutMethods.keyup_freeze();
+                if (slices.input.freezeOnKeyUp) shortcutMethods.keyup_freeze();
             } else if (
                 slices.input.freeze === false &&
-                !slices.popup.fullZm &&
-                slices.hover.lastScrollTRG instanceof HTMLElement
+                !slices.popup.fullZoom &&
+                slices.hover.lastScrollTarget instanceof HTMLElement
             ) {
-                mover({ target: slices.hover.lastScrollTRG });
+                mover({ target: slices.hover.lastScrollTarget });
             }
 
             const chord = shortcut.chord(e);
@@ -213,13 +213,13 @@ export function createShortcutMethods(
 
         shortcutContext: function () {
             return {
-                pending: slices.popup.state < 3 && !!slices.popup.fireHide,
-                popup: slices.popup.state > 2 || !!slices.popup.LDR_msg,
+                pending: slices.popup.state < 3 && !!slices.popup.hidePending,
+                popup: slices.popup.state > 2 || !!slices.popup.loaderMessage,
                 visible: slices.popup.state === 4,
-                fullZm: !!slices.popup.fullZm,
-                album: !!targetMeta.getAlbumId(slices.hover.TRG),
+                fullZm: !!slices.popup.fullZoom,
+                album: !!targetMeta.getAlbumId(slices.hover.target),
                 video: isVideo(),
-                image: slices.dom.CNT === slices.dom.IMG,
+                image: slices.dom.media === slices.dom.image,
                 singleArrowSeek: !!cfg.hz.singleArrowTimeJumpInAlbum
             };
         },
@@ -247,7 +247,7 @@ export function createShortcutMethods(
                 });
                 return;
             }
-            if (!e.repeat && slices.input.keyup_freeze_on) shortcutMethods.keyup_freeze();
+            if (!e.repeat && slices.input.freezeOnKeyUp) shortcutMethods.keyup_freeze();
             if (!Keybindings.getAction(actionId)) return;
             if (!Keybindings.isActionActive(actionId, shortcutMethods.shortcutContext())) return;
             return shortcutActions[actionId](e);
@@ -285,7 +285,7 @@ interface ShortcutActionsDeps {
     isFullscreenVideo(): boolean;
     pauseScope: ListenerScope;
     onKeyupPause(e: Event): void;
-    m_over(e: { relatedTarget: HTMLElement | null }): void;
+    onMouseOver(e: { relatedTarget: HTMLElement | null }): void;
     preload(): void;
     reset(preventImmediateHover?: boolean): void;
     resize(mode?: string | number | false): void;
@@ -317,7 +317,7 @@ export function createShortcutActions(
         isFullscreenVideo,
         pauseScope,
         onKeyupPause,
-        m_over,
+        onMouseOver,
         preload,
         reset,
         resize,
@@ -328,8 +328,8 @@ export function createShortcutActions(
 ): Record<string, ShortcutActionHandler> {
     const shortcutActions: Record<string, ShortcutActionHandler> = {
         "popup.reset": function () {
-            if (slices.popup.state < 3 && slices.popup.fireHide) {
-                m_over({ relatedTarget: slices.hover.TRG });
+            if (slices.popup.state < 3 && slices.popup.hidePending) {
+                onMouseOver({ relatedTarget: slices.hover.target });
                 return;
             }
             // leave the key to the browser, so it can exit fullscreen
@@ -337,7 +337,7 @@ export function createShortcutActions(
             reset(true);
         },
         "media.playPause": function (e: ShortcutEvent) {
-            const player = slices.media.PLAYER;
+            const player = slices.media.player;
             if (!player) return;
             if (e.repeat) {
                 // held down: play at double speed until it's released (see keyup_pause)
@@ -384,14 +384,14 @@ export function createShortcutActions(
             hiResToggle({ shiftKey: true });
         },
         "view.fullZoom": function () {
-            if (slices.popup.fullZm) fzDisable();
+            if (slices.popup.fullZoom) fzDisable();
             else fzEnable({ shiftKey: false });
         },
         "view.fullZoomOtherMode": function () {
             fzEnable({ shiftKey: true });
         },
         "media.controls": function () {
-            if (slices.media.PLAYER) slices.media.PLAYER.controls(!slices.media.PLAYER.controls());
+            if (slices.media.player) slices.media.player.controls(!slices.media.player.controls());
         },
         "media.forward": function (e: ShortcutEvent) {
             seekMediaBy(5, e);
@@ -436,7 +436,7 @@ export function createShortcutActions(
             album(false, true);
         },
         "album.jump": function () {
-            const albumData = cache.getAlbum(targetMeta.getAlbumId(slices.hover.TRG)) as
+            const albumData = cache.getAlbum(targetMeta.getAlbumId(slices.hover.target)) as
                 | (AlbumList & { search?: string })
                 | undefined;
             if (!albumData) return;
@@ -459,9 +459,9 @@ export function createShortcutActions(
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((tenths) => [
                 "media.jumpTo" + tenths * 10,
                 function () {
-                    if (!slices.media.PLAYER) return;
-                    slices.media.PLAYER.currentTime(slices.media.PLAYER.duration() * (tenths / 10));
-                    slices.media.PLAYER.userActive(true);
+                    if (!slices.media.player) return;
+                    slices.media.player.currentTime(slices.media.player.duration() * (tenths / 10));
+                    slices.media.player.userActive(true);
                 }
             ])
         ),
@@ -484,7 +484,7 @@ export function createShortcutActions(
             setResizeMode(RESIZE_MODE.ZOOMLOCK, e);
         },
         "view.scaleUp": function () {
-            if (!slices.popup.fullZm && slices.popup.state > 2) {
+            if (!slices.popup.fullZoom && slices.popup.state > 2) {
                 cfg.hz.scaleUp = !cfg.hz.scaleUp;
                 show();
             }
@@ -516,8 +516,8 @@ export function createShortcutActions(
             cycleCaptionState();
         },
         "media.mute": function () {
-            if (slices.dom.CNT !== slices.dom.VIDEOJS || !slices.media.PLAYER) return false;
-            slices.media.PLAYER.muted(!slices.media.PLAYER.muted());
+            if (slices.dom.media !== slices.dom.videojs || !slices.media.player) return false;
+            slices.media.player.muted(!slices.media.player.muted());
         }
     };
 

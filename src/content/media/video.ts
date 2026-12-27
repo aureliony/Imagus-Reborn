@@ -252,20 +252,20 @@ export function createVideoMethods(
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
             slices.media.onVideojsReady = () => {
                 slices.media.onVideojsReady = null;
-                if (!slices.dom.VIDEOJS || !slices.media.PLAYER) return;
-                slices.dom.CNT = slices.dom.VIDEOJS;
-                targetMeta.setSourceUrl(slices.dom.VIDEOJS, src);
+                if (!slices.dom.videojs || !slices.media.player) return;
+                slices.dom.media = slices.dom.videojs;
+                targetMeta.setSourceUrl(slices.dom.videojs, src);
                 const cleanUrl = src.split("#")[0];
-                slices.media.PLAYER._qualitySwitch = null;
-                slices.media.PLAYER._manualSources = sources;
-                slices.media.PLAYER.src({
+                slices.media.player._qualitySwitch = null;
+                slices.media.player._manualSources = sources;
+                slices.media.player.src({
                     src: cleanUrl,
                     type: getVideoMimeType(src)
                 });
                 slices.media.manualQualityBtn?.setSources(sources, cleanUrl);
             };
 
-            if (slices.dom.VIDEOJS) {
+            if (slices.dom.videojs) {
                 slices.media.onVideojsReady?.();
                 return;
             }
@@ -275,14 +275,14 @@ export function createVideoMethods(
             }
             slices.media.videojsLoading = true;
 
-            if (slices.dom.VID) slices.dom.VID.style.display = "";
+            if (slices.dom.video) slices.dom.video.style.display = "";
             try {
                 await injectJs("lib/videojs_mod.js");
             } catch (err) {
                 slices.media.videojsLoading = false;
                 throw err;
             }
-            if (!slices.dom.VID || !slices.dom.DIV) {
+            if (!slices.dom.video || !slices.dom.popup) {
                 slices.media.videojsLoading = false;
                 return;
             }
@@ -323,12 +323,12 @@ export function createVideoMethods(
 
             // videojs.log.level('all');
             videojs.log.history.disable();
-            videojs(slices.dom.VID, playerOptions, () => {
-                const videojsEl = slices.dom.VID?.parentElement as ViewerSlices["dom"]["VIDEOJS"];
-                const player = (videojs.getPlayer(slices.dom.VID!) ||
+            videojs(slices.dom.video, playerOptions, () => {
+                const videojsEl = slices.dom.video?.parentElement as ViewerSlices["dom"]["videojs"];
+                const player = (videojs.getPlayer(slices.dom.video!) ||
                     videojsEl?.player) as unknown as VideoJsPlayer;
-                slices.dom.VIDEOJS = videojsEl;
-                slices.media.PLAYER = player;
+                slices.dom.videojs = videojsEl;
+                slices.media.player = player;
                 videoMethods.setPlayerSize(400, 300);
                 const qLevels = player.qualityLevels();
                 const mqSelector = player.maxQualitySelector({
@@ -392,7 +392,7 @@ export function createVideoMethods(
                             player.loop(player.duration() < 60);
                         }
 
-                        const trackedMedia = targetMeta.getMediaElement(slices.hover.TRG);
+                        const trackedMedia = targetMeta.getMediaElement(slices.hover.target);
                         const imgsMedia =
                             trackedMedia && typeof trackedMedia === "object"
                                 ? (trackedMedia as HTMLVideoElement)
@@ -400,8 +400,8 @@ export function createVideoMethods(
                         const vid =
                             imgsMedia?.nodeName === "VIDEO"
                                 ? imgsMedia
-                                : slices.hover.TRG?.nodeName === "VIDEO"
-                                  ? slices.hover.TRG
+                                : slices.hover.target?.nodeName === "VIDEO"
+                                  ? slices.hover.target
                                   : null;
                         if (vid) {
                             // pause the hovered video if it is not muted
@@ -481,10 +481,10 @@ export function createVideoMethods(
         },
 
         setPlayerSize: function (width?: number, height?: number) {
-            if (!slices.media.PLAYER) return;
+            if (!slices.media.player) return;
             videoMethods.setPlayerNaturalSize(
-                width || slices.media.PLAYER.videoWidth(),
-                height || slices.media.PLAYER.videoHeight()
+                width || slices.media.player.videoWidth(),
+                height || slices.media.player.videoHeight()
             );
             onWinResize();
         },
@@ -492,23 +492,23 @@ export function createVideoMethods(
         // Gives the player the video's size for layout, turned with the video, so the pop-up takes
         // the shape of the picture as shown.  Without a size, it reuses the last one.
         setPlayerNaturalSize: function (width?: number, height?: number) {
-            const videojsEl = slices.dom.VIDEOJS;
+            const videojsEl = slices.dom.videojs;
             if (!videojsEl) return;
             if (width && height) videojsEl.videoSize = [width, height];
             const [videoWidth, videoHeight] = videojsEl.videoSize ?? [
                 videojsEl.naturalWidth,
                 videojsEl.naturalHeight
             ];
-            const isQuarterTurn = (slices.dom.DIV?.curdeg ?? 0) % 180 !== 0;
+            const isQuarterTurn = (slices.dom.popup?.rotationDeg ?? 0) % 180 !== 0;
             videojsEl.naturalWidth = isQuarterTurn ? videoHeight : videoWidth;
             videojsEl.naturalHeight = isQuarterTurn ? videoWidth : videoHeight;
         },
 
         // How far the pop-up itself is turned: a video turns inside its player instead.
         popupRotation: function () {
-            return slices.dom.VIDEOJS && slices.dom.CNT === slices.dom.VIDEOJS
+            return slices.dom.videojs && slices.dom.media === slices.dom.videojs
                 ? 0
-                : (slices.dom.DIV?.curdeg ?? 0);
+                : (slices.dom.popup?.rotationDeg ?? 0);
         }
     };
     return videoMethods;

@@ -24,13 +24,13 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
 
     const slices = {
         dom: {
-            HVR: {
+            hoverMark: {
                 style: { opacity: "1", left: "10px", top: "20px" },
                 classList: { add() {}, remove() {} }
             },
-            ROOT: { contains: () => false }
+            root: { contains: () => false }
         },
-        hover: { TRG: null },
+        hover: { target: null },
         popup: {}
     };
     const win = {
@@ -52,11 +52,11 @@ test("showHVR(false) hides the hover mark and scrolling no longer repositions it
 
     hoverMark.showHVR(false);
     for (const fn of scheduled) fn();
-    assert.equal(slices.dom.HVR.style.opacity, "0");
+    assert.equal(slices.dom.hoverMark.style.opacity, "0");
 
     // Firing scroll after hiding must detach/stop updating the hover mark
     for (const fn of Array.from(scrollListeners)) fn();
-    assert.equal(slices.dom.HVR.style.left, "10px");
-    assert.equal(slices.dom.HVR.style.top, "20px");
+    assert.equal(slices.dom.hoverMark.style.left, "10px");
+    assert.equal(slices.dom.hoverMark.style.top, "20px");
     assert.equal(scrollListeners.size, 0);
 });

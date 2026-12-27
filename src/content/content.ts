@@ -116,7 +116,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     };
 
     const enableUntilPageReload = function () {
-        if (!cfg || cfg.hz.deactivate !== 2 || !hover.TRG) return false;
+        if (!cfg || cfg.hz.deactivate !== 2 || !hover.target) return false;
         cfg.hz.deactivate = 1;
         input.freeze = false;
         return true;
@@ -154,7 +154,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
     const checkIMG = (node: Element) => checkIMGHelper(node, doc);
 
     function getElementFromPoint(x: number, y: number) {
-        return dom.ROOT?.shadowRoot?.elementFromPoint(x, y) || doc.elementFromPoint(x, y);
+        return dom.root?.shadowRoot?.elementFromPoint(x, y) || doc.elementFromPoint(x, y);
     }
 
     const getElementsFromPoint = (x: number, y: number, importantFirst = true) =>
@@ -184,36 +184,36 @@ globalThis.getMainWorldVar = getMainWorldVar;
     }
 
     const dom: DomRefs = {
-        ROOT: null,
-        BOX: null,
-        DIV: null,
-        LDR: null,
-        HVR: null,
-        CUR: null,
-        CNT: null,
-        VID: null,
-        VIDEOJS: null,
-        IMG: null,
-        CAP: null,
-        CAP_TIME: null,
-        GLR: null,
-        PREVIEW: null,
-        POSTVIEW: null,
-        HLP: doc.createElement("a"),
-        MSG: null
+        root: null,
+        box: null,
+        popup: null,
+        loader: null,
+        hoverMark: null,
+        cursorIndicator: null,
+        media: null,
+        video: null,
+        videojs: null,
+        image: null,
+        caption: null,
+        captionTime: null,
+        gallery: null,
+        preview: null,
+        postview: null,
+        helperLink: doc.createElement("a"),
+        message: null
     };
 
     const popup: PopupState = {
         /* state
             -1 - turned off
-            0 - uninitialized - dom.DIV not created
-            1 - hidden - dom.DIV and dom.LDR are in the DOM, but not displayed
-            2 - hiding - dom.DIV or dom.LDR is hiding
-            3 - loading - dom.LDR is visible, but dom.IMG is hidden
-            4 - visible - dom.IMG is visible
+            0 - uninitialized - dom.popup not created
+            1 - hidden - dom.popup and dom.loader are in the DOM, but not displayed
+            2 - hiding - dom.popup or dom.loader is hiding
+            3 - loading - dom.loader is visible, but dom.image is hidden
+            4 - visible - dom.image is visible
         */
         state: null as unknown as number,
-        fullZm: false,
+        fullZoom: false,
         /* gallery state
             0 - not initialized
             1 - ready, hidden
@@ -221,24 +221,24 @@ globalThis.getMainWorldVar = getMainWorldVar;
         */
         galleryState: 0,
         iFrame: undefined,
-        fireHide: false,
+        hidePending: false,
         hideTime: null,
         x: 0,
         y: 0,
         x0: 0,
         y0: 0,
-        DBOX: undefined,
-        TBOX: null,
+        boxMetrics: undefined,
+        targetRect: null,
         anim: { maxDelay: 0 },
-        wh: {
-            ldrW: 38,
-            ldrH: 38,
-            curW: 38,
-            curH: 38
+        loaderSize: {
+            loaderWidth: 38,
+            loaderHeight: 38,
+            cursorWidth: 38,
+            cursorHeight: 38
         },
         resizeMode: "",
-        fzDefaultSuspended: false,
-        LDR_msg: null,
+        fullZoomDefaultSuspended: false,
+        loaderMessage: null,
         palette: {
             load: "rgb(255, 255, 255)",
             R_load: "rgb(255, 204, 204)",
@@ -251,24 +251,24 @@ globalThis.getMainWorldVar = getMainWorldVar;
     };
 
     const hover: HoverState = {
-        TRG: null,
+        target: null,
         node: null,
         nodeToReset: null,
         resolving: [],
-        lastTRGStyle: { cursor: null, outline: null },
+        lastTargetStyle: { cursor: null, outline: null },
         lastEvent: null,
-        lastScrollTRG: null,
-        resolve_delay: 0,
-        pileflicker: null,
-        rgxHTTPs: /^https?:\/\/(?:www\.)?/,
+        lastScrollTarget: null,
+        resolveDelay: 0,
+        pileFlickerTimer: null,
+        httpsRe: /^https?:\/\/(?:www\.)?/,
         pageProtocol: win.location.protocol.replace(/^(?!https?:).+/, "http:")
     };
 
     const media: MediaPlaybackState = {
-        PLAYER: null,
+        player: null,
         videojsLoading: false,
         onVideojsReady: null,
-        EXTENSION: undefined
+        extension: undefined
     };
 
     const input: InputState = {
@@ -276,8 +276,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         pauseIsDown: 0,
         contextEvent: null,
         capturedMoveEvent: null,
-        md_x: 0,
-        md_y: 0
+        mouseDownX: 0,
+        mouseDownY: 0
     };
 
     function setState(state: number, force?: boolean) {
@@ -287,7 +287,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 sendCommand({
                     cmd: "to_frame",
                     state: popup.state,
-                    fullZm: popup.fullZm
+                    fullZoom: popup.fullZoom
                 });
             }
         }
@@ -322,47 +322,47 @@ globalThis.getMainWorldVar = getMainWorldVar;
             });
             return;
         }
-        if (typeof msg === "string" && dom.LDR) {
+        if (typeof msg === "string" && dom.loader) {
             cursor.HD_cursor(true);
-            dom.BOX = dom.LDR;
-            dom.LDR.style.backgroundColor = popup.palette[msg];
-            if (msg[0] !== "R" && popup.state !== 3 && !popup.fullZm) {
+            dom.box = dom.loader;
+            dom.loader.style.backgroundColor = popup.palette[msg];
+            if (msg[0] !== "R" && popup.state !== 3 && !popup.fullZoom) {
                 setState(3);
-                popup.LDR_msg = msg;
+                popup.loaderMessage = msg;
             }
         }
         if (msg) {
             if (popup.state === 2 && cfg.hz.waitHide) return;
             viewportDimensions();
-            if (popup.state < 3 || popup.LDR_msg) {
-                popup.LDR_msg = null;
+            if (popup.state < 3 || popup.loaderMessage) {
+                popup.loaderMessage = null;
                 win.addEventListener("wheel", events.methods.onWheel as EventListener, {
                     capture: true,
                     passive: false,
                     signal: wheelScope.signal()
                 });
             }
-            if (msg === true && dom.DIV && dom.LDR && dom.CNT) {
-                dom.BOX = dom.DIV;
-                dom.LDR.classList.remove("show");
-                dom.CNT.style.display = "block";
-                const el = dom.CNT === dom.IMG ? dom.VIDEOJS : dom.IMG;
+            if (msg === true && dom.popup && dom.loader && dom.media) {
+                dom.box = dom.popup;
+                dom.loader.classList.remove("show");
+                dom.media.style.display = "block";
+                const el = dom.media === dom.image ? dom.videojs : dom.image;
                 if (el) el.style.display = "none";
-                if (typeof dom.DIV.cursor_hide === "function") dom.DIV.cursor_hide();
-            } else if (popup.state < 4 && dom.DIV) {
+                if (typeof dom.popup.cursor_hide === "function") dom.popup.cursor_hide();
+            } else if (popup.state < 4 && dom.popup) {
                 if (popup.anim.left || popup.anim.top) {
-                    dom.DIV.style.left = popup.x + "px";
-                    dom.DIV.style.top = popup.y + "px";
+                    dom.popup.style.left = popup.x + "px";
+                    dom.popup.style.top = popup.y + "px";
                 }
                 if (popup.anim.width || popup.anim.height)
-                    dom.DIV.style.width = dom.DIV.style.height = "0";
+                    dom.popup.style.width = dom.popup.style.height = "0";
             }
             if (
-                dom.BOX &&
-                (popup.state < 3 || dom.BOX === dom.LDR) &&
-                !dom.BOX.classList.contains("show") &&
-                (((popup.anim.left || popup.anim.top) && dom.BOX === dom.DIV) ||
-                    dom.BOX === dom.LDR)
+                dom.box &&
+                (popup.state < 3 || dom.box === dom.loader) &&
+                !dom.box.classList.contains("show") &&
+                (((popup.anim.left || popup.anim.top) && dom.box === dom.popup) ||
+                    dom.box === dom.loader)
             ) {
                 // Prime the initial transition position before adding `.show`, without running
                 // showHVR/setCursorHint twice.
@@ -372,24 +372,24 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     y: popup.y,
                     winW,
                     winH,
-                    ldrW: popup.wh.ldrW,
-                    ldrH: popup.wh.ldrH,
+                    loaderWidth: popup.loaderSize.loaderWidth,
+                    loaderHeight: popup.loaderSize.loaderHeight,
                     placement: cfg.hz.placement,
                     minPopupDistance: cfg.hz.minPopupDistance
                 });
-                dom.BOX.style.left = Math.floor(loaderPos.left) + "px";
-                dom.BOX.style.top = Math.floor(loaderPos.top) + "px";
+                dom.box.style.left = Math.floor(loaderPos.left) + "px";
+                dom.box.style.top = Math.floor(loaderPos.top) + "px";
             }
-            dom.BOX?.classList.add("show");
-            setState(dom.BOX === dom.LDR ? 3 : 4);
+            dom.box?.classList.add("show");
+            setState(dom.box === dom.loader ? 3 : 4);
 
-            if (cfg.hz.fzDefault && !popup.fzDefaultSuspended && popup.state === 4) {
+            if (cfg.hz.fzDefault && !popup.fullZoomDefaultSuspended && popup.state === 4) {
                 win.requestAnimationFrame(() => fullzoom.fzEnable());
             }
-            dom.DIV?.classList.toggle("album", !!targetMeta.getAlbumId(hover.TRG));
-            if (hover.TRG?.title) {
-                targetMeta.setSavedTitle(hover.TRG, hover.TRG.title);
-                hover.TRG.title = "";
+            dom.popup?.classList.toggle("album", !!targetMeta.getAlbumId(hover.target));
+            if (hover.target?.title) {
+                targetMeta.setSavedTitle(hover.target, hover.target.title);
+                hover.target.title = "";
             }
         }
         const posX = popup.x;
@@ -401,25 +401,25 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
         if ((msg === undefined && popup.state === 4) || msg === true) {
             msg = false;
-            if (dom.CNT) {
-                width = dom.CNT.naturalWidth;
-                height = dom.CNT.naturalHeight;
+            if (dom.media) {
+                width = dom.media.naturalWidth;
+                height = dom.media.naturalHeight;
                 if (!width) {
                     msg = true;
                 }
             }
         }
 
-        if (popup.fullZm) {
-            if (!dom.BOX) dom.BOX = dom.LDR;
+        if (popup.fullZoom) {
+            if (!dom.box) dom.box = dom.loader;
             if (msg === false) {
                 fullzoom.resize(popup.resizeMode || false);
                 caption.updateCaption();
-            } else events.methods.m_move();
+            } else events.methods.onMouseMove();
             return;
         }
 
-        if (msg === false && popup.DBOX && dom.DIV) {
+        if (msg === false && popup.boxMetrics && dom.popup) {
             const [winW, winH] = events.getWinSize();
             const layout = computePopupLayout({
                 x: posX,
@@ -430,21 +430,21 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 winH,
                 width,
                 height,
-                dbox: popup.DBOX,
-                tbox: popup.TBOX,
+                dbox: popup.boxMetrics,
+                tbox: popup.targetRect,
                 rot: video.popupRotation() % 180 !== 0,
                 capHeight: caption.getCapHeight(),
                 placement: cfg.hz.placement,
                 fullspace: cfg.hz.fullspace,
                 scaleUp: cfg.hz.scaleUp,
                 minPopupDistance: cfg.hz.minPopupDistance,
-                isHelperTarget: hover.TRG === dom.HLP,
+                isHelperTarget: hover.target === dom.helperLink,
                 capPos: cfg.hz.capPos
             });
             left = layout.left;
             top = layout.top;
-            dom.DIV.style.width = layout.width + "px";
-            dom.DIV.style.height = layout.height + "px";
+            dom.popup.style.width = layout.width + "px";
+            dom.popup.style.height = layout.height + "px";
             caption.updateCaption();
         } else {
             const [winW, winH] = events.getWinSize();
@@ -453,17 +453,17 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 y: posY,
                 winW,
                 winH,
-                ldrW: popup.wh.ldrW,
-                ldrH: popup.wh.ldrH,
+                loaderWidth: popup.loaderSize.loaderWidth,
+                loaderHeight: popup.loaderSize.loaderHeight,
                 placement: cfg.hz.placement,
                 minPopupDistance: cfg.hz.minPopupDistance
             });
             left = loaderPos.left;
             top = loaderPos.top;
         }
-        if (left !== undefined && dom.BOX) {
-            dom.BOX.style.left = Math.floor(left) + "px";
-            dom.BOX.style.top = Math.floor(top) + "px";
+        if (left !== undefined && dom.box) {
+            dom.box.style.left = Math.floor(left) + "px";
+            dom.box.style.top = Math.floor(top) + "px";
         }
         extensionUi?.positionSidebar();
         hoverMark.showHVR();
@@ -479,13 +479,13 @@ globalThis.getMainWorldVar = getMainWorldVar;
         };
         const payload = msg as ContentMessage;
         if (payload.cmd === "resolved") {
-            const trg = hover.resolving[payload.id] || hover.TRG;
+            const trg = hover.resolving[payload.id] || hover.target;
             const sieveArr = cfg.sieve as Record<string | number, { res?: unknown; loop?: number }>;
             const rule = sieveArr[payload.params.rule.id];
             delete hover.resolving[payload.id];
             if (!payload.return_url) domShell.create();
             if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
-                if (!trg || trg !== hover.TRG) return;
+                if (!trg || trg !== hover.target) return;
                 try {
                     if (rule.res === 1 && typeof payload.params.rule.req_res === "string") {
                         const AsyncFunction = async function () {}.constructor;
@@ -525,19 +525,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         rule.res as (this: unknown, params: unknown) => Promise<unknown> | unknown
                     ).call(ruleHost.host, payload.params);
 
-                    if (trg !== hover.TRG) return;
+                    if (trg !== hover.target) return;
 
-                    if (dom.CNT?.filename && trg) {
-                        targetMeta.setFilename(trg, dom.CNT.filename);
+                    if (dom.media?.filename && trg) {
+                        targetMeta.setFilename(trg, dom.media.filename);
                     }
                 } catch (ex: unknown) {
                     const errMsg = ex instanceof Error ? ex.message : String(ex);
-                    if (trg !== hover.TRG) return;
+                    if (trg !== hover.target) return;
                     if (cfg.hz.debugRules) domShell.showMsg("❌ " + errMsg);
                     console.error(
                         cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + errMsg
                     );
-                    if (!payload.return_url && trg === hover.TRG) show("R_js");
+                    if (!payload.return_url && trg === hover.target) show("R_js");
                     return 1;
                 }
 
@@ -634,7 +634,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     }
                 }
                 if (payload.return_url) return payload.m;
-                if (trg === hover.TRG)
+                if (trg === hover.target)
                     if (trgAlbumId) gallery.album(payload.idx || "1");
                     else hostSet(payload.m);
                 else {
@@ -642,9 +642,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     targetMeta.setRemainingSources(trg, payload.m);
                 }
             } else if (payload.return_url) {
-                if (hover.TRG) targetMeta.setRemainingSources(hover.TRG, undefined);
+                if (hover.target) targetMeta.setRemainingSources(hover.target, undefined);
                 return payload.m;
-            } else if (trg === hover.TRG) {
+            } else if (trg === hover.target) {
                 const fallbackZoom = targetMeta.getFallbackZoom(trg);
                 if (fallbackZoom) {
                     hostSet(fallbackZoom);
@@ -652,7 +652,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     return;
                 }
                 if (payload.m === false) {
-                    events.methods.m_over({ relatedTarget: trg } as never);
+                    events.methods.onMouseOver({ relatedTarget: trg } as never);
                     targetMeta.setCandidates(trg, true);
                     targetMeta.setRemainingSources(trg, undefined);
                 } else show("R_res");
@@ -690,7 +690,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 cmd: "to_frame",
                 frameId: payload.frameId,
                 state: popup.state,
-                fullZm: popup.fullZm
+                fullZoom: popup.fullZoom
             });
         } else if (payload.cmd === "from_frame") {
             onIframeMessage(
@@ -721,8 +721,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 return;
             }
             if (payload.state !== undefined) setState(payload.state, true);
-            if (payload.fullZm) fullzoom.fzEnable();
-            else if (payload.fullZm === false) fullzoom.fzDisable();
+            if (payload.fullZoom) fullzoom.fzEnable();
+            else if (payload.fullZoom === false) fullzoom.fzDisable();
         }
     }
 
@@ -733,25 +733,25 @@ globalThis.getMainWorldVar = getMainWorldVar;
             abortPopupListeners();
             timers.clearAll();
             setState(0, true);
-            if (dom.ROOT) {
-                doc.documentElement.removeChild(dom.ROOT);
-                dom.ROOT =
-                    dom.BOX =
-                    dom.DIV =
-                    dom.LDR =
-                    dom.HVR =
-                    dom.CNT =
-                    dom.VID =
-                    dom.VIDEOJS =
-                    dom.IMG =
-                    dom.CAP =
-                    hover.TRG =
-                    dom.CUR =
-                    dom.PREVIEW =
-                    dom.POSTVIEW =
+            if (dom.root) {
+                doc.documentElement.removeChild(dom.root);
+                dom.root =
+                    dom.box =
+                    dom.popup =
+                    dom.loader =
+                    dom.hoverMark =
+                    dom.media =
+                    dom.video =
+                    dom.videojs =
+                    dom.image =
+                    dom.caption =
+                    hover.target =
+                    dom.cursorIndicator =
+                    dom.preview =
+                    dom.postview =
                         null;
             }
-            hover.lastScrollTRG = null;
+            hover.lastScrollTarget = null;
         } else {
             if (popup.iFrame === undefined) {
                 popup.iFrame = !!e?.isIframe;
@@ -810,15 +810,15 @@ globalThis.getMainWorldVar = getMainWorldVar;
         if (!popup.iFrame) {
             doc.documentElement[listenerMethod](
                 "mouseleave",
-                events.methods.m_leave as EventListener,
+                events.methods.onMouseLeave as EventListener,
                 false
             );
-            doc[listenerMethod]("mouseleave", events.methods.m_leave as EventListener, false);
+            doc[listenerMethod]("mouseleave", events.methods.onMouseLeave as EventListener, false);
         }
         doc[listenerMethod]("visibilitychange", events.methods.onVisibilityChange, true);
         win[listenerMethod]("blur", events.methods.onBlur, true);
         win[listenerMethod]("contextmenu", onContextMenu as EventListener, true);
-        win[listenerMethod]("mouseover", events.methods.m_over as EventListener, true);
+        win[listenerMethod]("mouseover", events.methods.onMouseOver as EventListener, true);
         win[listenerMethod]("mousedown", onMouseDown as EventListener, true);
         win[listenerMethod]("mouseup", releaseFreeze, true);
         win[listenerMethod]("dragend", releaseFreeze, true);
@@ -837,9 +837,9 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 const mutation = muts[index];
                 const trg = mutation.target as HTMLElement & { alt?: string };
                 const attr = mutation.attributeName;
-                notTRG: if (trg !== hover.TRG) {
-                    if (hover.TRG)
-                        if (trg.contains(hover.TRG) || hover.TRG.contains(trg)) break notTRG;
+                notTRG: if (trg !== hover.target) {
+                    if (hover.target)
+                        if (trg.contains(hover.target) || hover.target.contains(trg)) break notTRG;
                     resolver.attrObserver(trg, attr === "style", mutation.oldValue);
                     continue;
                 }
@@ -874,19 +874,19 @@ globalThis.getMainWorldVar = getMainWorldVar;
     function initOnMouseMoveEnd(triggerMouseover?: boolean) {
         window.removeEventListener("mousemove", onInitMouseMove, true);
         if (cfg && triggerMouseover && (!popup.x || popup.state !== null))
-            events.methods.m_over(input.capturedMoveEvent as never);
+            events.methods.onMouseOver(input.capturedMoveEvent as never);
         delete input.capturedMoveEvent;
     }
 
     const seekMediaBy = (seconds: number, e?: Event) =>
-        media.PLAYER && seekMediaByHelper(media.PLAYER, seconds, e);
+        media.player && seekMediaByHelper(media.player, seconds, e);
     const changeMediaVolume = (delta: number) =>
-        media.PLAYER && changeMediaVolumeHelper(media.PLAYER, delta);
+        media.player && changeMediaVolumeHelper(media.player, delta);
     const changeMediaSpeed = (delta: number) =>
-        media.PLAYER && changeMediaSpeedHelper(media.PLAYER, delta);
+        media.player && changeMediaSpeedHelper(media.player, delta);
     const stepMediaFrame = (direction: number) =>
-        media.PLAYER &&
-        stepMediaFrameHelper(media.PLAYER, Boolean(media.PLAYER._isAudio), direction);
+        media.player &&
+        stepMediaFrameHelper(media.player, Boolean(media.player._isAudio), direction);
 
     let domShell: ReturnType<typeof createDomShell>;
     let events: ReturnType<typeof createEventController>;
@@ -914,16 +914,16 @@ globalThis.getMainWorldVar = getMainWorldVar;
             setPlayerNaturalSize: () => video.setPlayerNaturalSize(),
             show: () => show(),
             showMsg: (msg) => domShell.showMsg(msg),
-            m_move: (xyImg) => events.methods.m_move(xyImg as never),
+            onMouseMove: (xyImg) => events.methods.onMouseMove(xyImg as never),
             isVideo: () => events.methods.isVideo()
         }
     ));
 
     domShell = createDomShell({ dom, popup }, win, doc, {
         timers,
-        content_onerror: (event) => mediaLoader.content_onerror(dom.IMG, event),
+        content_onerror: (event) => mediaLoader.content_onerror(dom.image, event),
         content_onload: (event) =>
-            dom.IMG && mediaLoader.content_onload.call(dom.IMG as HTMLImageElement, event),
+            dom.image && mediaLoader.content_onload.call(dom.image as HTMLImageElement, event),
         isVideo: () => events.methods.isVideo(),
         setCursorHint: (show) => cursor.setCursorHint(show),
         resize: (mode) => fullzoom.resize(mode),
@@ -993,7 +993,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         isFullscreenVideo: () => events.methods.isFullscreenVideo(),
         pauseScope,
         onKeyupPause: (e) => shortcuts.keyup_pause(e as unknown as KeyboardEvent),
-        m_over: (e) => events.methods.m_over(e as MouseEvent),
+        onMouseOver: (e) => events.methods.onMouseOver(e as MouseEvent),
         preload: () => preload.preload(),
         reset: (preventImmediateHover) => mediaLoader.reset(preventImmediateHover),
         resize: (mode) => fullzoom.resize(mode),
@@ -1110,7 +1110,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             onWinResize: () => events.methods.onWinResize(),
             show: (flag) => show(flag),
             content_onready: () => mediaLoader.content_onready(),
-            content_onerror: (e) => mediaLoader.content_onerror(media.PLAYER, e),
+            content_onerror: (e) => mediaLoader.content_onerror(media.player, e),
             updateCaption: (e) => caption.updateCaption(e)
         }
     );
@@ -1122,7 +1122,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         viewportDimensions,
         getWinSize: events.getWinSize,
         switchToHiResInFZ: () => gallery.switchToHiResInFZ(),
-        m_move: events.methods.m_move as (
+        onMouseMove: events.methods.onMouseMove as (
             xyImg?: Array<number | boolean | null> | MouseEvent,
             incrementalZoom?: boolean
         ) => void,
@@ -1160,8 +1160,8 @@ globalThis.getMainWorldVar = getMainWorldVar;
         enableUntilPageReload,
         shortcutActions,
         setCursorHint: (e) => cursor.setCursorHint(e),
-        m_move: (e) => events.methods.m_move(e as never),
-        m_over: (e) => events.methods.m_over(e),
+        onMouseMove: (e) => events.methods.onMouseMove(e as never),
+        onMouseOver: (e) => events.methods.onMouseOver(e),
         mover: (e) => events.methods.mover(e as never),
         load: (src) => events.methods.load(src),
         isVideo: () => events.methods.isVideo()

@@ -4,19 +4,18 @@
 import type { Keymap } from "./config.ts";
 
 export interface DBoxMetrics {
-    mt?: number;
-    mr?: number;
-    mb?: number;
-    ml?: number;
-    tp?: number;
-    bp?: number;
-    tbm?: number;
-    bbm?: number;
-    wm: number;
-    hm: number;
-    wpb: number;
-    hpb: number;
-    [key: string]: number | undefined;
+    marginTop?: number;
+    marginRight?: number;
+    marginBottom?: number;
+    marginLeft?: number;
+    paddingTop?: number;
+    paddingBottom?: number;
+    topInset?: number;
+    bottomInset?: number;
+    marginX: number;
+    marginY: number;
+    paddingBorderX: number;
+    paddingBorderY: number;
 }
 
 export interface AnimMetrics {
@@ -31,10 +30,10 @@ export interface AnimMetrics {
 }
 
 export interface LoaderMetrics {
-    ldrW: number;
-    ldrH: number;
-    curW: number;
-    curH: number;
+    loaderWidth: number;
+    loaderHeight: number;
+    cursorWidth: number;
+    cursorHeight: number;
 }
 
 export interface TargetBox {
@@ -99,12 +98,12 @@ export interface MediaElement extends HTMLElement {
     videoSize?: MediaSizeTuple;
     loaded?: boolean;
     filename?: string;
-    curdeg?: number;
+    rotationDeg?: number;
     scale?: number;
     opacity?: string;
     state?: number;
     overhead?: number;
-    TRG?: HTMLElement | null;
+    target?: HTMLElement | null;
     _width?: number;
     _height?: number;
     cursor_hide?: () => void;
@@ -177,58 +176,58 @@ export interface VideoJsQualitySelector {
 }
 
 export interface DomRefs {
-    ROOT: HTMLElement | null;
-    BOX: HTMLElement | null;
-    DIV:
+    root: HTMLElement | null;
+    box: HTMLElement | null;
+    popup:
         | (HTMLElement & {
-              curdeg?: number;
+              rotationDeg?: number;
               scale?: number;
               opacity?: string;
               cursor_hide?: () => void;
           })
         | null;
-    LDR: HTMLElement | null;
-    HVR: (HTMLElement & { state?: number; TRG?: HTMLElement | null }) | null;
-    CUR: HTMLElement | null;
-    CNT: MediaElement | null;
-    VID: HTMLVideoElement | null;
-    VIDEOJS: MediaElement | null;
-    IMG: MediaElement | null;
-    CAP: (HTMLElement & { state?: number; overhead?: number }) | null;
-    CAP_TIME: HTMLElement | null;
-    GLR: (HTMLElement & { _width?: number; _height?: number }) | null;
-    PREVIEW: HTMLElement | null;
-    POSTVIEW: HTMLElement | null;
-    HLP: HTMLAnchorElement | null;
-    MSG: HTMLElement | null;
+    loader: HTMLElement | null;
+    hoverMark: (HTMLElement & { state?: number; target?: HTMLElement | null }) | null;
+    cursorIndicator: HTMLElement | null;
+    media: MediaElement | null;
+    video: HTMLVideoElement | null;
+    videojs: MediaElement | null;
+    image: MediaElement | null;
+    caption: (HTMLElement & { state?: number; overhead?: number }) | null;
+    captionTime: HTMLElement | null;
+    gallery: (HTMLElement & { _width?: number; _height?: number }) | null;
+    preview: HTMLElement | null;
+    postview: HTMLElement | null;
+    helperLink: HTMLAnchorElement | null;
+    message: HTMLElement | null;
 }
 
 export interface PopupState {
     state: number;
-    fullZm: number | boolean;
+    fullZoom: number | boolean;
     galleryState: number;
     iFrame: boolean | undefined;
-    fireHide: boolean | number;
+    hidePending: boolean | number;
     hideTime: number | null;
     x: number;
     y: number;
     x0: number;
     y0: number;
-    DBOX: DBoxMetrics | undefined;
-    TBOX:
+    boxMetrics: DBoxMetrics | undefined;
+    targetRect:
         | (DOMRect & { Left?: number; Right?: number; Top?: number; Bottom?: number })
         | TargetBox
         | null;
     anim: AnimMetrics;
-    wh: LoaderMetrics;
+    loaderSize: LoaderMetrics;
     resizeMode: string;
-    fzDefaultSuspended: boolean;
-    LDR_msg: string | null;
+    fullZoomDefaultSuspended: boolean;
+    loaderMessage: string | null;
     palette: Record<string, string>;
 }
 
 export interface HoverState {
-    TRG:
+    target:
         | (HTMLElement & {
               muted?: boolean;
               volume?: number;
@@ -240,22 +239,22 @@ export interface HoverState {
     node: HTMLElement | null;
     nodeToReset: HTMLElement | null;
     resolving: Array<HTMLElement | null>;
-    lastTRGStyle: { cursor: string | null; outline?: string | null };
+    lastTargetStyle: { cursor: string | null; outline?: string | null };
     lastEvent: Event | null;
-    lastScrollTRG: HTMLElement | EventTarget | boolean | null;
+    lastScrollTarget: HTMLElement | EventTarget | boolean | null;
     lastScrollTime?: number;
-    resolve_delay: number;
+    resolveDelay: number;
     preloading?: HTMLElement[];
     mutObserver?: MutationObserver | null;
     mutObserverConf?: MutationObserverInit;
     domParser?: DOMParser;
-    pileflicker: number | null;
-    rgxHTTPs: RegExp;
+    pileFlickerTimer: number | null;
+    httpsRe: RegExp;
     pageProtocol: string;
 }
 
 export interface MediaPlaybackState {
-    PLAYER: VideoJsPlayer | null;
+    player: VideoJsPlayer | null;
     videojsLoading: boolean;
     onVideojsReady: (() => void) | null;
     manualQualityBtn?: {
@@ -263,8 +262,8 @@ export interface MediaPlaybackState {
         hide?: () => void;
     };
     playerIsPaused?: boolean;
-    SRC?: unknown;
-    EXTENSION: { IFRAME?: HTMLIFrameElement; [key: string]: unknown } | undefined;
+    source?: unknown;
+    extension: { iframe?: HTMLIFrameElement; [key: string]: unknown } | undefined;
 }
 
 export interface InputState {
@@ -273,9 +272,9 @@ export interface InputState {
     pauseKey?: string;
     tappedModifier?: string | null;
     freeze?: boolean | number;
-    keyup_freeze_on?: boolean;
-    md_x: number;
-    md_y: number;
+    freezeOnKeyUp?: boolean;
+    mouseDownX: number;
+    mouseDownY: number;
     contextEvent: MouseEvent | null;
     capturedMoveEvent?: MouseEvent | null;
 }

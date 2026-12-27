@@ -2,10 +2,10 @@
 
 import type { RawSieveRule } from "../../types/config.ts";
 
-const rgxWhitespace = /\s+/g;
+const WHITESPACE_RE = /\s+/g;
 
 export function normalizeRuleName(raw: string): string {
-    return raw.trim().replace(rgxWhitespace, " ");
+    return raw.trim().replace(WHITESPACE_RE, " ");
 }
 
 export function escapeRegexPattern(text: string): string {

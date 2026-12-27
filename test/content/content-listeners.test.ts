@@ -673,7 +673,7 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
         hover: {},
         input: { pauseIsDown: 0 },
         media: {
-            PLAYER: {
+            player: {
                 _isAudio: false,
                 paused: () => false,
                 pause: noop,
@@ -713,7 +713,7 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
             isFullscreenVideo: () => false,
             pauseScope,
             onKeyupPause: (e: unknown) => shortcuts.keyup_pause(e),
-            m_over: noop,
+            onMouseOver: noop,
             preload: noop,
             reset: noop,
             resize: noop,
@@ -731,8 +731,8 @@ test("media.playPause registers the same keyup listener that keyup_pause removes
             enableUntilPageReload: () => false,
             shortcutActions: actions,
             setCursorHint: noop,
-            m_move: noop,
-            m_over: noop,
+            onMouseMove: noop,
+            onMouseOver: noop,
             mover: noop,
             load: noop,
             isVideo: () => true

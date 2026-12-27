@@ -34,11 +34,11 @@ test("gallery() keeps finite dimensions on very narrow viewports", async () => {
         };
         const slices = {
             dom: {
-                GLR: glr,
-                DIV: { style: { setProperty() {} } }
+                gallery: glr,
+                popup: { style: { setProperty() {} } }
             },
             hover: {
-                TRG: { IMGS_album: "a1" }
+                target: { IMGS_album: "a1" }
             },
             media: {},
             popup: {}

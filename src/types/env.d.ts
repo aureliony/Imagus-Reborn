@@ -16,7 +16,7 @@ declare const __IMAGUS_IFRAME_REWRITES__:
 declare var __imagusVideojsCss: string | undefined;
 
 interface HTMLElement {
-    curdeg?: number;
+    rotationDeg?: number;
     scale?: number;
     loaded?: boolean;
     filename?: string;

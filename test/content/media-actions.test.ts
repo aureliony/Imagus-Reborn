@@ -13,8 +13,8 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
     cache.setAlbum("a1", [1, null, undefined, ["https://example.com/2.jpg", "cap"]] as never);
     const noop = () => {};
     const slices = {
-        dom: { CNT: {}, VID: {}, IMG: {} },
-        hover: { TRG: { IMGS_album: "a1" } },
+        dom: { media: {}, video: {}, image: {} },
+        hover: { target: { IMGS_album: "a1" } },
         media: {},
         popup: {}
     };
@@ -30,7 +30,7 @@ test("media-actions.getAlbumClean() skips null and undefined entries", async () 
             setPlayerNaturalSize: noop,
             show: noop,
             showMsg: noop,
-            m_move: noop,
+            onMouseMove: noop,
             isVideo: () => false,
             reset: noop
         } as never
@@ -46,8 +46,8 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing viewer.TRG or 
     const noop = () => {};
     const timers = createTimerRegistry();
     const slices = {
-        dom: { CNT: { src: "" }, VID: {}, IMG: {} },
-        hover: { TRG: null },
+        dom: { media: { src: "" }, video: {}, image: {} },
+        hover: { target: null },
         media: {},
         popup: {}
     };
@@ -63,7 +63,7 @@ test("media-actions.getAlbumClean() and copyUrls() handle missing viewer.TRG or 
             setPlayerNaturalSize: noop,
             show: noop,
             showMsg: noop,
-            m_move: noop,
+            onMouseMove: noop,
             isVideo: () => false,
             reset: noop
         } as never

@@ -9,7 +9,7 @@ test("computeFullZoomBox adds wpb to width and hpb to height when unrotated", as
     const box = computeFullZoomBox({
         contentW: 800,
         contentH: 600,
-        dbox: { wpb: 40, hpb: 6, wm: 0, hm: 0 },
+        dbox: { paddingBorderX: 40, paddingBorderY: 6, marginX: 0, marginY: 0 },
         rot: 0
     });
     assert.deepEqual(box, { w: 840, h: 606, shift: 0 });
@@ -22,7 +22,7 @@ test("computeFullZoomBox swaps box dimensions and computes shift when rotated 90
     const box = computeFullZoomBox({
         contentW: 800,
         contentH: 600,
-        dbox: { wpb: 40, hpb: 6, wm: 0, hm: 0 },
+        dbox: { paddingBorderX: 40, paddingBorderY: 6, marginX: 0, marginY: 0 },
         rot: 90
     });
     assert.deepEqual(box, { w: 606, h: 840, shift: (606 - 840) / 2 });
@@ -40,18 +40,18 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
     let moved: unknown;
     const slices = {
         dom: {
-            IMG: { src: "https://example.com/missing.svg" },
-            CNT: { naturalWidth: 400, naturalHeight: 300 }
+            image: { src: "https://example.com/missing.svg" },
+            media: { naturalWidth: 400, naturalHeight: 300 }
         },
         hover: {
-            TRG: { IMGS_SVG: true }
+            target: { IMGS_SVG: true }
         },
         media: {},
         popup: {
             state: 4,
-            fullZm: 1,
+            fullZoom: 1,
             resizeMode: RESIZE_MODE.ZOOMLOCK,
-            DBOX: { wpb: 0, wm: 0, hpb: 0, hm: 0 }
+            boxMetrics: { paddingBorderX: 0, marginX: 0, paddingBorderY: 0, marginY: 0 }
         }
     };
     const methods = createFullzoomMethods(
@@ -66,7 +66,7 @@ test("resize with ZOOMLOCK reads natural dimensions for SVG media", async () => 
             getWinSize: () => [1280, 720],
             popupRotation: () => 0,
             getCapHeight: () => 0,
-            m_move: (args: unknown) => {
+            onMouseMove: (args: unknown) => {
                 moved = args;
             },
             moveScope: createListenerScope(),

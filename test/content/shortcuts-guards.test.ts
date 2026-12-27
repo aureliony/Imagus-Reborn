@@ -39,7 +39,7 @@ async function loadShortcutActions(
             isFullscreenVideo: () => false,
             pauseScope: createListenerScope(),
             onKeyupPause: noop,
-            m_over: noop,
+            onMouseOver: noop,
             preload: noop,
             reset: noop,
             resize: noop,
@@ -54,7 +54,7 @@ async function loadShortcutActions(
 test("caption.cycle delegates to cycleCaptionState safely when CAP is null", async () => {
     let called = 0;
     const actions = await loadShortcutActions(
-        { dom: { CAP: null }, hover: {}, input: {}, media: {}, popup: {} },
+        { dom: { caption: null }, hover: {}, input: {}, media: {}, popup: {} },
         {
             cycleCaptionState: () => {
                 called++;
@@ -76,7 +76,7 @@ test("album.jump returns safely when stack entry for IMGS_album is missing", asy
     try {
         const actions = await loadShortcutActions({
             dom: {},
-            hover: { TRG: { IMGS_album: "https://example.com/album" } },
+            hover: { target: { IMGS_album: "https://example.com/album" } },
             input: {},
             media: {},
             popup: {}

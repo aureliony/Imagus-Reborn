@@ -111,7 +111,7 @@ test("video.js fullscreenchange restores quality level 0 and qLevels ignores sel
         setCfg(testGlobals.cfg as never);
 
         const slices = {
-            dom: { VID: { style: {}, parentElement: {} }, DIV: { curdeg: 0 } },
+            dom: { video: { style: {}, parentElement: {} }, popup: { rotationDeg: 0 } },
             hover: {},
             media: {}
         };

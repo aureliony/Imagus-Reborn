@@ -28,8 +28,8 @@ export interface LoaderLayoutInput {
     y: number;
     winW: number;
     winH: number;
-    ldrW: number;
-    ldrH: number;
+    loaderWidth: number;
+    loaderHeight: number;
     placement?: number;
     minPopupDistance?: number;
 }
@@ -76,8 +76,8 @@ export function computePopupLayout({
     const lrMax = Math.max(rSide, x);
     const tbMax = Math.max(bSide, y);
     const useFullSpace = fullspace || placement === 2;
-    const wBor = dbox.wm + (rot ? dbox.hpb : dbox.wpb);
-    const hBor = dbox.hm + (rot ? dbox.wpb : dbox.hpb) + capHeight;
+    const wBor = dbox.marginX + (rot ? dbox.paddingBorderY : dbox.paddingBorderX);
+    const hBor = dbox.marginY + (rot ? dbox.paddingBorderX : dbox.paddingBorderY) + capHeight;
 
     let wImageAreaMin = Math.min(outWidth, (useFullSpace ? winW : lrMax) - wBor);
     let wImageWinMin = Math.min(outWidth, winW - wBor);
@@ -203,8 +203,8 @@ export function computeLoaderLayout({
     y,
     winW,
     winH,
-    ldrW,
-    ldrH,
+    loaderWidth,
+    loaderHeight,
     placement = 0,
     minPopupDistance = 0
 }: LoaderLayoutInput) {
@@ -214,13 +214,13 @@ export function computeLoaderLayout({
     let top;
     if (placement === 1) {
         left = minPopupDistance;
-        top = ldrH / 2;
+        top = loaderHeight / 2;
     } else {
         left = 13;
-        top = y < bSide ? -13 : ldrH + 13;
+        top = y < bSide ? -13 : loaderHeight + 13;
     }
     return {
-        left: Math.floor(x - (x < rSide ? -left : ldrW + left)),
+        left: Math.floor(x - (x < rSide ? -left : loaderWidth + left)),
         top: Math.floor(y - top)
     };
 }

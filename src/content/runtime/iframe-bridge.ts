@@ -53,9 +53,12 @@ interface IframeBridgeDeps {
 export function onIframeMessage(
     d: IframeMessagePayload,
     slices: {
-        dom: Pick<DomRefs, "DIV" | "HLP">;
-        hover: Pick<HoverState, "TRG">;
-        popup: Pick<PopupState, "TBOX" | "fireHide" | "fullZm" | "x" | "x0" | "y" | "y0">;
+        dom: Pick<DomRefs, "popup" | "helperLink">;
+        hover: Pick<HoverState, "target">;
+        popup: Pick<
+            PopupState,
+            "targetRect" | "hidePending" | "fullZoom" | "x" | "x0" | "y" | "y0"
+        >;
     },
     {
         cache,
@@ -101,7 +104,7 @@ export function onIframeMessage(
         return;
     }
 
-    if (slices.popup.fullZm) return;
+    if (slices.popup.fullZoom) return;
 
     if (d.reset) {
         reset();
@@ -109,14 +112,14 @@ export function onIframeMessage(
     }
 
     create();
-    slices.popup.fireHide = true;
-    slices.hover.TRG = slices.dom.HLP;
-    resetNode(slices.hover.TRG);
-    if (d.hide && slices.dom.DIV) {
+    slices.popup.hidePending = true;
+    slices.hover.target = slices.dom.helperLink;
+    resetNode(slices.hover.target);
+    if (d.hide && slices.dom.popup) {
         hide({
-            target: slices.hover.TRG,
-            clientX: slices.dom.DIV.offsetWidth / 2 + (cfg.hz.margin ?? 0),
-            clientY: slices.dom.DIV.offsetHeight / 2 + (cfg.hz.margin ?? 0)
+            target: slices.hover.target,
+            clientX: slices.dom.popup.offsetWidth / 2 + (cfg.hz.margin ?? 0),
+            clientY: slices.dom.popup.offsetHeight / 2 + (cfg.hz.margin ?? 0)
         });
         return;
     }
@@ -129,7 +132,7 @@ export function onIframeMessage(
         slices.popup.x = d.x + iRect.x;
         slices.popup.y = d.y + iRect.y;
         if (d.tbox) {
-            slices.popup.TBOX = {
+            slices.popup.targetRect = {
                 left: d.tbox.left + iRect.x,
                 right: d.tbox.right + iRect.x,
                 top: d.tbox.top + iRect.y,
@@ -145,17 +148,17 @@ export function onIframeMessage(
         return;
     }
 
-    if (!d.src || !slices.hover.TRG) return;
-    targetMeta.setCaption(slices.hover.TRG, d.caption);
+    if (!d.src || !slices.hover.target) return;
+    targetMeta.setCaption(slices.hover.target, d.caption);
     let albumIdx: string | undefined;
     if (d.album && typeof d.album === "object") {
-        targetMeta.setAlbumId(slices.hover.TRG, d.album.id);
+        targetMeta.setAlbumId(slices.hover.target, d.album.id);
         if (!cache.hasAlbum(d.album.id)) cache.setAlbum(d.album.id, d.album.list);
         albumIdx = "" + (cache.getAlbum(d.album.id)?.[0] ?? 1);
     }
     if (d.thumb && d.thumb[0]) {
-        targetMeta.setThumb(slices.hover.TRG, d.thumb[0]);
-        targetMeta.setThumbOk(slices.hover.TRG, d.thumb[1]);
+        targetMeta.setThumb(slices.hover.target, d.thumb[0]);
+        targetMeta.setThumbOk(slices.hover.target, d.thumb[1]);
     }
     if (albumIdx) album(albumIdx);
     else set(d.src);

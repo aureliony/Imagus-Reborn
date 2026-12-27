@@ -16,13 +16,13 @@ test("resolver.find() does not throw when recursing with synthetic { href } targ
     const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
     const slices = {
-        dom: { HLP: { href: "" } },
+        dom: { helperLink: { href: "" } },
         hover: {
-            rgxHTTPs: /^https?:\/\/(?:www\.)?/,
+            httpsRe: /^https?:\/\/(?:www\.)?/,
             pageProtocol: "https:",
             resolving: []
         },
-        popup: { state: 0, fireHide: false, hideTime: 0 }
+        popup: { state: 0, hidePending: false, hideTime: 0 }
     };
     const win = {
         HTMLElement: class {},
@@ -64,13 +64,13 @@ test("resolver.find() matches img rules, picks largest srcset candidate, and ext
 
     const captions: unknown[] = [];
     const slices = {
-        dom: { HLP: { href: "" } },
+        dom: { helperLink: { href: "" } },
         hover: {
-            rgxHTTPs: /^https?:\/\/(?:www\.)?/,
+            httpsRe: /^https?:\/\/(?:www\.)?/,
             pageProtocol: "https:",
             resolving: []
         },
-        popup: { state: 0, fireHide: false, hideTime: 0 }
+        popup: { state: 0, hidePending: false, hideTime: 0 }
     };
     const win = {
         HTMLElement: class {},

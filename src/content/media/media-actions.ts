@@ -13,7 +13,7 @@ interface MediaActionDeps {
     setPlayerNaturalSize(): void;
     show(): void;
     showMsg(msg: string): void;
-    m_move(xyImg?: Array<number | boolean | null>): void;
+    onMouseMove(xyImg?: Array<number | boolean | null>): void;
     isVideo(): boolean;
 }
 
@@ -134,12 +134,12 @@ export function createMediaActionHelpers(
         setPlayerNaturalSize,
         show,
         showMsg,
-        m_move,
+        onMouseMove,
         isVideo
     }: MediaActionDeps
 ) {
     const flip = function (ori?: boolean) {
-        const el = slices.dom.CNT === slices.dom.VIDEOJS ? slices.dom.VID : slices.dom.CNT;
+        const el = slices.dom.media === slices.dom.videojs ? slices.dom.video : slices.dom.media;
         if (!el) return;
         const scaleObj = (el.scale as unknown as { h: number; v: number } | undefined) ?? {
             h: 1,
@@ -151,36 +151,45 @@ export function createMediaActionHelpers(
             scaleObj.h !== 1 || scaleObj.v !== 1
                 ? "scale(" + scaleObj.h + "," + scaleObj.v + ")"
                 : "";
-        if (el.curdeg) transform += " rotate(" + el.curdeg + "deg)";
+        if (el.rotationDeg) transform += " rotate(" + el.rotationDeg + "deg)";
         el.style.transform = transform;
     };
 
     const rotate = function (deg?: number | boolean) {
-        const div = slices.dom.DIV;
+        const div = slices.dom.popup;
         if (!div) return;
         const delta = typeof deg === "number" ? deg : deg ? 90 : -90;
-        div.curdeg = ((((div.curdeg ?? 0) + delta) % 360) + 360) % 360;
+        div.rotationDeg = ((((div.rotationDeg ?? 0) + delta) % 360) + 360) % 360;
         // a video turns inside its player instead, so the player's controls stay upright
         const popupDegrees = popupRotation();
-        if (slices.dom.CAP && slices.dom.CAP.textContent && slices.dom.CAP.state !== 0) {
-            slices.dom.CAP.style.display = popupDegrees ? "none" : "block";
+        if (
+            slices.dom.caption &&
+            slices.dom.caption.textContent &&
+            slices.dom.caption.state !== 0
+        ) {
+            slices.dom.caption.style.display = popupDegrees ? "none" : "block";
         }
         div.style.transform = popupDegrees ? "rotate(" + popupDegrees + "deg)" : "";
         div.dataset.rotate = String(popupDegrees);
-        if (slices.dom.VIDEOJS)
-            slices.dom.VIDEOJS.dataset.rotate = String(
-                slices.dom.CNT === slices.dom.VIDEOJS ? div.curdeg : 0
+        if (slices.dom.videojs)
+            slices.dom.videojs.dataset.rotate = String(
+                slices.dom.media === slices.dom.videojs ? div.rotationDeg : 0
             );
         if (delta === 0) return;
-        const isVideoPopup = slices.dom.CNT === slices.dom.VIDEOJS;
+        const isVideoPopup = slices.dom.media === slices.dom.videojs;
         if (isVideoPopup) setPlayerNaturalSize();
-        if (!slices.popup.fullZm) {
+        if (!slices.popup.fullZoom) {
             show();
         } else if (isVideoPopup && delta % 180) {
             // a quarter turn reshapes a video's player, which keeps its zoom by swapping its size
-            m_move([true, null, parseInt(div.style.height, 10), parseInt(div.style.width, 10)]);
+            onMouseMove([
+                true,
+                null,
+                parseInt(div.style.height, 10),
+                parseInt(div.style.width, 10)
+            ]);
         } else {
-            m_move();
+            onMouseMove();
         }
     };
 
@@ -189,9 +198,9 @@ export function createMediaActionHelpers(
             showMsg(_("COPY_IMG_START"));
             let blob: Blob;
             if (isVideo()) {
-                blob = await vidToPngBlob(slices.dom.VID as HTMLVideoElement, doc);
+                blob = await vidToPngBlob(slices.dom.video as HTMLVideoElement, doc);
             } else {
-                blob = await imgToPngBlob(slices.dom.IMG as HTMLImageElement, doc);
+                blob = await imgToPngBlob(slices.dom.image as HTMLImageElement, doc);
             }
 
             await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
@@ -217,10 +226,10 @@ export function createMediaActionHelpers(
         let msg = "COPY_URL_DONE";
 
         if ((isDouble && e?.type === "keydown") || caption) {
-            text = targetMeta.getCaption(slices.hover.TRG) || "";
+            text = targetMeta.getCaption(slices.hover.target) || "";
             msg = "COPY_CAPTION_DONE";
         } else if (
-            targetMeta.getAlbumId(slices.hover.TRG) &&
+            targetMeta.getAlbumId(slices.hover.target) &&
             (slices.popup.galleryState === 2 || isDouble)
         ) {
             text = getAlbumClean().join("\n");
@@ -236,13 +245,13 @@ export function createMediaActionHelpers(
 
     const getSrc = function (): string | undefined {
         const raw =
-            slices.media.EXTENSION?.IFRAME?.src ||
-            (isVideo() ? slices.media.PLAYER?.src() : slices.dom.CNT?.src);
+            slices.media.extension?.iframe?.src ||
+            (isVideo() ? slices.media.player?.src() : slices.dom.media?.src);
         return typeof raw === "string" ? raw : undefined;
     };
 
     const getAlbumClean = function (): string[] {
-        const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.TRG)) || [];
+        const album = cache.getAlbum(targetMeta.getAlbumId(slices.hover.target)) || [];
         if (album.length === 0) return [];
 
         const urls: string[] = [];

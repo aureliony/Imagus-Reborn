@@ -49,7 +49,7 @@ export function createDomShell(
         if (inHead) {
             doc.head.appendChild(style);
         } else {
-            slices.dom.ROOT?.shadowRoot?.appendChild(style);
+            slices.dom.root?.shadowRoot?.appendChild(style);
         }
     }
 
@@ -60,69 +60,62 @@ export function createDomShell(
     }
 
     function transitionOnce() {
-        const div = slices.dom.DIV;
+        const div = slices.dom.popup;
         if (!div) return;
         div.classList.add("transition-all");
         timers.setTimeout("transitionOnce", () => div.classList.remove("transition-all"), 100);
     }
 
     function computeStyles() {
-        const div = slices.dom.DIV;
+        const div = slices.dom.popup;
         if (!div) return;
-        const dbox = { wm: 0, hm: 0, wpb: 0, hpb: 0 } as Record<string, number | undefined> & {
-            wm: number;
-            hm: number;
-            wpb: number;
-            hpb: number;
-        };
-        slices.popup.DBOX = dbox;
         div.style.border = "";
         div.style.boxShadow = "";
 
-        const style = win.getComputedStyle(div) as CSSStyleDeclaration & Record<string, string>;
+        const style = win.getComputedStyle(div);
 
         // temporarely until EXT rule is updated
         div.style.border = style.border;
         div.style.boxShadow = style.boxShadow;
 
-        const boxPropMap: Record<string, string> = {
-            mt: "marginTop",
-            mr: "marginRight",
-            mb: "marginBottom",
-            ml: "marginLeft",
-            bt: "borderTopWidth",
-            br: "borderRightWidth",
-            bb: "borderBottomWidth",
-            bl: "borderLeftWidth",
-            pt: "paddingTop",
-            pr: "paddingRight",
-            pb: "paddingBottom",
-            pl: "paddingLeft"
+        const px = (value: string) => parseInt(value, 10) || 0;
+        const marginTop = px(style.marginTop);
+        const marginRight = px(style.marginRight);
+        const marginBottom = px(style.marginBottom);
+        const marginLeft = px(style.marginLeft);
+        const borderTop = px(style.borderTopWidth);
+        const borderRight = px(style.borderRightWidth);
+        const borderBottom = px(style.borderBottomWidth);
+        const borderLeft = px(style.borderLeftWidth);
+        const paddingTop = px(style.paddingTop);
+        const paddingRight = px(style.paddingRight);
+        const paddingBottom = px(style.paddingBottom);
+        const paddingLeft = px(style.paddingLeft);
+
+        slices.popup.boxMetrics = {
+            marginTop,
+            marginRight,
+            marginBottom,
+            marginLeft,
+            paddingTop,
+            paddingBottom,
+            topInset: marginTop + borderTop,
+            bottomInset: marginBottom + borderBottom,
+            marginX: marginLeft + marginRight,
+            marginY: marginTop + marginBottom,
+            paddingBorderX: borderLeft + borderRight + paddingLeft + paddingRight,
+            paddingBorderY: borderTop + borderBottom + paddingTop + paddingBottom
         };
-        let metricKey: string;
-        for (const shortKey in boxPropMap) {
-            const metricValue = parseInt(style[boxPropMap[shortKey]], 10);
-            if (shortKey[0] === "m") dbox[shortKey] = metricValue;
-            if (shortKey[1] === "t" || shortKey[1] === "b") {
-                metricKey = shortKey[1] + (shortKey[0] === "p" ? "p" : "bm");
-                dbox[metricKey] = (dbox[metricKey] || 0) + metricValue;
-            }
-            metricKey =
-                (shortKey[1] === "l" || shortKey[1] === "r" ? "w" : "h") +
-                (shortKey[0] === "m" ? "m" : "pb");
-            dbox[metricKey] = (dbox[metricKey] || 0) + metricValue;
-        }
         slices.popup.anim = {
             maxDelay: 0
         };
-        const prop = "transition";
-        if (style[prop + "Property"]) {
+        if (style.transitionProperty) {
             const sep = /,\s*/;
             const parts: [string[], string[]] = [
-                style[prop + "Property"].split(sep),
-                style[prop + "Duration"].replace(/initial/g, "0s").split(sep)
+                style.transitionProperty.split(sep),
+                style.transitionDuration.replace(/initial/g, "0s").split(sep)
             ];
-            slices.popup.anim.css = style[prop] || div.style[prop];
+            slices.popup.anim.css = style.transition || div.style.transition;
             ["opacity", "left", "top", "width", "height"].forEach(function (el) {
                 const idx = parts[0].indexOf(el),
                     val = parseFloat(parts[1][idx]) * 1e3;
@@ -135,19 +128,23 @@ export function createDomShell(
             });
         }
 
-        let elemStyle = win.getComputedStyle(slices.dom.CUR!);
-        slices.popup.wh.curW = parseInt(elemStyle.width, 10) || slices.popup.wh.curW;
-        slices.popup.wh.curH = parseInt(elemStyle.height, 10) || slices.popup.wh.curH;
-        elemStyle = win.getComputedStyle(slices.dom.LDR!);
-        slices.popup.wh.ldrW = parseInt(elemStyle.width, 10) || slices.popup.wh.ldrW;
-        slices.popup.wh.ldrH = parseInt(elemStyle.height, 10) || slices.popup.wh.ldrH;
+        let elemStyle = win.getComputedStyle(slices.dom.cursorIndicator!);
+        slices.popup.loaderSize.cursorWidth =
+            parseInt(elemStyle.width, 10) || slices.popup.loaderSize.cursorWidth;
+        slices.popup.loaderSize.cursorHeight =
+            parseInt(elemStyle.height, 10) || slices.popup.loaderSize.cursorHeight;
+        elemStyle = win.getComputedStyle(slices.dom.loader!);
+        slices.popup.loaderSize.loaderWidth =
+            parseInt(elemStyle.width, 10) || slices.popup.loaderSize.loaderWidth;
+        slices.popup.loaderSize.loaderHeight =
+            parseInt(elemStyle.height, 10) || slices.popup.loaderSize.loaderHeight;
     }
 
     function create() {
-        if (slices.dom.DIV || slices.popup.state < 0) return;
+        if (slices.dom.popup || slices.popup.state < 0) return;
 
         const root = doc.createElement("div");
-        slices.dom.ROOT = root;
+        slices.dom.root = root;
         root.classList.add("imagus");
         const docEl = root.attachShadow({ mode: "open" });
         root.style.display = "none";
@@ -155,7 +152,7 @@ export function createDomShell(
 
         const hlp = doc.createElement("a");
         const div = doc.createElement("div") as HTMLElement & {
-            curdeg: number;
+            rotationDeg: number;
             opacity?: string;
             cursor_hide?: () => void;
         };
@@ -168,18 +165,18 @@ export function createDomShell(
         const msg = doc.createElement("div");
         const preview = doc.createElement("div");
         const postview = doc.createElement("div");
-        slices.dom.HLP = hlp;
-        slices.dom.DIV = div;
-        slices.dom.VID = vid;
-        slices.dom.IMG = img;
-        slices.dom.CNT = img;
-        slices.dom.LDR = ldr;
-        slices.dom.CUR = cur;
-        slices.dom.HVR = hvr;
-        slices.dom.GLR = glr;
-        slices.dom.MSG = msg;
-        slices.dom.PREVIEW = preview;
-        slices.dom.POSTVIEW = postview;
+        slices.dom.helperLink = hlp;
+        slices.dom.popup = div;
+        slices.dom.video = vid;
+        slices.dom.image = img;
+        slices.dom.media = img;
+        slices.dom.loader = ldr;
+        slices.dom.cursorIndicator = cur;
+        slices.dom.hoverMark = hvr;
+        slices.dom.gallery = glr;
+        slices.dom.message = msg;
+        slices.dom.preview = preview;
+        slices.dom.postview = postview;
         for (const el of [div, vid, img]) {
             targetMeta.markPopupNode(el);
             targetMeta.setCandidates(el, true);
@@ -188,7 +185,7 @@ export function createDomShell(
         div.id = "imagus-popup";
         if (!cfg.hz.displayMessages) div.classList.add("no-messages");
         if (!cfg.hz.useAnimations) div.classList.add("no-animations");
-        div.curdeg = 0;
+        div.rotationDeg = 0;
 
         ldr.alt = "";
         ldr.id = "imagus-loader";
@@ -216,30 +213,30 @@ export function createDomShell(
         const idleDelay = cfg.hz.hideIdleCursor ?? -1;
         if (idleDelay >= 50) {
             div.cursor_hide = function () {
-                if (slices.dom.CNT) slices.dom.CNT.style.cursor = "none";
+                if (slices.dom.media) slices.dom.media.style.cursor = "none";
                 setCursorHint(false);
                 timers.clear("cursor_hide");
             };
             div.addEventListener("mousemove", function (event: MouseEvent) {
                 if (
                     !(event.target instanceof Node) ||
-                    !slices.dom.CNT?.contains(event.target) ||
+                    !slices.dom.media?.contains(event.target) ||
                     (isVideo() &&
-                        slices.dom.VIDEOJS &&
-                        slices.dom.VIDEOJS.clientHeight - 35 < (event.offsetY || 0))
+                        slices.dom.videojs &&
+                        slices.dom.videojs.clientHeight - 35 < (event.offsetY || 0))
                 ) {
                     timers.clear("cursor_hide");
                     return;
                 }
-                if (slices.dom.CNT) slices.dom.CNT.style.cursor = "";
+                if (slices.dom.media) slices.dom.media.style.cursor = "";
                 timers.setTimeout("cursor_hide", div.cursor_hide!, idleDelay);
             });
             div.addEventListener(
                 "mouseout",
                 function (event: MouseEvent) {
-                    if (event.target !== slices.dom.CNT) return;
+                    if (event.target !== slices.dom.media) return;
                     timers.clear("cursor_hide");
-                    if (slices.dom.CNT) slices.dom.CNT.style.cursor = "";
+                    if (slices.dom.media) slices.dom.media.style.cursor = "";
                 },
                 false
             );
@@ -293,11 +290,11 @@ export function createDomShell(
             sendCommand({ cmd: "from_frame", message: text });
             return;
         }
-        if (!slices.dom.MSG) return;
+        if (!slices.dom.message) return;
         const msg = doc.createElement("p");
         msg.classList.add("imagus-message");
         msg.textContent = text;
-        slices.dom.MSG.appendChild(msg);
+        slices.dom.message.appendChild(msg);
         setTimeout(() => msg.remove(), 10_000);
     }
 

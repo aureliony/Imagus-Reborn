@@ -9,8 +9,8 @@ import type { DomRefs, HoverState, PopupState, TimerRegistry } from "../../types
  */
 export function createHoverMarkMethods(
     slices: {
-        dom: Pick<DomRefs, "HVR" | "ROOT">;
-        hover: Pick<HoverState, "TRG">;
+        dom: Pick<DomRefs, "hoverMark" | "root">;
+        hover: Pick<HoverState, "target">;
         popup: Pick<PopupState, "x" | "y">;
     },
     win: Window,
@@ -22,20 +22,20 @@ export function createHoverMarkMethods(
     const hoverMark = {
         showHVR: function (visible = true, target?: Node | null) {
             create();
-            if (!slices.dom.HVR) return;
+            if (!slices.dom.hoverMark) return;
             timers.clear("hvr_hide");
             if (!visible) {
                 if (
-                    slices.dom.HVR?.style.opacity !== "0" &&
+                    slices.dom.hoverMark?.style.opacity !== "0" &&
                     (!target ||
-                        !slices.hover.TRG ||
-                        target === slices.hover.TRG ||
-                        slices.dom.ROOT?.contains(target))
+                        !slices.hover.target ||
+                        target === slices.hover.target ||
+                        slices.dom.root?.contains(target))
                 ) {
                     timers.setTimeout(
                         "hvr_hide",
                         () => {
-                            if (slices.dom.HVR) slices.dom.HVR.style.opacity = "0";
+                            if (slices.dom.hoverMark) slices.dom.hoverMark.style.opacity = "0";
                         },
                         0
                     );
@@ -43,33 +43,33 @@ export function createHoverMarkMethods(
                 return;
             }
             if (
-                !slices.hover.TRG ||
-                !slices.hover.TRG.isConnected ||
+                !slices.hover.target ||
+                !slices.hover.target.isConnected ||
                 (cfg.hz.markOnHovered !== "styled" && cfg.hz.markOnHovered !== "both")
             )
                 return;
-            slices.dom.HVR.TRG = slices.hover.TRG;
+            slices.dom.hoverMark.target = slices.hover.target;
             hoverMark.placeHVR();
-            const style = win.getComputedStyle(slices.hover.TRG);
+            const style = win.getComputedStyle(slices.hover.target);
             for (const prop of [
                 "borderTopLeftRadius",
                 "borderTopRightRadius",
                 "borderBottomLeftRadius",
                 "borderBottomRightRadius"
             ] as const) {
-                slices.dom.HVR.style[prop] = (parseInt(style[prop], 10) || 2) + "px";
+                slices.dom.hoverMark.style[prop] = (parseInt(style[prop], 10) || 2) + "px";
             }
-            slices.dom.HVR.style.display = "block";
-            slices.dom.HVR.style.opacity = "1";
+            slices.dom.hoverMark.style.display = "block";
+            slices.dom.hoverMark.style.opacity = "1";
             // scroll events don't bubble, so capturing them catches scrolling containers, too
             win.addEventListener("scroll", hoverMark.followHVR, { capture: true, passive: true });
         },
 
         // Sizes and places the hover mark over its element, unless the page has removed it.
         placeHVR: function () {
-            const hvr = slices.dom.HVR;
-            if (!hvr?.TRG?.isConnected) return;
-            const rect = hvr.TRG.getBoundingClientRect();
+            const hvr = slices.dom.hoverMark;
+            if (!hvr?.target?.isConnected) return;
+            const rect = hvr.target.getBoundingClientRect();
             hvr.style.width = rect.width + "px";
             hvr.style.height = rect.height + "px";
             hvr.style.left = rect.x + "px";
@@ -82,16 +82,16 @@ export function createHoverMarkMethods(
         followHVR: function () {
             // a hidden mark that has finished fading out has nothing left to follow
             if (
-                !slices.dom.HVR ||
-                (slices.dom.HVR.style.opacity === "0" &&
-                    win.getComputedStyle(slices.dom.HVR).opacity === "0")
+                !slices.dom.hoverMark ||
+                (slices.dom.hoverMark.style.opacity === "0" &&
+                    win.getComputedStyle(slices.dom.hoverMark).opacity === "0")
             ) {
                 win.removeEventListener("scroll", hoverMark.followHVR, true);
                 return;
             }
             if (!hoverMarkScrollPointer) {
                 hoverMarkScrollPointer = { x: slices.popup.x, y: slices.popup.y };
-                slices.dom.HVR.classList.add("scrolled");
+                slices.dom.hoverMark.classList.add("scrolled");
                 win.addEventListener("mousemove", hoverMark.releaseHVR, {
                     capture: true,
                     passive: true
@@ -112,7 +112,7 @@ export function createHoverMarkMethods(
             )
                 return;
             hoverMarkScrollPointer = null;
-            slices.dom.HVR?.classList.remove("scrolled");
+            slices.dom.hoverMark?.classList.remove("scrolled");
             win.removeEventListener("mousemove", hoverMark.releaseHVR, true);
         }
     };

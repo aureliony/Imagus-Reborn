@@ -9,8 +9,8 @@ export const RESIZE_MODE = {
     ZOOMLOCK: "zoomlock"
 };
 
-export const rgxHash = /#(?![?!].).*/;
-export const rgxIsSVG = /\.svgz?$/i;
+export const HASH_RE = /#(?![?!].).*/;
+export const SVG_RE = /\.svgz?$/i;
 
 export function shouldResetForStyleChange(
     oldValue: string | null,
