@@ -28,6 +28,7 @@
         "videojs-max-quality-selector": "1.0.0"
     },
     "devDependencies": {
+        "@adguard/agtree": "^5.0.1",
         "@types/chrome": "^0.3.10",
         "@types/node": "^26.6.12",
         "esbuild": "^0.28.2",

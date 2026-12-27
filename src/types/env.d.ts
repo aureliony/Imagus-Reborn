@@ -9,6 +9,7 @@ interface Window {
 declare var cfg: import("./config.ts").AppConfig;
 declare var getMainWorldVar: (path: string | Array<string | number>) => unknown;
 declare const __IMAGUS_STYLES_CSS__: string | undefined;
+declare const __IMAGUS_UBO_FILTERS__: readonly import("./config.ts").UboFilterRule[] | undefined;
 declare var __imagusVideojsCss: string | undefined;
 
 interface HTMLElement {

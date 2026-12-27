@@ -3,6 +3,7 @@
 		"deactivate": 1,
 		"debugRules": false,
 		"asyncRules": true,
+		"nativeUboFilters": true,
 		"grantUrlsEnabled": true,
 		"actTrigger": "ctrl",
 		"delay": 300,

@@ -119,6 +119,11 @@ export interface ResolveParams {
     [key: string | number]: unknown;
 }
 
+export interface UboFilterRule {
+    hosts: string[];
+    css: string;
+}
+
 export interface HzConfig {
     deactivate?: number;
     actTrigger?: string;
@@ -144,6 +149,7 @@ export interface HzConfig {
     cursorHintsOnHovered?: boolean;
     debugRules?: boolean;
     asyncRules?: boolean;
+    nativeUboFilters?: boolean;
     fzDefault?: boolean;
     fzMode?: number;
     fzOnPress?: number;

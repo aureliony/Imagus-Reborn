@@ -1258,5 +1258,11 @@
   "SC_EDITOR_ISSUES_SHARED": {
     "message": "Shared ($1)",
     "description": "Part of the Issues heading.  $1 is how many of the action's shortcuts are shared with other actions."
+  },
+  "HZ_NATIVE_UBO_FILTERS": {
+    "message": "Apply built-in site compatibility CSS filters"
+  },
+  "HZ_NATIVE_UBO_FILTERS_TIP": {
+    "message": "Injects bundled cosmetic CSS fixes (replacing the separate uBlock Origin filter list) on matching sites unless blocked by Grants."
   }
 }

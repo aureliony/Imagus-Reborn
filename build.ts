@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { build as esbuild, type BuildOptions } from "esbuild";
 import { zipSync } from "fflate";
 import { applySievePatches, type SievePatchMap } from "./src/common/sieve-patch.ts";
+import { parseUboFilters } from "./src/common/ubo-filters-parse.ts";
+import type { UboFilterRule } from "./src/types/config.ts";
 
 interface BuildEntry {
     in: string;
@@ -29,6 +31,7 @@ const BASE_MANIFEST_PATH = path.join(SRC, "manifest.json");
 const SIEVE_DIR = path.join(__dirname, "Imagus-Sieve-RuBoard");
 const SIEVE_FILE_PATTERN = /^Imagus_sieve_.*\.json$/;
 const SIEVE_PATCHES_PATH = path.join(SIEVE_DIR, "patches.json");
+const UBO_FILTERS_FILE_PATTERN = /^uBO_FILTERS_.*\.txt$/;
 
 const args = new Set(process.argv.slice(2));
 const isWatch = args.has("--watch");
@@ -135,6 +138,8 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
     });
     const stylesCss = stylesResult.outputFiles[0]?.text ?? "";
     bundledInputs.add(stylesPath);
+    bundledInputs.add(path.join(SRC, "common", "ubo-filters-parse.ts"));
+    const uboFilters = loadUboFilters();
 
     for (const { in: entry, out } of APP_ENTRIES) {
         const outfile = path.join(outDir, out);
@@ -145,7 +150,14 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
             metafile: true,
             entryPoints: [entry],
             outfile,
-            ...(isContent ? { define: { __IMAGUS_STYLES_CSS__: JSON.stringify(stylesCss) } } : {})
+            ...(isContent
+                ? {
+                      define: {
+                          __IMAGUS_STYLES_CSS__: JSON.stringify(stylesCss),
+                          __IMAGUS_UBO_FILTERS__: JSON.stringify(uboFilters)
+                      }
+                  }
+                : {})
         });
         if (result.metafile) {
             for (const input of Object.keys(result.metafile.inputs)) {
@@ -186,22 +198,35 @@ function copyStaticTree(srcDir: string, destDir: string, excludedFiles: Set<stri
     });
 }
 
-function findSieveSourcePath(): string {
-    if (!fs.existsSync(SIEVE_DIR)) {
+function findSingleSourcePath(dir: string, pattern: RegExp): string {
+    if (!fs.existsSync(dir)) {
         throw new Error(
-            `Missing ${SIEVE_DIR}. Clone your sieve repository into Imagus-Sieve-RuBoard/ before building.`
+            `Missing ${dir}. Clone your sieve repository into Imagus-Sieve-RuBoard/ before building.`
         );
     }
     const matches = fs
-        .readdirSync(SIEVE_DIR)
-        .filter((name) => SIEVE_FILE_PATTERN.test(name))
+        .readdirSync(dir)
+        .filter((name) => pattern.test(name))
         .sort();
     if (matches.length !== 1) {
         throw new Error(
-            `Expected exactly 1 file matching ${SIEVE_FILE_PATTERN} in ${SIEVE_DIR}, found ${matches.length}${matches.length ? ` (${matches.join(", ")})` : ""}.`
+            `Expected exactly 1 file matching ${pattern} in ${dir}, found ${matches.length}${matches.length ? ` (${matches.join(", ")})` : ""}.`
         );
     }
-    return path.join(SIEVE_DIR, matches[0]);
+    return path.join(dir, matches[0]);
+}
+
+function findSieveSourcePath(): string {
+    return findSingleSourcePath(SIEVE_DIR, SIEVE_FILE_PATTERN);
+}
+
+function loadUboFilters(): UboFilterRule[] {
+    const filtersPath = findSingleSourcePath(SIEVE_DIR, UBO_FILTERS_FILE_PATTERN);
+    const rules = parseUboFilters(fs.readFileSync(filtersPath, "utf8"));
+    console.log(
+        `Parsed ${rules.length} uBO cosmetic filter rules from ${path.basename(filtersPath)}.`
+    );
+    return rules;
 }
 
 function copySieve(outDir: string): void {

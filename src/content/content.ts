@@ -50,6 +50,7 @@ import type { RulePortShim } from "./rule-host.ts";
 import { createListenerScope } from "./listener-scope.ts";
 import { isExtensionUrl, resolveExtensionEntry } from "./extension-tags.ts";
 import { createExtensionUi } from "./extension-ui.ts";
+import { getUboCssForHost } from "../common/ubo-filters.ts";
 
 // Keep helper reachable for function-compiled sieve rules.
 globalThis.getMainWorldVar = getMainWorldVar;
@@ -84,6 +85,29 @@ globalThis.getMainWorldVar = getMainWorldVar;
         }
 
         return result?.code ?? code;
+    }
+
+    const uboCss =
+        typeof __IMAGUS_UBO_FILTERS__ !== "undefined" && Array.isArray(__IMAGUS_UBO_FILTERS__)
+            ? getUboCssForHost(win.location.hostname, __IMAGUS_UBO_FILTERS__)
+            : "";
+    let uboStyleEl: HTMLStyleElement | null = null;
+
+    function applyUboCss() {
+        if (!uboCss || !cfg?.hz?.nativeUboFilters || popup.state === -1) return;
+        if (uboStyleEl && uboStyleEl.isConnected !== false) return;
+        const parent = doc.head || doc.documentElement;
+        if (!parent) return;
+        const style = doc.createElement("style");
+        style.setAttribute("data-imagus-ubo", "");
+        style.textContent = uboCss;
+        parent.appendChild(style);
+        uboStyleEl = style;
+    }
+
+    function removeUboCss() {
+        uboStyleEl?.remove();
+        uboStyleEl = null;
     }
 
     const _ = function (msg: string) {
@@ -622,18 +646,25 @@ globalThis.getMainWorldVar = getMainWorldVar;
             rulePort.reset();
             mediaCache.clear();
             init(null, true);
-            window.addEventListener("mousemove", onInitMouseMove, true);
+            if (uboCss) {
+                Port.listen(onMessage);
+                sendCommand({ cmd: "hello" }, onMessage);
+            } else {
+                window.addEventListener("mousemove", onInitMouseMove, true);
+            }
         } else if (payload.cmd === "hello") {
             init(null, true);
             init(payload as unknown as Record<string, unknown>);
         } else if (payload.cmd === "disable") {
             if (popup.state !== -1) {
+                removeUboCss();
                 mediaLoader.reset();
                 setState(-1, true);
             }
         } else if (payload.cmd === "enable") {
             if (popup.state === -1) {
                 setState(0, true);
+                applyUboCss();
             }
         } else if (payload.cmd === "new_frame") {
             sendCommand({
@@ -678,6 +709,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
 
     function init(e?: Record<string, unknown> | null, deinit?: boolean) {
         if (deinit) {
+            removeUboCss();
             mediaLoader.reset();
             abortPopupListeners();
             timers.clearAll();
@@ -729,6 +761,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     initOnMouseMoveEnd();
                     return;
                 }
+                applyUboCss();
                 cfg._freezeTriggerEventKey = (cfg.hz.actTrigger ?? "").toLowerCase() + "Key";
                 convertSieveRegexes();
                 shortcuts.loadKeymap();
@@ -1144,5 +1177,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
         resetExtension: () => extensionUi.reset()
     });
 
-    window.addEventListener("mousemove", onInitMouseMove, true);
+    if (uboCss) {
+        Port.listen(onMessage);
+        sendCommand({ cmd: "hello" }, onMessage);
+    } else {
+        window.addEventListener("mousemove", onInitMouseMove, true);
+    }
 })(window, document);
