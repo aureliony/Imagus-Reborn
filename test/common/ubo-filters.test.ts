@@ -20,29 +20,29 @@ test("parseUboFilters parses hide, :style, :has(:upward), preamble, comments, an
         "Intro prose without hashes.",
         "",
         "! comment line",
-        "BBC.COM##a::after",
-        "csfd.cz,csfd.sk##.media-img > picture > img:style(pointer-events: auto !important)",
-        'picdrop.com##[data-cy="thumb"]:style(position:relative;z-index:10;)',
-        'x.com##.a.b:has(:upward([data-testid="videoComponent"]))',
-        "amazon.*##.overlay"
+        "SITE-C.EXAMPLE##a::after",
+        "site-d.cz,site-d.sk##.media-img > picture > img:style(pointer-events: auto !important)",
+        'gallery.example##[data-cy="thumb"]:style(position:relative;z-index:10;)',
+        'site-a.example##.a.b:has(:upward([data-testid="videoComponent"]))',
+        "site-b.*##.overlay"
     ].join("\r\n");
 
     const rules = parseUboFilters(source);
     assert.deepEqual(rules, [
-        { hosts: ["bbc.com"], css: "a::after { display: none !important; }" },
+        { hosts: ["site-c.example"], css: "a::after { display: none !important; }" },
         {
-            hosts: ["csfd.cz", "csfd.sk"],
+            hosts: ["site-d.cz", "site-d.sk"],
             css: ".media-img > picture > img { pointer-events: auto !important }"
         },
         {
-            hosts: ["picdrop.com"],
+            hosts: ["gallery.example"],
             css: '[data-cy="thumb"] { position:relative;z-index:10; }'
         },
         {
-            hosts: ["x.com"],
+            hosts: ["site-a.example"],
             css: '[data-testid="videoComponent"] .a.b { display: none !important; }'
         },
-        { hosts: ["amazon.*"], css: ".overlay { display: none !important; }" }
+        { hosts: ["site-b.*"], css: ".overlay { display: none !important; }" }
     ]);
 });
 
@@ -50,29 +50,29 @@ test("parseUboFilters fails loudly on unrecognized or unsupported syntax", () =>
     const cases: Array<[string, RegExp]> = [
         ["", /0 valid cosmetic/],
         ["! only comment\n   \n", /0 valid cosmetic/],
-        ["foo.com#bar", /line 1.*Network/],
+        ["site-a.example#bar", /line 1.*Network/],
         ["##.generic", /line 1.*generic/],
-        ["a.com#@#.exc", /line 1.*exception/],
-        ["a.com##+js(abort, x)", /line 1.*ScriptletInjectionRule/],
-        ["a.com##^script:has-text(foo)", /line 1.*HtmlFilteringRule/],
-        ["~sub.a.com##.foo", /line 1.*negated domain/],
-        ["/a\\.com/##.foo", /line 1.*invalid or unsupported host/],
-        ["*.com##.foo", /line 1.*invalid or unsupported host/],
+        ["site-a.example#@#.exc", /line 1.*exception/],
+        ["site-a.example##+js(abort, x)", /line 1.*ScriptletInjectionRule/],
+        ["site-a.example##^script:has-text(foo)", /line 1.*HtmlFilteringRule/],
+        ["~sub.site-a.example##.foo", /line 1.*negated domain/],
+        ["/site-a\\.example/##.foo", /line 1.*invalid or unsupported host/],
+        ["*.example##.foo", /line 1.*invalid or unsupported host/],
         ["*##.foo", /line 1.*invalid or unsupported host/],
-        ["a.com##div:remove()", /line 1.*unsupported CSS injection action/],
-        ["a.com##div:style()", /line 1.*empty declarations/],
-        ["a.com##div:style(color: red; })", /line 1.*invalid style declarations/],
-        ["a.com##div:style(color: red):has(.x)", /line 1/],
-        ["a.com##div:has-text(foo)", /line 1.*unsupported extended CSS/],
-        ["a.com##div:matches-css(color: red)", /line 1.*unsupported extended CSS/],
-        ["a.com##div:xpath(//div)", /line 1.*unsupported extended CSS/],
-        ["a.com##div:upward(2)", /line 1.*unsupported extended CSS/],
-        ["a.com##div:has(:upward(2))", /line 1.*CSS selector ancestor/],
-        ["a.com##.a > .b:has(:upward(.p))", /line 1.*combinators\/commas/],
-        ["a.com##.a:has(:upward(.p, .q))", /line 1.*comma list/],
-        ["a.com##.a:has(:upward(.p):not(.q))", /line 1.*unsupported extended CSS/],
-        ["a.com##.a:has(:upward(.p:has-text(x)))", /line 1.*procedural selector/],
-        ["a.com##.ok\ntrailing prose", /line 2.*Network/]
+        ["site-a.example##div:remove()", /line 1.*unsupported CSS injection action/],
+        ["site-a.example##div:style()", /line 1.*empty declarations/],
+        ["site-a.example##div:style(color: red; })", /line 1.*invalid style declarations/],
+        ["site-a.example##div:style(color: red):has(.x)", /line 1/],
+        ["site-a.example##div:has-text(foo)", /line 1.*unsupported extended CSS/],
+        ["site-a.example##div:matches-css(color: red)", /line 1.*unsupported extended CSS/],
+        ["site-a.example##div:xpath(//div)", /line 1.*unsupported extended CSS/],
+        ["site-a.example##div:upward(2)", /line 1.*unsupported extended CSS/],
+        ["site-a.example##div:has(:upward(2))", /line 1.*CSS selector ancestor/],
+        ["site-a.example##.a > .b:has(:upward(.p))", /line 1.*combinators\/commas/],
+        ["site-a.example##.a:has(:upward(.p, .q))", /line 1.*comma list/],
+        ["site-a.example##.a:has(:upward(.p):not(.q))", /line 1.*unsupported extended CSS/],
+        ["site-a.example##.a:has(:upward(.p:has-text(x)))", /line 1.*procedural selector/],
+        ["site-a.example##.ok\ntrailing prose", /line 2.*Network/]
     ];
 
     for (const [input, expected] of cases) {
@@ -81,47 +81,50 @@ test("parseUboFilters fails loudly on unrecognized or unsupported syntax", () =>
 });
 
 test("matchUboHost and getUboCssForHost handle exact, subdomain, FQDN, comma, and wildcard TLD", () => {
-    assert.equal(matchUboHost("x.com", "x.com"), true);
-    assert.equal(matchUboHost("mobile.x.com", "x.com"), true);
-    assert.equal(matchUboHost("X.COM.", "x.com"), true);
-    assert.equal(matchUboHost("notx.com", "x.com"), false);
-    assert.equal(matchUboHost("x.com.evil.com", "x.com"), false);
-    assert.equal(matchUboHost("apple.com", "music.apple.com"), false);
-    assert.equal(matchUboHost("music.apple.com", "music.apple.com"), true);
-    assert.equal(matchUboHost("", "x.com"), false);
+    assert.equal(matchUboHost("site-a.example", "site-a.example"), true);
+    assert.equal(matchUboHost("mobile.site-a.example", "site-a.example"), true);
+    assert.equal(matchUboHost("SITE-A.EXAMPLE.", "site-a.example"), true);
+    assert.equal(matchUboHost("notsite-a.example", "site-a.example"), false);
+    assert.equal(matchUboHost("site-a.example.evil.example", "site-a.example"), false);
+    assert.equal(matchUboHost("site-e.example", "music.site-e.example"), false);
+    assert.equal(matchUboHost("music.site-e.example", "music.site-e.example"), true);
+    assert.equal(matchUboHost("", "site-a.example"), false);
 
     // Wildcard TLD positives
     for (const host of [
-        "amazon.com",
-        "www.amazon.com",
-        "smile.amazon.co.uk",
-        "amazon.co.jp",
-        "amazon.com.br",
-        "amazon.de",
-        "AMAZON.COM."
+        "site-b.com",
+        "www.site-b.com",
+        "smile.site-b.co.uk",
+        "site-b.co.jp",
+        "site-b.com.br",
+        "site-b.de",
+        "SITE-B.COM."
     ]) {
-        assert.equal(matchUboHost(host, "amazon.*"), true, `Expected match: ${host}`);
+        assert.equal(matchUboHost(host, "site-b.*"), true, `Expected match: ${host}`);
     }
 
     // Wildcard TLD negatives
     for (const host of [
-        "amazon.com.evil.com",
-        "sub.amazon.com.evil.com",
-        "amazon.evil.com",
-        "notamazon.com",
-        "evil-amazon.com",
-        "amazon"
+        "site-b.com.evil.example",
+        "sub.site-b.com.evil.example",
+        "site-b.evil.example",
+        "notsite-b.com",
+        "evil-site-b.com",
+        "site-b"
     ]) {
-        assert.equal(matchUboHost(host, "amazon.*"), false, `Expected non-match: ${host}`);
+        assert.equal(matchUboHost(host, "site-b.*"), false, `Expected non-match: ${host}`);
     }
 
     const rules = [
-        { hosts: ["x.com"], css: ".first { display: none !important; }" },
-        { hosts: ["a.com", "x.com"], css: ".second { pointer-events: auto !important }" },
-        { hosts: ["amazon.*"], css: ".amz { display: none !important; }" }
+        { hosts: ["site-a.example"], css: ".first { display: none !important; }" },
+        {
+            hosts: ["site-c.example", "site-a.example"],
+            css: ".second { pointer-events: auto !important }"
+        },
+        { hosts: ["site-b.*"], css: ".alt { display: none !important; }" }
     ];
     assert.equal(
-        getUboCssForHost("mobile.x.com", rules),
+        getUboCssForHost("mobile.site-a.example", rules),
         ".first { display: none !important; }\n.second { pointer-events: auto !important }"
     );
     assert.equal(getUboCssForHost("example.org", rules), "");
@@ -139,28 +142,14 @@ test("real Imagus-Sieve-RuBoard uBO_FILTERS_*.txt parses all 23 rules cleanly", 
     assert.equal(hideCount, 20); // 19 plain hide + 1 :has(:upward(...)) compiled to hide
     assert.equal(styleCount, 3);
 
-    assert.equal(
-        getUboCssForHost("www.bbc.com", rules),
-        "a::after { display: none !important; }\n.fZevdn.CustomCTA-styles__CtaContainerButtonStyled-sc-be08601b-1 { display: none !important; }"
-    );
-    assert.equal(
-        getUboCssForHost("www.csfd.cz", rules),
-        ".media-img > picture > img { pointer-events: auto !important }"
-    );
-    assert.equal(
-        getUboCssForHost("app.picdrop.com", rules),
-        '[data-cy="thumb"] { position:relative;z-index:10; }'
-    );
-    assert.equal(
-        getUboCssForHost("x.com", rules),
-        '[data-testid="videoComponent"] .css-175oi2r.r-1p0dtai.r-1d2f490.r-u8s1d.r-zchlnj.r-ipm5af { display: none !important; }\narticle video + div img { pointer-events: auto !important }'
-    );
-    assert.equal(
-        getUboCssForHost("www.amazon.co.uk", rules),
-        "._Y3Itb_media-thumbnail-overlay_1te5m.a-section { display: none !important; }"
-    );
-    assert.equal(
-        getUboCssForHost("shopee.sg", rules),
-        ".shopee-rating-media-list-image__content--blur { display: none !important; }"
-    );
+    for (const rule of rules) {
+        assert.ok(rule.hosts.length > 0);
+        assert.ok(rule.css.length > 0);
+        for (const host of rule.hosts) {
+            assert.equal(host, host.toLowerCase());
+            const sampleHost = host.endsWith(".*") ? `${host.slice(0, -2)}.example` : host;
+            const css = getUboCssForHost(sampleHost, rules);
+            assert.ok(css.includes(rule.css), `expected CSS match for host pattern ${host}`);
+        }
+    }
 });

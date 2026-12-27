@@ -346,8 +346,8 @@ test("cacheSieve() logs disabled rules with console.info instead of console.erro
     errorCalls.length = 0;
 
     sw.cacheSieve({
-        INSTAGRAM_graphql: {
-            link: "^instagram\\.com/",
+        DISABLED_rule: {
+            link: "^site-a\\.example/",
             off: 1
         },
         ENABLED_rule: {
@@ -357,7 +357,7 @@ test("cacheSieve() logs disabled rules with console.info instead of console.erro
     });
 
     assert.equal(errorCalls.length, 0);
-    assert.deepEqual(infoCalls, [["INSTAGRAM_graphql is off"]]);
+    assert.deepEqual(infoCalls, [["DISABLED_rule is off"]]);
     const sieve = sw.cachedPrefs.sieve as Array<{ link: string }>;
     assert.equal(sieve.length, 1);
     assert.equal(sieve[0].link, "^example\\.com/");

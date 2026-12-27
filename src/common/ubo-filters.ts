@@ -12,7 +12,7 @@ function normalizeHost(value: string): string {
 
 /**
  * Matches a page hostname against a compiled uBO host pattern:
- * exact host (including subdomains) or wildcard-TLD pattern (e.g. `amazon.*`).
+ * exact host (including subdomains) or wildcard-TLD pattern (e.g. `site-b.*`).
  */
 export function matchUboHost(hostname: string, pattern: string): boolean {
     const host = normalizeHost(hostname);

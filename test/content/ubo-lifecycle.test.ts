@@ -13,8 +13,8 @@ const defaults = JSON.parse(
 ) as Record<string, Record<string, unknown>>;
 
 const TEST_RULES: UboFilterRule[] = [
-    { hosts: ["x.com"], css: ".overlay { display: none !important; }" },
-    { hosts: ["amazon.*"], css: ".amz { display: none !important; }" }
+    { hosts: ["site-a.example"], css: ".overlay { display: none !important; }" },
+    { hosts: ["site-b.*"], css: ".amz { display: none !important; }" }
 ];
 
 type ListenerFn = (event: unknown) => void;
@@ -316,7 +316,7 @@ function createHarness(options: {
 }
 
 test("matched host sends hello eagerly, injects once, and toggles cleanly on disable/enable/reinit", async () => {
-    const h = createHarness({ hostname: "x.com" });
+    const h = createHarness({ hostname: "site-a.example" });
     await new Promise((r) => setImmediate(r));
     assert.equal(h.helloCount, 1);
     assert.equal(h.styleEls().length, 1);
@@ -353,32 +353,32 @@ test("unmatched host stays lazy and never injects CSS", async () => {
 });
 
 test("falls back to documentElement when doc.head is null", async () => {
-    const h = createHarness({ hostname: "www.amazon.de", hasHead: false });
+    const h = createHarness({ hostname: "www.site-b.de", hasHead: false });
     await new Promise((r) => setImmediate(r));
     assert.equal(h.styleEls().length, 1);
     assert.equal(h.styleEls()[0].textContent, ".amz { display: none !important; }");
 });
 
 test("respects nativeUboFilters: false, grants disabled, and deactivate+actTrigger modes", async () => {
-    const prefOff = createHarness({ hostname: "x.com", hz: { nativeUboFilters: false } });
+    const prefOff = createHarness({ hostname: "site-a.example", hz: { nativeUboFilters: false } });
     await new Promise((r) => setImmediate(r));
     assert.equal(prefOff.styleEls().length, 0);
 
-    const blocked = createHarness({ hostname: "x.com", disabled: true });
+    const blocked = createHarness({ hostname: "site-a.example", disabled: true });
     await new Promise((r) => setImmediate(r));
     assert.equal(blocked.styleEls().length, 0);
     await blocked.push({ cmd: "enable" });
     assert.equal(blocked.styleEls().length, 1);
 
     const globallyOff = createHarness({
-        hostname: "x.com",
+        hostname: "site-a.example",
         hz: { deactivate: 0, actTrigger: "0" }
     });
     await new Promise((r) => setImmediate(r));
     assert.equal(globallyOff.styleEls().length, 0);
 
     const holdToEnable = createHarness({
-        hostname: "x.com",
+        hostname: "site-a.example",
         hz: { deactivate: 0, actTrigger: "ctrl" }
     });
     await new Promise((r) => setImmediate(r));

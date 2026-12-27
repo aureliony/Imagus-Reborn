@@ -448,7 +448,7 @@ export function createResolverMethods(
                     if (
                         typeof ret === "string" &&
                         n !== trg &&
-                        /* access the attribute directly because src property could be missed in custom media elements (new reddit for example)
+                        /* access the attribute directly because src property could be missed in custom media elements (custom web components for example)
                         trg.hasAttribute("src") &&
                         trg.src.replace(/^https?:\/\//, "") === ret.replace(/^#?(https?:)?\/\//, "") */
                         trg.attributes?.src?.value?.replace(/^https?:\/\//, "") ===

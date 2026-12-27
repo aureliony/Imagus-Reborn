@@ -4,20 +4,23 @@ import * as Grants from "../../src/common/grants.ts";
 import { loadServiceWorker } from "../helpers/load-service-worker.ts";
 
 test("plain grant rules match host boundaries instead of URL substrings (#164)", () => {
-    const blockX = { op: "!", url: "x.com/" };
-    assert.equal(Grants.matches("https://x.com/home", blockX), true);
-    assert.equal(Grants.matches("https://mobile.x.com/search?q=test", blockX), true);
-    assert.equal(Grants.matches("http://x.com", blockX), true);
-    assert.equal(Grants.matches("https://yandex.com/images", blockX), false);
-    assert.equal(Grants.matches("https://notx.com/", blockX), false);
-    assert.equal(Grants.matches("https://x.com.evil.example/", blockX), false);
-    assert.equal(Grants.matches("https://example.com/?next=https://x.com/", blockX), false);
+    const blockA = { op: "!", url: "site-a.example/" };
+    assert.equal(Grants.matches("https://site-a.example/home", blockA), true);
+    assert.equal(Grants.matches("https://mobile.site-a.example/search?q=test", blockA), true);
+    assert.equal(Grants.matches("http://site-a.example", blockA), true);
+    assert.equal(Grants.matches("https://site-b.example/images", blockA), false);
+    assert.equal(Grants.matches("https://notsite-a.example/", blockA), false);
+    assert.equal(Grants.matches("https://site-a.example.evil.example/", blockA), false);
+    assert.equal(
+        Grants.matches("https://example.com/?next=https://site-a.example/", blockA),
+        false
+    );
 });
 
 test("grant rules can include an explicit scheme and path prefix", () => {
-    const httpsRule = { op: "!", url: "https://x.com/" };
-    assert.equal(Grants.matches("https://x.com/home", httpsRule), true);
-    assert.equal(Grants.matches("http://x.com/home", httpsRule), false);
+    const httpsRule = { op: "!", url: "https://site-a.example/" };
+    assert.equal(Grants.matches("https://site-a.example/home", httpsRule), true);
+    assert.equal(Grants.matches("http://site-a.example/home", httpsRule), false);
 
     const pathRule = { op: "!", url: "example.com/private" };
     assert.equal(Grants.matches("https://www.example.com/private", pathRule), true);
@@ -61,20 +64,20 @@ test("commented-out grant rules (op ';') are ignored", () => {
 
 test("service worker grants block only matching hosts and preserve rule order", async () => {
     const { sw } = await loadServiceWorker();
-    sw.cachedPrefs = { grants: [{ op: "!", url: "x.com/" }] };
-    assert.equal(sw.grantsIsBlocked("https://x.com/home"), true);
-    assert.equal(sw.grantsIsBlocked("https://mobile.x.com/home"), true);
-    assert.equal(sw.grantsIsBlocked("https://yandex.com/images"), false);
+    sw.cachedPrefs = { grants: [{ op: "!", url: "site-a.example/" }] };
+    assert.equal(sw.grantsIsBlocked("https://site-a.example/home"), true);
+    assert.equal(sw.grantsIsBlocked("https://mobile.site-a.example/home"), true);
+    assert.equal(sw.grantsIsBlocked("https://site-b.example/images"), false);
 
     sw.cachedPrefs = {
         grants: [
             { op: "!", url: "*" },
-            { op: "~", url: "https://imgur.com/" }
+            { op: "~", url: "https://site-c.example/" }
         ]
     };
     assert.equal(sw.grantsIsBlocked("https://example.com/"), true);
-    assert.equal(sw.grantsIsBlocked("https://imgur.com/a/abc"), false);
-    assert.equal(sw.grantsIsBlocked("https://yandex.com/images"), true);
+    assert.equal(sw.grantsIsBlocked("https://site-c.example/a/abc"), false);
+    assert.equal(sw.grantsIsBlocked("https://site-b.example/images"), true);
 
     sw.cachedPrefs = {
         grants: [
@@ -87,11 +90,11 @@ test("service worker grants block only matching hosts and preserve rule order", 
 
     sw.cachedPrefs = {
         grants: [
-            { op: "!", url: "https://x.com/" },
+            { op: "!", url: "https://site-a.example/" },
             { op: "!!", url: /^https?:\/\/www\.example\.com\/private/i }
         ]
     };
-    assert.equal(sw.grantsIsBlocked("http://x.com/home"), false);
+    assert.equal(sw.grantsIsBlocked("http://site-a.example/home"), false);
     assert.equal(sw.grantsIsBlocked("https://www.example.com/private/1"), true);
     assert.equal(sw.grantsIsBlocked("https://www.example.com/public"), false);
 });
