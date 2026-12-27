@@ -70,11 +70,7 @@ const PLAYER_BUNDLE = {
   `
 };
 
-const FIREFOX_BUILT_FILES = [
-    ...APP_ENTRIES.map((e) => e.out),
-    PLAYER_BUNDLE.out,
-    path.join("lib", "videojs_mod.css")
-];
+const FIREFOX_BUILT_FILES = [...APP_ENTRIES.map((e) => e.out), PLAYER_BUNDLE.out];
 
 const FIREFOX_OVERRIDES = {
     browser_specific_settings: {
@@ -126,14 +122,27 @@ async function clearDir(dir: string): Promise<void> {
 async function bundleOnce(outDir: string): Promise<Set<string>> {
     const bundledInputs = new Set<string>();
 
+    const stylesPath = path.join(SRC, "content", "styles.css");
+    const stylesResult = await esbuild({
+        entryPoints: [stylesPath],
+        bundle: true,
+        minify: !isDev,
+        write: false,
+        loader: SHARED_ESBUILD_OPTIONS.loader
+    });
+    const stylesCss = stylesResult.outputFiles[0]?.text ?? "";
+    bundledInputs.add(stylesPath);
+
     for (const { in: entry, out } of APP_ENTRIES) {
         const outfile = path.join(outDir, out);
         fs.mkdirSync(path.dirname(outfile), { recursive: true });
+        const isContent = out === path.join("content", "content.js");
         const result = await esbuild({
             ...SHARED_ESBUILD_OPTIONS,
             metafile: true,
             entryPoints: [entry],
-            outfile
+            outfile,
+            ...(isContent ? { define: { __IMAGUS_STYLES_CSS__: JSON.stringify(stylesCss) } } : {})
         });
         if (result.metafile) {
             for (const input of Object.keys(result.metafile.inputs)) {
@@ -147,15 +156,22 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
 
     const playerOut = path.join(outDir, PLAYER_BUNDLE.out);
     fs.mkdirSync(path.dirname(playerOut), { recursive: true });
-    await esbuild({
+    const playerResult = await esbuild({
         ...SHARED_ESBUILD_OPTIONS,
         stdin: {
             contents: PLAYER_BUNDLE.contents,
             resolveDir: __dirname,
             loader: "js"
         },
-        outfile: playerOut
+        outfile: playerOut,
+        write: false
     });
+    const playerJs = playerResult.outputFiles.find((f) => f.path.endsWith(".js"))?.text ?? "";
+    const playerCss = playerResult.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
+    const cssBanner = playerCss
+        ? `globalThis.__imagusVideojsCss=${JSON.stringify(playerCss)};\n`
+        : "";
+    fs.writeFileSync(playerOut, cssBanner + playerJs, "utf8");
 
     return bundledInputs;
 }

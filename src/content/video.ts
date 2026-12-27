@@ -237,7 +237,7 @@ export function createVideoMethods(
         content_onerror,
         updateCaption
     }: {
-        injectCss: (file?: string, text?: string, inHead?: boolean) => Promise<void>;
+        injectCss: (text?: string, inHead?: boolean) => void;
         injectJs: (file: string) => Promise<void>;
         onWinResize: () => void;
         show: (flag?: boolean) => void;
@@ -275,7 +275,6 @@ export function createVideoMethods(
             slices.media.videojsLoading = true;
 
             if (slices.dom.VID) slices.dom.VID.style.display = "";
-            injectCss("lib/videojs_mod.css");
             try {
                 await injectJs("lib/videojs_mod.js");
             } catch (err) {
@@ -285,6 +284,9 @@ export function createVideoMethods(
             if (!slices.dom.VID || !slices.dom.DIV) {
                 slices.media.videojsLoading = false;
                 return;
+            }
+            if (typeof __imagusVideojsCss === "string" && __imagusVideojsCss) {
+                injectCss(__imagusVideojsCss);
             }
             const playerOptions = {
                 autoplay: cfg.hz.autoplay ? "any" : false,

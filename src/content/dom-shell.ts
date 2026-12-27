@@ -59,18 +59,10 @@ export function createDomShell(
         reset
     }: DomShellDeps
 ) {
-    async function injectCss(file?: string, text?: string, inHead?: boolean) {
-        let css = "";
-        if (file) {
-            const loaded = await sendCommand({ cmd: "get_file", file });
-            css = typeof loaded === "string" ? loaded : "";
-        }
-        if (text) {
-            css += text;
-        }
-
+    function injectCss(text?: string, inHead?: boolean) {
+        if (!text) return;
         const style = doc.createElement("style");
-        style.textContent = css;
+        style.textContent = text;
         if (inHead) {
             doc.head.appendChild(style);
         } else {
@@ -337,14 +329,11 @@ export function createDomShell(
         docEl.appendChild(div);
         docEl.appendChild(cur);
 
-        injectCss("content/styles.css")
-            .then(() => {
-                injectCss("", cfg.hz.customCss);
-                computeStyles();
-                createCAP();
-                root.style.display = "";
-            })
-            .catch((err) => console.error(err));
+        injectCss(typeof __IMAGUS_STYLES_CSS__ === "string" ? __IMAGUS_STYLES_CSS__ : "");
+        injectCss(cfg.hz.customCss);
+        computeStyles();
+        createCAP();
+        root.style.display = "";
 
         if (doc.querySelector("embed, object")) {
             const iframe = doc.createElement("iframe");

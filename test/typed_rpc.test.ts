@@ -12,7 +12,7 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
                 sent.push(message);
                 const response =
                     message.cmd === "get_file"
-                        ? "body {}"
+                        ? "/*js*/"
                         : message.cmd === "transform_to_async"
                           ? { code: "async () => {}" }
                           : { cfg: { hz: {} } };
@@ -27,8 +27,8 @@ test("sendCommand forwards typed RPC payloads and resolves responses", async () 
 
     const { sendCommand } = await import("../src/common/app.ts");
 
-    const fileText = await sendCommand({ cmd: "get_file", file: "content/styles.css" });
-    assert.equal(fileText, "body {}");
+    const fileText = await sendCommand({ cmd: "get_file", file: "lib/videojs_mod.js" });
+    assert.equal(fileText, "/*js*/");
 
     const transformed = await sendCommand({ cmd: "transform_to_async", code: "() => {}" });
     assert.deepEqual(transformed, { code: "async () => {}" });

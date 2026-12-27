@@ -73,6 +73,8 @@ export function createServiceWorker() {
         }
     }
 
+    const ALLOWED_GET_FILES = new Set(["lib/videojs_mod.js"]);
+
     function isExtensionPageSender(sender: chrome.runtime.MessageSender | null): boolean {
         if (!sender?.url) return false;
         if (chrome.runtime?.id && sender.id !== chrome.runtime.id) return false;
@@ -511,7 +513,11 @@ export function createServiceWorker() {
                 openEditSiteRule(sender?.tab?.url);
                 break;
             case "get_file":
-                fetch(`${chrome.runtime.getURL(msg.file ?? "")}`)
+                if (!msg.file || !ALLOWED_GET_FILES.has(msg.file)) {
+                    sendResponse(null);
+                    return false;
+                }
+                fetch(`${chrome.runtime.getURL(msg.file)}`)
                     .then((resp) => resp.text())
                     .then((text) => sendResponse(text))
                     .catch(() => sendResponse(null));

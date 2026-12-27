@@ -265,10 +265,10 @@ test("resolve() preserves origin when base URL has no trailing slash", async () 
     assert.equal(replies[0].m, "https://example.com/foo/bar.jpg");
 });
 
-test("onMessage returns false for fire-and-forget commands and handles get_file fetch errors", async () => {
+test("onMessage returns false for fire-and-forget commands and allowlists get_file", async () => {
     const { sw } = await loadServiceWorker({
         fetchImpl: async (url) => {
-            if (url.endsWith("/missing.txt")) {
+            if (url.endsWith("/lib/videojs_mod.js")) {
                 throw new Error("missing file");
             }
             if (url.endsWith("/defaults.json")) {
@@ -300,12 +300,20 @@ test("onMessage returns false for fire-and-forget commands and handles get_file 
         ),
         false
     );
+    assert.equal(
+        sw.onMessage(
+            { cmd: "get_file", file: "content/styles.css" },
+            { url: "https://example.com", tab: { id: 1 } },
+            () => {}
+        ),
+        false
+    );
 
     const replies: unknown[] = [];
     let ret: boolean | undefined;
     const rejections = await captureUnhandledRejections(async () => {
         ret = sw.onMessage(
-            { cmd: "get_file", file: "missing.txt" },
+            { cmd: "get_file", file: "lib/videojs_mod.js" },
             { url: "https://example.com", tab: { id: 1 } },
             (resp) => replies.push(resp)
         );

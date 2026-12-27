@@ -427,10 +427,6 @@ async function loadContentScript(hzOverride: Record<string, unknown> = {}) {
                     else onRuntimeMessage?.(reply);
                     return Promise.resolve(reply);
                 }
-                if (msg?.cmd === "get_file") {
-                    if (cb) cb("");
-                    return Promise.resolve("");
-                }
                 return Promise.resolve({});
             },
             onMessage: {
