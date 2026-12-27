@@ -2,8 +2,8 @@
 
 import { isBlocked as isGrantBlocked } from "../common/grants.ts";
 import type { GrantRule } from "../types/config.ts";
-import { cfg } from "./storage.ts";
-import type { ServiceRuntimeState } from "./storage.ts";
+import { cfg } from "../common/storage.ts";
+import type { ServiceRuntimeState } from "../common/storage.ts";
 
 export function normalizeStoredGrants(
     rawGrants: unknown,

@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild, type BuildOptions } from "esbuild";
 import { zipSync } from "fflate";
-import { applySievePatches, type SievePatchMap } from "./src/common/sieve-patch.ts";
-import { parseUboFilters } from "./src/common/ubo-filters-parse.ts";
+import { applySievePatches, type SievePatchMap } from "./scripts/sieve-patch.ts";
+import { parseUboFilters } from "./scripts/ubo-filters-parse.ts";
 import type { UboFilterRule } from "./src/types/config.ts";
 
 interface BuildEntry {
@@ -55,7 +55,7 @@ const SHARED_ESBUILD_OPTIONS: BuildOptions = {
 const APP_ENTRIES: BuildEntry[] = [
     { in: path.join(SRC, "background", "service.ts"), out: path.join("background", "service.js") },
     { in: path.join(SRC, "content", "content.ts"), out: path.join("content", "content.js") },
-    { in: path.join(SRC, "content", "main_world.ts"), out: path.join("content", "main_world.js") },
+    { in: path.join(SRC, "content", "main-world.ts"), out: path.join("content", "main_world.js") },
     { in: path.join(SRC, "options", "options.ts"), out: path.join("options", "options.js") },
     {
         in: path.join(SRC, "options", "options-init.ts"),
@@ -138,7 +138,6 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
     });
     const stylesCss = stylesResult.outputFiles[0]?.text ?? "";
     bundledInputs.add(stylesPath);
-    bundledInputs.add(path.join(SRC, "common", "ubo-filters-parse.ts"));
     const uboFilters = loadUboFilters();
 
     for (const { in: entry, out } of APP_ENTRIES) {
@@ -191,11 +190,34 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
     return bundledInputs;
 }
 
+function pruneEmptyDirs(dir: string): void {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const full = path.join(dir, entry.name);
+        pruneEmptyDirs(full);
+        if (fs.readdirSync(full).length === 0) {
+            fs.rmdirSync(full);
+        }
+    }
+}
+
 function copyStaticTree(srcDir: string, destDir: string, excludedFiles: Set<string>): void {
+    const typesDir = path.join(SRC, "types");
     fs.cpSync(srcDir, destDir, {
         recursive: true,
-        filter: (src) => !excludedFiles.has(path.resolve(src))
+        filter: (src) => {
+            const resolved = path.resolve(src);
+            if (resolved === typesDir || excludedFiles.has(resolved)) return false;
+            return !resolved.endsWith(".ts");
+        }
     });
+    pruneEmptyDirs(destDir);
+}
+
+function copyAsyncRequest(outDir: string): void {
+    const dest = path.join(outDir, "content", "async_request.js");
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(SRC, "content", "async-request.js"), dest);
 }
 
 function findSingleSourcePath(dir: string, pattern: RegExp): string {
@@ -280,8 +302,13 @@ async function build(): Promise<void> {
     const chromeDir = path.join(BUILD, "chrome");
     console.log(`\nBundling 'chrome'...`);
     const bundledInputs = await bundleOnce(chromeDir);
-    const excludedFiles = new Set([BASE_MANIFEST_PATH, ...bundledInputs]);
+    const excludedFiles = new Set([
+        BASE_MANIFEST_PATH,
+        path.join(SRC, "content", "async-request.js"),
+        ...bundledInputs
+    ]);
     copyStaticTree(SRC, chromeDir, excludedFiles);
+    copyAsyncRequest(chromeDir);
     copySieve(chromeDir);
     writeJson(path.join(chromeDir, "manifest.json"), baseManifest);
 
@@ -295,6 +322,7 @@ async function build(): Promise<void> {
     const firefoxDir = path.join(BUILD, "firefox");
     console.log(`\nCopying 'firefox'...`);
     copyStaticTree(SRC, firefoxDir, excludedFiles);
+    copyAsyncRequest(firefoxDir);
     copySieve(firefoxDir);
     for (const rel of FIREFOX_BUILT_FILES) {
         const dest = path.join(firefoxDir, rel);

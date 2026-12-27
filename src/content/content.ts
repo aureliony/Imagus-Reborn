@@ -21,35 +21,39 @@ import {
     shouldResetForStyleChange,
     checkIMG as checkIMGHelper,
     getElementsFromPoint as getElementsFromPointHelper
-} from "./utils.ts";
+} from "./runtime/utils.ts";
 import {
     seekMediaBy as seekMediaByHelper,
     changeMediaVolume as changeMediaVolumeHelper,
     changeMediaSpeed as changeMediaSpeedHelper,
     stepMediaFrame as stepMediaFrameHelper,
     createVideoMethods
-} from "./video.ts";
-import { createMediaActionHelpers } from "./media-actions.ts";
-import { createCaptionMethods } from "./caption.ts";
-import { createGalleryMethods } from "./gallery.ts";
-import { createFullzoomMethods } from "./fullzoom.ts";
-import { createResolverMethods } from "./resolver.ts";
-import { createShortcutMethods, createShortcutActions } from "./shortcuts.ts";
-import { createMediaCache } from "./cache.ts";
-import { createTimerRegistry } from "./timers.ts";
-import { computePopupLayout, computeLoaderLayout } from "./positioning.ts";
-import { createCursorMethods } from "./cursor.ts";
-import { createHoverMarkMethods } from "./hover-mark.ts";
-import { createPreloadMethods } from "./preload.ts";
-import { onIframeMessage } from "./iframe-bridge.ts";
-import { createDomShell } from "./dom-shell.ts";
-import { createMediaLoader } from "./media-loader.ts";
-import { createEventController } from "./events.ts";
-import { createRuleHost, createRulePlatformGlobal, createRulePortShim } from "./rule-host.ts";
-import type { RulePortShim } from "./rule-host.ts";
-import { createListenerScope } from "./listener-scope.ts";
-import { isExtensionUrl, resolveExtensionEntry } from "./extension-tags.ts";
-import { createExtensionUi } from "./extension-ui.ts";
+} from "./media/video.ts";
+import { createMediaActionHelpers } from "./media/media-actions.ts";
+import { createCaptionMethods } from "./ui/caption.ts";
+import { createGalleryMethods } from "./media/gallery.ts";
+import { createFullzoomMethods } from "./media/fullzoom.ts";
+import { createResolverMethods } from "./resolver/resolver.ts";
+import { createShortcutMethods, createShortcutActions } from "./runtime/shortcuts.ts";
+import { createMediaCache } from "./runtime/cache.ts";
+import { createTimerRegistry } from "./runtime/timers.ts";
+import { computePopupLayout, computeLoaderLayout } from "./media/positioning.ts";
+import { createCursorMethods } from "./ui/cursor.ts";
+import { createHoverMarkMethods } from "./ui/hover-mark.ts";
+import { createPreloadMethods } from "./resolver/preload.ts";
+import { onIframeMessage } from "./runtime/iframe-bridge.ts";
+import { createDomShell } from "./ui/dom-shell.ts";
+import { createMediaLoader } from "./media/media-loader.ts";
+import { createEventController } from "./runtime/events.ts";
+import {
+    createRuleHost,
+    createRulePlatformGlobal,
+    createRulePortShim
+} from "./resolver/rule-host.ts";
+import type { RulePortShim } from "./resolver/rule-host.ts";
+import { createListenerScope } from "./runtime/listener-scope.ts";
+import { isExtensionUrl, resolveExtensionEntry } from "./extension/extension-tags.ts";
+import { createExtensionUi } from "./extension/extension-ui.ts";
 import { getUboCssForHost } from "../common/ubo-filters.ts";
 
 // Keep helper reachable for function-compiled sieve rules.

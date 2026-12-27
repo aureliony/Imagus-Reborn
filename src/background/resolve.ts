@@ -5,7 +5,7 @@ import ipaddr from "ipaddr.js";
 import { getDomain } from "tldts";
 import type { RawSieveRule, ResolveParams } from "../types/config.ts";
 import type { ResolvedContentMessage } from "../types/messages.ts";
-import type { ServiceRuntimeState } from "./storage.ts";
+import type { ServiceRuntimeState } from "../common/storage.ts";
 
 export const RESOLVE_TIMEOUT_MS = 15_000;
 export const MAX_RESOLVE_BYTES = 16 * 1024 * 1024;

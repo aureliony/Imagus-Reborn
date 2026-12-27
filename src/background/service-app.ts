@@ -3,13 +3,13 @@
 import { platform } from "../common/app.ts";
 import { mergePrefs } from "../common/prefs.ts";
 import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
-import { transformToAsync } from "./async_transform.ts";
+import { transformToAsync } from "./async-transform.ts";
 import { createGrantsManager, normalizeStoredGrants } from "./grants-manager.ts";
 import { handleResolve } from "./resolve.ts";
-import { cacheSieve, updateSieve } from "./sieve-store.ts";
-import { cfg, createRuntimeState, errMsg } from "./storage.ts";
-import type { ServicePrefs } from "./storage.ts";
-import { createUserScriptRegistrar } from "./user-scripts.ts";
+import { cacheSieve, updateSieve } from "../common/sieve-store.ts";
+import { cfg, createRuntimeState, errMsg } from "../common/storage.ts";
+import type { ServicePrefs } from "../common/storage.ts";
+import { createUserScriptRegistrar } from "../common/user-scripts.ts";
 
 export function createServiceWorker() {
     const manifest = chrome.runtime.getManifest();

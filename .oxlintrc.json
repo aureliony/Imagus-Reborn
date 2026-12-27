@@ -40,7 +40,7 @@
     },
     "overrides": [
         {
-            "files": ["src/content/async_request.js"],
+            "files": ["src/content/async-request.js"],
             "rules": {
                 "no-extend-native": "off",
                 "no-redeclare": "off",
@@ -48,13 +48,13 @@
             }
         },
         {
-            "files": ["src/content/video.ts"],
+            "files": ["src/content/media/video.ts"],
             "globals": {
                 "videojs": "readonly"
             }
         },
         {
-            "files": ["src/options/SieveUI.ts", "src/options/ace-mode-regex.ts"],
+            "files": ["src/options/sieve/sieve-ui.ts", "src/options/sieve/ace-mode-regex.ts"],
             "globals": {
                 "ace": "readonly"
             }
@@ -66,7 +66,7 @@
             }
         },
         {
-            "files": ["build.ts", "test/**/*.ts"],
+            "files": ["build.ts", "scripts/**/*.ts", "test/**/*.ts"],
             "env": {
                 "node": true
             }

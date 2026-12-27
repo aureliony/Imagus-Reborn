@@ -2,9 +2,9 @@
 
 import { app, cfg, buildNodes, readCfg, platform } from "../common/app.ts";
 import { savePrefsToStorage } from "../common/prefs.ts";
-import { createUserScriptRegistrar } from "../background/user-scripts.ts";
+import { createUserScriptRegistrar } from "../common/user-scripts.ts";
 import { ShortcutEditor } from "./shortcuts.ts";
-import { SieveUI } from "./SieveUI.ts";
+import { SieveUI } from "./sieve/sieve-ui.ts";
 import { parseNumericField } from "./numeric.ts";
 import {
     $,

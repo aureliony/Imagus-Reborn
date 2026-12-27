@@ -7,7 +7,7 @@
         "build": "node build.ts",
         "dev": "node build.ts --dev",
         "watch": "node build.ts --watch",
-        "test": "node --test \"test/*.test.ts\"",
+        "test": "node --test \"test/**/*.test.ts\"",
         "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.app.json --noEmit && node node_modules/typescript/bin/tsc -p tsconfig.node.json --noEmit",
         "lint": "oxlint .",
         "lint:fix": "oxlint --fix .",
