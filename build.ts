@@ -7,7 +7,7 @@ import { zipSync } from "fflate";
 import { applySievePatches, type SievePatchMap } from "./scripts/sieve-patch.ts";
 import { compileSmhRules, type RawSmhConfig, type SmhMappings } from "./scripts/smh-compiler.ts";
 import { parseUboFilters } from "./scripts/ubo-filters-parse.ts";
-import type { UboFilterRule } from "./src/types/config.ts";
+import type { IframeRewriteRule, UboFilterRule } from "./src/types/config.ts";
 
 interface BuildEntry {
     in: string;
@@ -35,6 +35,7 @@ const SIEVE_PATCHES_PATH = path.join(SIEVE_DIR, "patches.json");
 const UBO_FILTERS_FILE_PATTERN = /^uBO_FILTERS_.*\.txt$/;
 const SMH_RULES_FILE_PATTERN = /^SMH_RULES_.*\.conf$/;
 const SMH_MAPPINGS_PATH = path.join(SIEVE_DIR, "smh-mappings.json");
+const EXTENSION_REWRITES_PATH = path.join(SIEVE_DIR, "extension-rewrites.json");
 
 const args = new Set(process.argv.slice(2));
 const isWatch = args.has("--watch");
@@ -142,6 +143,7 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
     const stylesCss = stylesResult.outputFiles[0]?.text ?? "";
     bundledInputs.add(stylesPath);
     const uboFilters = loadUboFilters();
+    const iframeRewrites = loadIframeRewrites();
 
     for (const { in: entry, out } of APP_ENTRIES) {
         const outfile = path.join(outDir, out);
@@ -156,7 +158,8 @@ async function bundleOnce(outDir: string): Promise<Set<string>> {
                 ? {
                       define: {
                           __IMAGUS_STYLES_CSS__: JSON.stringify(stylesCss),
-                          __IMAGUS_UBO_FILTERS__: JSON.stringify(uboFilters)
+                          __IMAGUS_UBO_FILTERS__: JSON.stringify(uboFilters),
+                          __IMAGUS_IFRAME_REWRITES__: JSON.stringify(iframeRewrites)
                       }
                   }
                 : {})
@@ -254,6 +257,38 @@ function loadUboFilters(): UboFilterRule[] {
     return rules;
 }
 
+function loadIframeRewrites(): IframeRewriteRule[] {
+    if (!fs.existsSync(EXTENSION_REWRITES_PATH)) return [];
+    const rules = JSON.parse(fs.readFileSync(EXTENSION_REWRITES_PATH, "utf8")) as unknown;
+    if (!Array.isArray(rules)) {
+        throw new Error(`${EXTENSION_REWRITES_PATH} must contain a JSON array`);
+    }
+    for (const [idx, raw] of rules.entries()) {
+        const rule = raw as Partial<IframeRewriteRule>;
+        if (
+            typeof rule.hostPattern !== "string" ||
+            !rule.hostPattern ||
+            typeof rule.idPattern !== "string" ||
+            !rule.idPattern ||
+            typeof rule.embedTemplate !== "string" ||
+            !rule.embedTemplate
+        ) {
+            throw new Error(`Invalid iframe rewrite rule at index ${idx}`);
+        }
+        new RegExp(rule.hostPattern, "i");
+        new RegExp(rule.idPattern);
+        if (rule.startPattern !== undefined) {
+            if (typeof rule.startPattern !== "string") {
+                throw new Error(`Invalid startPattern in iframe rewrite rule at index ${idx}`);
+            }
+            new RegExp(rule.startPattern);
+        }
+    }
+    console.log(
+        `Loaded ${rules.length} iframe rewrite rule(s) from ${path.basename(EXTENSION_REWRITES_PATH)}.`
+    );
+    return rules as IframeRewriteRule[];
+}
 
 function loadSmhRules(): ReturnType<typeof compileSmhRules>["rules"] {
     const smhPath = findSingleSourcePath(SIEVE_DIR, SMH_RULES_FILE_PATTERN);

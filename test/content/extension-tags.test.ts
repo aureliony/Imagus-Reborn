@@ -32,25 +32,42 @@ test("sanitizeSafeUrl upgrades protocol-relative URLs and blocks unsafe schemes"
     assert.equal(sanitizeSafeUrl("https://example.com/a?b=1&c=2"), "https://example.com/a?b=1&c=2");
     assert.equal(sanitizeSafeUrl("http://example.com/v.m3u8"), "http://example.com/v.m3u8");
     assert.equal(
-        sanitizeSafeUrl("//www.youtube.com/channel/UC123"),
-        "https://www.youtube.com/channel/UC123"
+        sanitizeSafeUrl("//www.site-a.example/channel/UC123"),
+        `${TEST_DOMAINS.SITE}/channel/UC123`
     );
     assert.equal(sanitizeSafeUrl("javascript:alert(1)"), null);
     assert.equal(sanitizeSafeUrl("vbscript:msgbox(1)"), null);
     assert.equal(sanitizeSafeUrl("data:text/html,<script>alert(1)</script>"), null);
     assert.equal(sanitizeSafeUrl("file:///etc/passwd"), null);
-    assert.equal(sanitizeSafeUrl("1234567890"), null); // bare DZEN video ID
+    assert.equal(sanitizeSafeUrl("1234567890"), null); // bare numeric ID
     assert.equal(sanitizeSafeUrl("  \nhttps://example.com/ok\r\n "), "https://example.com/ok");
 });
 
-test("normalizeIframeUrl converts YouTube links into embed URLs", () => {
-    const watch = normalizeIframeUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42");
-    assert.ok(watch?.startsWith("https://www.youtube.com/embed/dQw4w9WgXcQ?"));
+const TEST_IFRAME_REWRITES = [
+    {
+        hostPattern: "^https?://(?:www\\.)?(?:site-b\\.example|alt-b\\.example)/",
+        idPattern: "(?:v=|embed/|short/|alt-b\\.example/)([a-zA-Z0-9_-]{11})",
+        startPattern: "[?&]t=([\\d,]+)",
+        defaultStart: "0",
+        embedTemplate:
+            "https://www.site-b.example/embed/{id}?autoplay=1&loop=1&playlist={id}&start={start}",
+        redirectVideojs: true
+    }
+];
+
+test("normalizeIframeUrl applies configured iframe rewrite rules", () => {
+    const watch = normalizeIframeUrl(
+        "https://www.site-b.example/watch?v=abcDEF12345&t=42",
+        TEST_IFRAME_REWRITES
+    );
+    assert.ok(watch?.startsWith("https://www.site-b.example/embed/abcDEF12345?"));
     assert.ok(watch?.includes("start=42"));
 
-    const shortUrl = normalizeIframeUrl("https://youtu.be/dQw4w9WgXcQ");
-    assert.ok(shortUrl?.startsWith("https://www.youtube.com/embed/dQw4w9WgXcQ?"));
+    const shortUrl = normalizeIframeUrl("https://alt-b.example/abcDEF12345", TEST_IFRAME_REWRITES);
+    assert.ok(shortUrl?.startsWith("https://www.site-b.example/embed/abcDEF12345?"));
+    assert.ok(shortUrl?.includes("start=0"));
 
+    // Without rewrite rules, safe URLs pass through unchanged.
     assert.equal(normalizeIframeUrl(TEST_DOMAINS.PDF_VIEWER_URL), TEST_DOMAINS.PDF_VIEWER_URL);
     assert.equal(normalizeIframeUrl("javascript:alert(1)"), null);
 });
@@ -78,13 +95,14 @@ test("parseExtensionTags supports multi-tag captions", () => {
     assert.equal(parsed.caption, "Great product");
 });
 
-test("parseExtensionTags routes YouTube videojs URLs to iframe embeds", () => {
+test("parseExtensionTags routes matching videojs URLs to iframe embeds via rewrite rules", () => {
     const parsed = parseExtensionTags(
-        '<imagus-extension type="videojs" url="https://www.youtube.com/watch?v=dQw4w9WgXcQ"></imagus-extension>Title'
+        '<imagus-extension type="videojs" url="https://www.site-b.example/watch?v=abcDEF12345"></imagus-extension>Title',
+        TEST_IFRAME_REWRITES
     );
     assert.ok(parsed);
     assert.equal(parsed.videojsUrl, undefined);
-    assert.ok(parsed.iframeUrl?.startsWith("https://www.youtube.com/embed/dQw4w9WgXcQ?"));
+    assert.ok(parsed.iframeUrl?.startsWith("https://www.site-b.example/embed/abcDEF12345?"));
     assert.equal(parsed.caption, "Title");
 });
 
@@ -228,7 +246,7 @@ test("sanitizeSidebarDom enforces tag/attribute allowlist and scopes styles", ()
         makeEl("a", { href: "javascript:alert(1)", onclick: "alert(2)", class: "bad-link" }, [
             makeText("bad")
         ]),
-        makeEl("a", { href: "//www.youtube.com/channel/UC123", onclick: "alert(3)" }, [
+        makeEl("a", { href: "//www.site-a.example/channel/UC123", onclick: "alert(3)" }, [
             makeText("channel")
         ]),
         makeEl("span", { id: "ds_abc123", style: "color: white; background: url(https://evil)" }, [
@@ -271,7 +289,7 @@ test("sanitizeSidebarDom enforces tag/attribute allowlist and scopes styles", ()
     assert.equal(out[0].attrs.onclick, undefined);
     assert.equal(out[0].attrs.class, "bad-link");
     // good <a> upgrades // to https:// and adds target/rel
-    assert.equal(out[1].attrs.href, "https://www.youtube.com/channel/UC123");
+    assert.equal(out[1].attrs.href, `${TEST_DOMAINS.SITE}/channel/UC123`);
     assert.equal(out[1].attrs.target, "_blank");
     assert.equal(out[1].attrs.rel, "noopener noreferrer");
     assert.equal(out[1].attrs.onclick, undefined);

@@ -1,5 +1,6 @@
 "use strict";
 
+import type { IframeRewriteRule } from "../../types/config.ts";
 import type { AlbumEntry } from "../../types/viewer.ts";
 
 export type ExtensionTag =
@@ -134,22 +135,75 @@ export function sanitizeSafeUrl(raw: string | undefined | null): string | null {
     }
 }
 
+interface CompiledIframeRewriteRule {
+    hostRe: RegExp;
+    idRe: RegExp;
+    startRe: RegExp | null;
+    defaultStart: string;
+    embedTemplate: string;
+    redirectVideojs: boolean;
+}
+
+let cachedDefaultRewrites: CompiledIframeRewriteRule[] | null = null;
+
+function compileIframeRewriteRules(
+    rules: readonly IframeRewriteRule[]
+): CompiledIframeRewriteRule[] {
+    return rules.map((rule) => ({
+        hostRe: new RegExp(rule.hostPattern, "i"),
+        idRe: new RegExp(rule.idPattern),
+        startRe: rule.startPattern ? new RegExp(rule.startPattern) : null,
+        defaultStart: rule.defaultStart ?? "0",
+        embedTemplate: rule.embedTemplate,
+        redirectVideojs: Boolean(rule.redirectVideojs)
+    }));
+}
+
+function getDefaultIframeRewrites(): CompiledIframeRewriteRule[] {
+    if (!cachedDefaultRewrites) {
+        const raw =
+            typeof __IMAGUS_IFRAME_REWRITES__ !== "undefined" &&
+            Array.isArray(__IMAGUS_IFRAME_REWRITES__)
+                ? __IMAGUS_IFRAME_REWRITES__
+                : [];
+        cachedDefaultRewrites = compileIframeRewriteRules(raw);
+    }
+    return cachedDefaultRewrites;
+}
+
+function resolveIframeRewrites(rules?: readonly IframeRewriteRule[]): CompiledIframeRewriteRule[] {
+    return rules ? compileIframeRewriteRules(rules) : getDefaultIframeRewrites();
+}
+
+function applyIframeRewrite(
+    safeUrl: string,
+    rules: CompiledIframeRewriteRule[],
+    videojsOnly = false
+): string | null {
+    for (const rule of rules) {
+        if (videojsOnly && !rule.redirectVideojs) continue;
+        if (!rule.hostRe.test(safeUrl)) continue;
+        const idMatch = rule.idRe.exec(safeUrl);
+        if (!idMatch?.[1]) continue;
+        const start = (rule.startRe && rule.startRe.exec(safeUrl)?.[1]) || rule.defaultStart;
+        return rule.embedTemplate
+            .replaceAll("{id}", () => idMatch[1])
+            .replaceAll("{start}", () => encodeURIComponent(start));
+    }
+    return null;
+}
+
 /**
- * Converts YouTube watch/shorts/youtu.be URLs into embed URLs, matching [EXT]'s behavior.
+ * Normalizes an iframe URL using configured build-time rewrite rules
+ * (e.g. watch/short links converted into embed URLs).
  */
-export function normalizeIframeUrl(rawUrl: string | undefined | null): string | null {
+export function normalizeIframeUrl(
+    rawUrl: string | undefined | null,
+    rules?: readonly IframeRewriteRule[]
+): string | null {
     const safe = sanitizeSafeUrl(rawUrl);
     if (!safe) return null;
-    if (/^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(safe)) {
-        const idMatch = /(?:v=|embed\/|shorts\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/.exec(safe);
-        if (idMatch) {
-            const ytId = idMatch[1];
-            const tMatch = /[?&]t=([\d,]+)/.exec(safe);
-            const start = tMatch ? tMatch[1] : "0";
-            return `https://www.youtube.com/embed/${ytId}?autoplay=1&fs=1&iv_load_policy=3&rel=1&enablejsapi=1&loop=1&playlist=${ytId}&start=${encodeURIComponent(start)}`;
-        }
-    }
-    return safe;
+    return applyIframeRewrite(safe, resolveIframeRewrites(rules)) ?? safe;
 }
 
 /**
@@ -245,10 +299,15 @@ function findOpeningTagEnd(input: string, fromIndex: number): number {
  * Extracts all `<imagus-extension ...>...</imagus-extension>` tags from a caption string
  * without using innerHTML/DOMParser on the outer tag markup.
  */
-export function parseExtensionTags(rawCaption: string): ParsedExtensionCaption | null {
+export function parseExtensionTags(
+    rawCaption: string,
+    rewriteRules?: readonly IframeRewriteRule[]
+): ParsedExtensionCaption | null {
     if (typeof rawCaption !== "string" || !EXT_DETECT_RE.test(rawCaption)) {
         return null;
     }
+
+    const compiledRewrites = resolveIframeRewrites(rewriteRules);
 
     const tags: ExtensionTag[] = [];
     let videojsUrl: string | undefined;
@@ -302,7 +361,7 @@ export function parseExtensionTags(rawCaption: string): ParsedExtensionCaption |
                 break;
             }
             case "iframe": {
-                const safeUrl = normalizeIframeUrl(attrs.url);
+                const safeUrl = normalizeIframeUrl(attrs.url, rewriteRules);
                 if (safeUrl) {
                     iframeUrl = safeUrl;
                     tags.push({ type: "iframe", url: safeUrl });
@@ -334,11 +393,11 @@ export function parseExtensionTags(rawCaption: string): ParsedExtensionCaption |
 
     if (!tags.length) return null;
 
-    // A YouTube URL tagged as videojs is rendered as an embed iframe, matching [EXT].
-    if (videojsUrl && /^https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(videojsUrl)) {
-        const ytEmbed = normalizeIframeUrl(videojsUrl);
-        if (ytEmbed) {
-            iframeUrl = ytEmbed;
+    // Redirect matching videojs URLs to embed iframes when configured in rewrite rules.
+    if (videojsUrl) {
+        const rewritten = applyIframeRewrite(videojsUrl, compiledRewrites, true);
+        if (rewritten) {
+            iframeUrl = rewritten;
             videojsUrl = undefined;
         }
     }
@@ -359,13 +418,14 @@ export function parseExtensionTags(rawCaption: string): ParsedExtensionCaption |
  */
 export function resolveExtensionEntry(
     item: unknown,
-    viewportHeight?: number
+    viewportHeight?: number,
+    rewriteRules?: readonly IframeRewriteRule[]
 ): {
     entry: AlbumEntry;
     ext: ParsedExtensionCaption | null;
 } | null {
     if (!Array.isArray(item) || typeof item[1] !== "string") return null;
-    const ext = parseExtensionTags(item[1]);
+    const ext = parseExtensionTags(item[1], rewriteRules);
     if (!ext) return null;
 
     let src: string | string[] = item[0] as string | string[];

@@ -124,6 +124,14 @@ export interface UboFilterRule {
     css: string;
 }
 
+export interface IframeRewriteRule {
+    hostPattern: string;
+    idPattern: string;
+    startPattern?: string;
+    defaultStart?: string;
+    embedTemplate: string;
+    redirectVideojs?: boolean;
+}
 
 export interface HzConfig {
     deactivate?: number;
