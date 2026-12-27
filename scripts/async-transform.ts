@@ -128,20 +128,9 @@ export function transformToAsync(code: string): string {
 
             // Recurse into children first so inner callbacks become async before
             // enclosing `.map()` / `.forEach()` calls are checked in the same pass.
-            for (const prop of Object.keys(node)) {
-                if (prop === "loc" || prop === "range") continue;
-                const child = node[prop];
-                if (Array.isArray(child)) {
-                    for (let i = 0; i < child.length; i++) {
-                        const item = child[i];
-                        if (item && typeof item === "object" && "type" in item) {
-                            visit(item as AstNode, node, parent, prop, i, nextFunc, nextFuncParent);
-                        }
-                    }
-                } else if (child && typeof child === "object" && "type" in child) {
-                    visit(child as AstNode, node, parent, prop, null, nextFunc, nextFuncParent);
-                }
-            }
+            forEachChild(node, (child, prop, index) => {
+                visit(child, node, parent, prop, index, nextFunc, nextFuncParent);
+            });
 
             if (node.type !== "CallExpression" || !node.callee) return;
 
@@ -238,26 +227,32 @@ export function transformToAsync(code: string): string {
     return output;
 }
 
-function walkAst(node: AstNode, fn: (n: AstNode) => void): void {
-    fn(node);
+function forEachChild(
+    node: AstNode,
+    fn: (child: AstNode, prop: string, index: number | null) => void
+): void {
     for (const prop of Object.keys(node)) {
         if (prop === "loc" || prop === "range") continue;
         const child = node[prop];
         if (Array.isArray(child)) {
-            for (const item of child) {
+            for (let i = 0; i < child.length; i++) {
+                const item = child[i];
                 if (item && typeof item === "object" && "type" in item) {
-                    walkAst(item as AstNode, fn);
+                    fn(item as AstNode, prop, i);
                 }
             }
         } else if (child && typeof child === "object" && "type" in child) {
-            walkAst(child as AstNode, fn);
+            fn(child as AstNode, prop, null);
         }
     }
 }
 
-export function needsAsyncTransform(code: string): boolean {
-    if (!/\bXMLHttpRequest\b/.test(code)) return false;
-    const ast = parse(code, PARSE_OPTIONS) as unknown as AstNode;
+function walkAst(node: AstNode, fn: (n: AstNode) => void): void {
+    fn(node);
+    forEachChild(node, (child) => walkAst(child, fn));
+}
+
+function astNeedsTransform(ast: AstNode): boolean {
     let hasXhr = false;
     let hasThreeArgOpen = false;
     walkAst(ast, (node) => {
@@ -274,4 +269,16 @@ export function needsAsyncTransform(code: string): boolean {
         }
     });
     return hasXhr && hasThreeArgOpen;
+}
+
+export function needsAsyncTransform(code: string): boolean {
+    if (!/\bXMLHttpRequest\b/.test(code)) return false;
+    return astNeedsTransform(parse(code, PARSE_OPTIONS) as unknown as AstNode);
+}
+
+export function transformIfNeeded(code: string): string | null {
+    if (!/\bXMLHttpRequest\b/.test(code)) return null;
+    const ast = parse(code, PARSE_OPTIONS) as unknown as AstNode;
+    if (!astNeedsTransform(ast)) return null;
+    return transformToAsync(code);
 }

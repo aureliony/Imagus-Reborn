@@ -1,5 +1,3 @@
-"use strict";
-
 export interface SieveReplaceOp {
     field: string;
     find: string;

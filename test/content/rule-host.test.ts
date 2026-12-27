@@ -20,7 +20,7 @@ function makeViewer() {
             media: { tag: "IMG" } as unknown as HTMLElement,
             popup: { id: "imagus-popup" } as unknown as HTMLElement,
             image: { tag: "IMG" } as unknown as HTMLElement,
-            video: { tag: "VIDEO" } as unknown as HTMLElement
+            video: { tag: "VIDEO" } as unknown as HTMLElement & { filename?: string }
         },
         hover: {
             node: null as HTMLElement | null,
@@ -199,7 +199,7 @@ test("createRulePlatformGlobal requires both Firefox and content.XMLHttpRequest"
     );
 });
 
-test("targetMeta keeps internal flags in weak collections and sieve keys on the element", () => {
+test("WeakMap target state keeps internal flags off the DOM node while legacy helpers write IMGS_* keys", () => {
     const el = {} as HTMLElement;
 
     ensureTargetState(el).isPopup = true;

@@ -105,7 +105,6 @@ export async function updateSieve(
     deps: {
         manifestName: string;
         updatePrefs: (prefs?: Record<string, unknown> | null) => Promise<void>;
-        deinitTabs: () => Promise<void>;
     },
     updateState?: boolean
 ): Promise<{ updated_sieve?: Record<string, RawSieveRule>; error?: string }> {
@@ -122,7 +121,6 @@ export async function updateSieve(
         const fetched = (await response.json()) as Record<string, RawSieveRule>;
         const newSieve = mergeSieveRules(curSieve, fetched, updateState);
         await deps.updatePrefs({ sieve: newSieve });
-        deps.deinitTabs();
         console.info(deps.manifestName + ": Sieve loaded from bundled rules.");
         return { updated_sieve: newSieve };
     } catch (error: unknown) {

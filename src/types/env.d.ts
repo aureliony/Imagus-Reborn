@@ -13,17 +13,6 @@ declare const __IMAGUS_IFRAME_REWRITES__:
     | undefined;
 declare var __imagusVideojsCss: string | undefined;
 
-interface HTMLElement {
-    rotationDeg?: number;
-    scale?: number;
-    loaded?: boolean;
-    filename?: string;
-    videoSize?: [number, number];
-    naturalWidth?: number;
-    naturalHeight?: number;
-    player?: import("./viewer.ts").VideoJsPlayer;
-}
-
 declare const videojs: {
     (
         element: HTMLElement | string,

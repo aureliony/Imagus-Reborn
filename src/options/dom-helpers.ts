@@ -77,7 +77,7 @@ function cleanNode(node: Element): void {
     }
 }
 
-function insertHTML(target: HTMLElement | null, content: string): void {
+export function insertHTML(target: HTMLElement | null, content: string): void {
     if (!target || typeof content !== "string") return;
     if (!content.includes("<")) {
         target.insertAdjacentText("beforeend", content);
@@ -210,9 +210,6 @@ export function onValueChange(event: Event): void {
         const baseline = target.defValue !== undefined ? String(target.defValue) : "";
         if (value !== undefined && String(value) !== baseline) input_changes[id] = true;
         else delete input_changes[id];
-    }
-    if (!Object.keys(input_changes).some((key) => key !== "form_reset")) {
-        delete input_changes["form_reset"];
     }
     syncSaveAlert();
 }

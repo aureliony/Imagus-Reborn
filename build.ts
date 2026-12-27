@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild, type BuildOptions } from "esbuild";
 import { zipSync } from "fflate";
-import { needsAsyncTransform, transformToAsync } from "./scripts/async-transform.ts";
+import { transformIfNeeded } from "./scripts/async-transform.ts";
 import { applySievePatches, type SievePatchMap } from "./scripts/sieve-patch.ts";
 import { compileSmhRules, type RawSmhConfig, type SmhMappings } from "./scripts/smh-compiler.ts";
 import { parseUboFilters } from "./scripts/ubo-filters-parse.ts";
@@ -20,10 +20,6 @@ interface Manifest {
     version: string;
     permissions: string[];
     [key: string]: unknown;
-}
-
-interface ErrWithCode extends Error {
-    code?: string;
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -116,19 +112,7 @@ function createFirefoxManifest(baseManifest: Manifest): Manifest {
 }
 
 async function clearDir(dir: string): Promise<void> {
-    try {
-        fs.rmSync(dir, { recursive: true, force: true });
-    } catch (err: unknown) {
-        // wait 2 sec
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        if ((err as ErrWithCode)?.code === "EBUSY" && fs.existsSync(dir)) {
-            for (const file of fs.readdirSync(dir)) {
-                fs.rmSync(path.join(dir, file), { recursive: true, force: true });
-            }
-        } else {
-            throw err;
-        }
-    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
 }
 
 async function bundleOnce(outDir: string): Promise<Set<string>> {
@@ -324,10 +308,11 @@ function buildSieveAsyncMap(
     for (const [name, rule] of Object.entries(sieve)) {
         if (!rule || typeof rule.res !== "string" || !rule.res.startsWith(":\n")) continue;
         const raw = rule.res.slice(2);
-        if (!needsAsyncTransform(raw)) continue;
-        matched++;
         try {
-            out[hashSieveSource(raw)] = transformToAsync(raw);
+            const transformed = transformIfNeeded(raw);
+            if (transformed === null) continue;
+            matched++;
+            out[hashSieveSource(raw)] = transformed;
         } catch (err) {
             throw new Error(
                 `Failed to async-transform sieve rule "${name}": ${err instanceof Error ? err.message : String(err)}`

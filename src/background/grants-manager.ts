@@ -1,5 +1,3 @@
-"use strict";
-
 import { isBlocked as isGrantBlocked } from "../common/grants.ts";
 import type { GrantRule } from "../types/config.ts";
 import { cfg } from "../common/storage.ts";
@@ -29,13 +27,7 @@ export function normalizeStoredGrants(
     return processed;
 }
 
-export function createGrantsManager({
-    state
-}: {
-    state: ServiceRuntimeState;
-    updatePrefs?: (prefs?: Record<string, unknown> | null) => Promise<void>;
-    deinitTabs?: () => Promise<void>;
-}) {
+export function createGrantsManager({ state }: { state: ServiceRuntimeState }) {
     function isBlocked(url?: string): boolean {
         return isGrantBlocked(url || "", state.cachedPrefs.grants);
     }

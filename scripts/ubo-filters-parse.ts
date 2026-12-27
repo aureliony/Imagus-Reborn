@@ -1,5 +1,3 @@
-"use strict";
-
 import {
     CosmeticRuleSeparator,
     CosmeticRuleType,
@@ -54,6 +52,10 @@ function isQuotedString(slice: string): boolean {
     );
 }
 
+function isOpenParenToken(slice: string): boolean {
+    return slice === "(" || (slice.length > 1 && slice.endsWith("(") && !isQuotedString(slice));
+}
+
 function validateCssFragment(source: string, label: string, lineNo: number): RawToken[] {
     let tokens: RawToken[];
     try {
@@ -69,7 +71,7 @@ function validateCssFragment(source: string, label: string, lineNo: number): Raw
         if (s === "{" || s === "}") {
             throw new Error(`uBO filter line ${lineNo}: unexpected "${s}" in ${label}`);
         }
-        if (s === "(" || (s.length > 1 && s.endsWith("(") && !isQuotedString(s))) {
+        if (isOpenParenToken(s)) {
             parenDepth++;
         } else if (s === ")") {
             parenDepth--;
@@ -110,12 +112,15 @@ function isNativeCssSelector(selector: string): boolean {
     );
 }
 
-function hasTopLevelCombinatorOrComma(tokens: readonly RawToken[]): boolean {
+function hasTopLevelToken(
+    tokens: readonly RawToken[],
+    predicate: (slice: string) => boolean
+): boolean {
     let parenDepth = 0;
     let bracketDepth = 0;
     for (const token of tokens) {
         const s = token.slice;
-        if (s === "(" || (s.length > 1 && s.endsWith("(") && !isQuotedString(s))) {
+        if (isOpenParenToken(s)) {
             parenDepth++;
         } else if (s === ")") {
             parenDepth--;
@@ -123,29 +128,7 @@ function hasTopLevelCombinatorOrComma(tokens: readonly RawToken[]): boolean {
             bracketDepth++;
         } else if (s === "]") {
             bracketDepth--;
-        } else if (parenDepth === 0 && bracketDepth === 0) {
-            if (!s.trim() || COMBINATOR_OR_COMMA_RE.test(s)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-function hasTopLevelComma(tokens: readonly RawToken[]): boolean {
-    let parenDepth = 0;
-    let bracketDepth = 0;
-    for (const token of tokens) {
-        const s = token.slice;
-        if (s === "(" || (s.length > 1 && s.endsWith("(") && !isQuotedString(s))) {
-            parenDepth++;
-        } else if (s === ")") {
-            parenDepth--;
-        } else if (s === "[") {
-            bracketDepth++;
-        } else if (s === "]") {
-            bracketDepth--;
-        } else if (parenDepth === 0 && bracketDepth === 0 && s === ",") {
+        } else if (parenDepth === 0 && bracketDepth === 0 && predicate(s)) {
             return true;
         }
     }
@@ -178,7 +161,7 @@ function compileHasUpward(
     for (let i = tokens.length - 1; i >= 0; i--) {
         const s = tokens[i].slice;
         if (s === ")") depth++;
-        else if (s === "(" || (s.length > 1 && s.endsWith("(") && !isQuotedString(s))) {
+        else if (isOpenParenToken(s)) {
             depth--;
             if (depth === 0) {
                 hasFuncIdx = i;
@@ -203,7 +186,7 @@ function compileHasUpward(
     let upwardCloseIdx = -1;
     for (let i = hasFuncIdx + 2; i < tokens.length - 1; i++) {
         const s = tokens[i].slice;
-        if (s === "(" || (s.length > 1 && s.endsWith("(") && !isQuotedString(s))) {
+        if (isOpenParenToken(s)) {
             upwardDepth++;
         } else if (s === ")") {
             upwardDepth--;
@@ -227,7 +210,7 @@ function compileHasUpward(
     if (!subject) {
         throw new Error(`uBO filter line ${lineNo}: empty subject in :has(:upward(...))`);
     }
-    if (hasTopLevelCombinatorOrComma(subjectTokens)) {
+    if (hasTopLevelToken(subjectTokens, (s) => !s.trim() || COMBINATOR_OR_COMMA_RE.test(s))) {
         throw new Error(
             `uBO filter line ${lineNo}: combinators/commas in :has(:upward(...)) subject are unsupported`
         );
@@ -235,7 +218,7 @@ function compileHasUpward(
     if (!ancestor || NUMERIC_RE.test(ancestor)) {
         throw new Error(`uBO filter line ${lineNo}: :upward() requires a CSS selector ancestor`);
     }
-    if (hasTopLevelComma(ancestorTokens)) {
+    if (hasTopLevelToken(ancestorTokens, (s) => s === ",")) {
         throw new Error(`uBO filter line ${lineNo}: comma list in :upward() is unsupported`);
     }
     if (!isNativeCssSelector(subject) || !isNativeCssSelector(ancestor)) {

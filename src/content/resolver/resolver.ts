@@ -36,7 +36,7 @@ interface ResolverDeps {
     isDisabled(): boolean;
     isUrlIgnored(url: string, ...args: unknown[]): boolean;
     getElementsFromPoint(x: number, y: number): Element[];
-    getTopWinSize(): [number, number];
+    getWinSize(): [number, number];
     isEnlargeable(img: unknown, src?: unknown, isContainer?: boolean): boolean;
     onMessage(msg: unknown): unknown;
     prepareCaption(trg: HTMLElement, caption: unknown): void;
@@ -54,7 +54,7 @@ export function createResolverMethods(
         isDisabled,
         isUrlIgnored,
         getElementsFromPoint,
-        getTopWinSize,
+        getWinSize,
         isEnlargeable,
         onMessage,
         prepareCaption,
@@ -93,7 +93,7 @@ export function createResolverMethods(
         getImages: function (el: ResolverTarget): ExtractedImages | null {
             return extractElementImages(el, {
                 win,
-                getTopWinSize,
+                getWinSize,
                 normalizeURL: resolverMethods.normalizeURL,
                 httpsRe: slices.hover.httpsRe
             });
@@ -252,7 +252,6 @@ export function createResolverMethods(
                         cmd: "resolved",
                         id: slices.hover.resolving.push(trg) - 1,
                         m: false,
-                        return_url: false,
                         params: params
                     });
                     return null;

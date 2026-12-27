@@ -91,12 +91,12 @@ export function extractElementImages(
     initialEl: ResolverTarget,
     {
         win,
-        getTopWinSize,
+        getWinSize,
         normalizeURL,
         httpsRe
     }: {
         win: Window & typeof globalThis;
-        getTopWinSize: () => [number, number];
+        getWinSize: () => [number, number];
         normalizeURL: (url: string) => string;
         httpsRe: RegExp;
     }
@@ -155,8 +155,8 @@ export function extractElementImages(
             });
         }
     }
-    const [topWinW, topWinH] = getTopWinSize();
-    if (el.clientWidth > topWinW * 0.8 && el.clientHeight > topWinH * 0.8) return null;
+    const [winW, winH] = getWinSize();
+    if (el.clientWidth > winW * 0.8 && el.clientHeight > winH * 0.8) return null;
     const imgs: ExtractedImages = { imgSRC_o: el.currentSrc || el.src || el.data || null };
     if (!imgs.imgSRC_o && el.localName === "image") {
         imgs.imgSRC_o = el.getAttributeNS("http://www.w3.org/1999/xlink", "href");

@@ -152,7 +152,7 @@ export function createDomShell(
 
         const hlp = doc.createElement("a");
         const div = doc.createElement("div") as HTMLElement & {
-            rotationDeg: number;
+            rotationDeg?: number;
             opacity?: string;
             cursor_hide?: () => void;
         };

@@ -754,21 +754,22 @@ function normalizeList(entries: readonly unknown[]): NormalizedBinding[] {
     return entries.map(normalizeBinding).filter((b): b is NormalizedBinding => Boolean(b));
 }
 
+function dedupeBindings(entries: readonly unknown[]): NormalizedBinding[] {
+    const seen = new Set<string>();
+    return normalizeList(entries).filter((binding) => {
+        const identity = bindingIdentity(binding);
+        if (seen.has(identity)) return false;
+        seen.add(identity);
+        return true;
+    });
+}
+
 function sanitizeNormalized(overrides: unknown): Map<string, NormalizedBinding[]> {
     const result = new Map<string, NormalizedBinding[]>();
     if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) return result;
     for (const [actionId, entries] of Object.entries(overrides)) {
         if (!Array.isArray(entries)) continue;
-        const seen = new Set<string>();
-        result.set(
-            actionId,
-            normalizeList(entries).filter((binding) => {
-                const identity = bindingIdentity(binding);
-                if (seen.has(identity)) return false;
-                seen.add(identity);
-                return true;
-            })
-        );
+        result.set(actionId, dedupeBindings(entries));
     }
     return result;
 }
@@ -785,13 +786,22 @@ export function overridesEqual(first: KeybindingOverrides, second: KeybindingOve
     );
 }
 
-// Normalized once, and frozen, since callers share them.
-const defaultBindingsByAction = new Map(
-    [...actionById.values()].map((action) => [
-        action.id,
-        Object.freeze(normalizeList(action.defaults).map((b) => Object.freeze(b)))
-    ])
-);
+// Validates the registry and builds frozen default bindings in one pass.
+const groupIds = new Set(GROUPS.map((group) => group.id));
+if (actionById.size !== ACTION_DEFS.length) throw new Error("Duplicate action IDs in the registry");
+const defaultBindingsByAction = new Map<string, readonly NormalizedBinding[]>();
+for (const action of ACTION_DEFS) {
+    if (!groupIds.has(action.group))
+        throw new Error(`Unknown group for ${action.id}: ${action.group}`);
+    compileWhen(action.when);
+    const normalizedDefaults = action.defaults.map((entry) => {
+        const normalized = normalizeBinding(entry);
+        if (!normalized)
+            throw new Error(`Invalid default binding for ${action.id}: ${JSON.stringify(entry)}`);
+        return Object.freeze(normalized);
+    });
+    defaultBindingsByAction.set(action.id, Object.freeze(normalizedDefaults));
+}
 
 export function defaultBindings(actionId: string): readonly NormalizedBinding[] {
     return defaultBindingsByAction.get(actionId) || [];
@@ -817,7 +827,7 @@ export function overridesFromBindings(
             overrides[actionId] = [...entries];
             continue;
         }
-        const normalized = normalizeList(entries);
+        const normalized = dedupeBindings(entries);
         if (!bindingsEqual(normalized, defaultBindings(actionId))) {
             overrides[actionId] = normalized.map(compactBinding);
         }
@@ -935,19 +945,6 @@ export function analyzeOverlaps(keymap: Keymap, settings: WhenContext = {}): Ove
         });
     }
     return findings;
-}
-
-// Validates the registry once, so a typo fails loudly during development.
-const groupIds = new Set(GROUPS.map((group) => group.id));
-if (actionById.size !== ACTION_DEFS.length) throw new Error("Duplicate action IDs in the registry");
-for (const action of ACTION_DEFS) {
-    if (!groupIds.has(action.group))
-        throw new Error(`Unknown group for ${action.id}: ${action.group}`);
-    compileWhen(action.when);
-    for (const entry of action.defaults) {
-        if (!normalizeBinding(entry))
-            throw new Error(`Invalid default binding for ${action.id}: ${JSON.stringify(entry)}`);
-    }
 }
 
 const actionIsActiveById = new Map(

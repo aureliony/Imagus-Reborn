@@ -18,7 +18,7 @@ interface MediaLoaderDeps {
     timers: TimerRegistry;
     rotate(deg?: number | boolean): void;
     resetWheelState(): void;
-    getTopWinSize(): [number, number];
+    getWinSize(): [number, number];
     create(): void;
     show(msg?: string | boolean | null): void;
     httpPrepend(url: string): string;
@@ -53,7 +53,7 @@ export function createMediaLoader(
         timers,
         rotate,
         resetWheelState,
-        getTopWinSize,
+        getWinSize,
         create,
         show,
         httpPrepend,
@@ -362,7 +362,7 @@ export function createMediaLoader(
                 )
                     return false;
             } else if (/^[^?#]+\.(?:gif|apng)(?:$|[?#])/.test(orig.src)) return true;
-            const [topWinW, topWinH] = getTopWinSize();
+            const [winW, winH] = getWinSize();
             if (
                 (width >= origWidth || height >= origHeight) &&
                 Math.abs(origWidth / origHeight - width / height) <= 0.2
@@ -370,8 +370,8 @@ export function createMediaLoader(
                 return false;
             const threshold = cfg.hz.zoomresized ?? 0;
             return (
-                (width < topWinW * 0.9 && 100 - (width * 100) / origWidth >= threshold) ||
-                (height < topWinH * 0.9 && 100 - (height * 100) / origHeight >= threshold)
+                (width < winW * 0.9 && 100 - (width * 100) / origWidth >= threshold) ||
+                (height < winH * 0.9 && 100 - (height * 100) / origHeight >= threshold)
             );
         },
 
@@ -561,7 +561,6 @@ export function createMediaLoader(
             slices.media.player?.poster("");
             if (slices.media.player) {
                 slices.media.player._qualitySwitch = null;
-                slices.media.player._manualSources = [];
             }
             slices.media.manualQualityBtn?.setSources([], null);
             if (slices.dom.videojs) ensureTargetState(slices.dom.videojs).sourceUrl = undefined;

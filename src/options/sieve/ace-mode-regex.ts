@@ -85,7 +85,7 @@ ace.define(
                         regex: "-"
                     },
                     {
-                        defaultToken: "string.regexp.charachterclass"
+                        defaultToken: "string.regexp.characterclass"
                     }
                 ]
             };

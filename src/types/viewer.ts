@@ -104,6 +104,7 @@ export interface MediaElement extends HTMLElement {
     state?: number;
     overhead?: number;
     target?: HTMLElement | null;
+    player?: VideoJsPlayer;
     _width?: number;
     _height?: number;
     cursor_hide?: () => void;
@@ -149,7 +150,6 @@ export interface VideoJsPlayer {
         rate: number;
         muted: boolean;
     } | null;
-    _manualSources?: VideoSource[];
     _remain?: number;
     _isAudio?: boolean;
     tech_?: { src(): string };
@@ -190,7 +190,7 @@ export interface DomRefs {
     hoverMark: (HTMLElement & { state?: number; target?: HTMLElement | null }) | null;
     cursorIndicator: HTMLElement | null;
     media: MediaElement | null;
-    video: HTMLVideoElement | null;
+    video: (HTMLVideoElement & { scale?: number; filename?: string }) | null;
     videojs: MediaElement | null;
     image: MediaElement | null;
     caption: (HTMLElement & { state?: number; overhead?: number }) | null;

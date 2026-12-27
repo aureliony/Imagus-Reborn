@@ -44,7 +44,7 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
     const { createMediaCache } = await import("../../src/content/runtime/cache.ts");
     const { createTimerRegistry } = await import("../../src/content/runtime/timers.ts");
 
-    const received: Array<{ cmd: string; params: { url: string[] }; return_url: boolean }> = [];
+    const received: Array<{ cmd: string; params: { url: string[] } }> = [];
     const slices = {
         dom: { helperLink: null },
         hover: { resolving: [] },
@@ -60,7 +60,7 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
             isDisabled: () => false,
             isUrlIgnored: () => false,
             getElementsFromPoint: () => [],
-            getTopWinSize: () => [1920, 1080],
+            getWinSize: () => [1920, 1080],
             isEnlargeable: () => false,
             onMessage: async (msg: unknown) => {
                 received.push(msg as (typeof received)[number]);
@@ -80,7 +80,6 @@ test("resolve() returns null and dispatches async onMessage on skip_resolve hit"
     assert.equal(received.length, 1);
     assert.equal(received[0].cmd, "resolved");
     assert.deepEqual(received[0].params.url, ["https://example.com/thumb.jpg"]);
-    assert.equal(received[0].return_url, false);
 });
 
 test("isVideo() returns false when uninitialized or deinited", async () => {
@@ -274,7 +273,7 @@ test("media-loader reset() prevents a pending video.js ready callback from runni
             timers: createTimerRegistry(),
             rotate: noop,
             resetWheelState: noop,
-            getTopWinSize: () => [1920, 1080],
+            getWinSize: () => [1920, 1080],
             create: noop,
             show: noop,
             httpPrepend: (u: string) => u,

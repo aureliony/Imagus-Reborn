@@ -1299,8 +1299,7 @@ export const SieveUI = {
                             sieve: JSON.stringify(prefs.sieve)
                         });
                     }
-                },
-                deinitTabs: async () => {}
+                }
             });
             if (res?.updated_sieve) {
                 SieveUI.load(res.updated_sieve as Record<string, SieveRule>, {

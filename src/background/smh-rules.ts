@@ -1,5 +1,3 @@
-"use strict";
-
 import { errMsg } from "../common/storage.ts";
 
 export const SMH_RULESET_ID = "smh_rules";

@@ -71,6 +71,9 @@ export const ShortcutEditor = (() => {
     // whose binding is shadowed, and the actions whose same binding takes priority over it
     let shadowedFindingsByAction = new Map<string, OverlapFinding[]>();
     let winningFindingsByAction = new Map<string, OverlapFinding[]>();
+    let bindingsVersion = 0;
+    let cachedAnalysisKey = "";
+    let cachedFindings: OverlapFinding[] = [];
     // action ID → whether the user expanded (true) or collapsed (false) its issues; forgotten
     // whenever the status menu changes, so that menu's default applies again
     const issuesOpenByAction = new Map<string, boolean>();
@@ -251,6 +254,7 @@ export const ShortcutEditor = (() => {
         unknownOverrides = Object.fromEntries(
             Object.entries(savedOverrides).filter(([actionId]) => !Keybindings.getAction(actionId))
         );
+        bindingsVersion++;
         stopRecording();
         render();
         reportChanges();
@@ -286,6 +290,7 @@ export const ShortcutEditor = (() => {
 
     function updateBindings(actionId: string, bindings: ShortcutBinding[]) {
         workingBindings.set(actionId, bindings);
+        bindingsVersion++;
         render();
         reportChanges();
     }
@@ -330,6 +335,7 @@ export const ShortcutEditor = (() => {
                 Keybindings.defaultBindings(action.id) as ShortcutBinding[]
             );
         unknownOverrides = {};
+        bindingsVersion++;
         render();
         reportChanges();
     }
@@ -465,6 +471,11 @@ export const ShortcutEditor = (() => {
             singleArrowSeek: !!($("hz_singleArrowTimeJumpInAlbum") as HTMLInputElement | null)
                 ?.checked
         };
+        const activationTrigger = (
+            document.querySelector('[name="hz_actTrigger"]') as HTMLSelectElement | null
+        )?.value;
+        const cacheKey = `${bindingsVersion}:${settings.singleArrowSeek ? 1 : 0}:${activationTrigger ?? ""}`;
+        if (cacheKey === cachedAnalysisKey) return cachedFindings;
         const findings = (
             Keybindings.analyzeOverlaps(
                 Keybindings.createKeymap(getOverrides()),
@@ -476,9 +487,6 @@ export const ShortcutEditor = (() => {
                 !isDefaultBinding(finding.actionId, finding.chord) ||
                 finding.shadowedBy.some((winnerId) => !isDefaultBinding(winnerId, finding.chord))
         );
-        const activationTrigger = (
-            document.querySelector('[name="hz_actTrigger"]') as HTMLSelectElement | null
-        )?.value;
         if (activationTrigger && activationTrigger !== "0") {
             for (const [actionId, bindings] of workingBindings) {
                 if (bindings.some((binding) => binding.key === activationTrigger)) {
@@ -510,6 +518,8 @@ export const ShortcutEditor = (() => {
                 winList.push(finding);
             }
         }
+        cachedAnalysisKey = cacheKey;
+        cachedFindings = findings;
         return findings;
     }
 

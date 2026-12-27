@@ -22,52 +22,36 @@ export function mergePrefs(
     const changes: Record<string, unknown> = {};
 
     for (const key in defaults) {
-        let isChanged = false;
         if (key === "keybindings") {
             // Replaced as a whole, so removing an action's override restores its defaults.
             newPrefs[key] = Keybindings.sanitizeOverrides(
                 prefs[key] ?? storedPrefs[key] ?? defaults[key]
             );
-            isChanged = true;
-        } else if (typeof defaults[key] === "object") {
-            isChanged = true;
-            if (Array.isArray(defaults[key])) {
-                newPrefs[key] = prefs[key] || storedPrefs[key] || defaults[key];
-            } else {
-                const defObj = defaults[key] as Record<string, unknown>;
-                const mergedObj = Object.assign(
-                    {},
-                    defObj,
-                    storedPrefs[key] as Record<string, unknown> | undefined,
-                    prefs[key] as Record<string, unknown> | undefined
-                );
-                for (const subKey in defObj) {
-                    if (
-                        mergedObj[subKey] === undefined ||
-                        typeof mergedObj[subKey] !== typeof defObj[subKey]
-                    ) {
-                        mergedObj[subKey] =
-                            cachedPrefs?.[key] &&
-                            (cachedPrefs[key] as Record<string, unknown>)[subKey] !== undefined
-                                ? (cachedPrefs[key] as Record<string, unknown>)[subKey]
-                                : defObj[subKey];
-                    }
-                }
-                newPrefs[key] = mergedObj;
-            }
+        } else if (Array.isArray(defaults[key])) {
+            newPrefs[key] = prefs[key] || storedPrefs[key] || defaults[key];
         } else {
-            let value = prefs[key] ?? storedPrefs[key] ?? defaults[key];
-            if (typeof value !== typeof defaults[key]) {
-                value = defaults[key];
+            const defObj = defaults[key] as Record<string, unknown>;
+            const mergedObj = Object.assign(
+                {},
+                defObj,
+                storedPrefs[key] as Record<string, unknown> | undefined,
+                prefs[key] as Record<string, unknown> | undefined
+            );
+            for (const subKey in defObj) {
+                if (
+                    mergedObj[subKey] === undefined ||
+                    typeof mergedObj[subKey] !== typeof defObj[subKey]
+                ) {
+                    mergedObj[subKey] =
+                        cachedPrefs?.[key] &&
+                        (cachedPrefs[key] as Record<string, unknown>)[subKey] !== undefined
+                            ? (cachedPrefs[key] as Record<string, unknown>)[subKey]
+                            : defObj[subKey];
+                }
             }
-            if (!cachedPrefs || cachedPrefs[key] !== value) {
-                isChanged = true;
-            }
-            newPrefs[key] = value;
+            newPrefs[key] = mergedObj;
         }
-        if (isChanged || storedPrefs[key] === undefined) {
-            changes[key] = newPrefs[key];
-        }
+        changes[key] = newPrefs[key];
     }
 
     return { newPrefs, changes };

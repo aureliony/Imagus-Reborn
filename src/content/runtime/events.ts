@@ -132,8 +132,6 @@ export function createEventController(
     let mdownstart: number | boolean | null = null;
     let winW = 0;
     let winH = 0;
-    let topWinW = 0;
-    let topWinH = 0;
 
     // Smooth scroll support (trackpad / smooth-scroll mouse)
     let wheelDeltaAccum = 0;
@@ -177,8 +175,6 @@ export function createEventController(
         if (width === winW && height === winH) return;
         winW = width;
         winH = height;
-        topWinW = width;
-        topWinH = height;
     }
 
     function releaseFreeze(e?: MouseEvent | Event) {
@@ -680,7 +676,7 @@ export function createEventController(
                 !!(
                     win.fullScreen ||
                     doc.fullscreenElement ||
-                    (topWinW === win.screen.width && topWinH === win.screen.height)
+                    (winW === win.screen.width && winH === win.screen.height)
                 )
             );
         },
@@ -897,11 +893,7 @@ export function createEventController(
                 return;
             }
 
-            if (
-                trg.clientWidth > topWinW * 0.8 &&
-                trg.clientHeight > topWinH * 0.8 &&
-                !trg.shadowRoot
-            ) {
+            if (trg.clientWidth > winW * 0.8 && trg.clientHeight > winH * 0.8 && !trg.shadowRoot) {
                 if (slices.popup.hidePending) hide(e);
                 return;
             }
@@ -1153,7 +1145,6 @@ export function createEventController(
         setMdownstart: (v: number | boolean | null) => {
             mdownstart = v;
         },
-        getWinSize: (): [number, number] => [winW, winH],
-        getTopWinSize: (): [number, number] => [topWinW, topWinH]
+        getWinSize: (): [number, number] => [winW, winH]
     };
 }

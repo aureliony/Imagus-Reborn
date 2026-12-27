@@ -14,6 +14,7 @@ import {
     getFieldValue,
     hasUnsavedChanges,
     input_changes,
+    insertHTML,
     onValueChange,
     processLNG,
     syncSaveAlert
@@ -36,11 +37,6 @@ interface SearchInputElement extends HTMLInputElement {
 
 interface NavMenuElement extends HTMLElement {
     active?: HTMLAnchorElement | null;
-}
-
-interface ResetButtonElement extends HTMLElement {
-    pending?: ReturnType<typeof setTimeout>;
-    reset?: () => void;
 }
 
 interface LocaleTranslator {
@@ -531,43 +527,6 @@ window.addEventListener(
         );
         document.forms[0].addEventListener("input", onValueChange);
         document.forms[0].addEventListener("change", onValueChange);
-        const reset_button = $("reset_button") as ResetButtonElement;
-        reset_button.reset = function () {
-            delete reset_button.pending;
-            reset_button.style.color = "#000";
-        };
-        reset_button.addEventListener(
-            "click",
-            function (e: MouseEvent) {
-                if (reset_button.pending) {
-                    let color: string;
-                    if (e.ctrlKey) {
-                        e.preventDefault();
-                        const selectors = ["", "input,", "select,", "textarea"];
-                        const sectionHash = (location.hash || "#settings").split(/[?/]/)[0];
-                        setDefault(selectors.join(sectionHash + "_sec "));
-                        color = "lime";
-                    } else color = "green";
-                    clearTimeout(reset_button.pending);
-                    reset_button.pending = setTimeout(reset_button.reset!, 2e3);
-                    reset_button.style.color = color;
-                    const nextEl = reset_button.nextElementSibling as HTMLElement | null;
-                    if (nextEl) nextEl.style.color = "#e03c00";
-                    input_changes["form_reset"] = true;
-                    syncSaveAlert();
-                    setTimeout(function () {
-                        document
-                            .querySelectorAll<HTMLInputElement>('output + input[type="range"]')
-                            .forEach(fill_output);
-                    }, 15);
-                    return;
-                }
-                reset_button.style.color = "orange";
-                reset_button.pending = setTimeout(reset_button.reset!, 2e3);
-                e.preventDefault();
-            },
-            false
-        );
         $("save_button")?.addEventListener(
             "click",
             async function (e: MouseEvent) {
@@ -714,7 +673,8 @@ async function checkUserScripts() {
         if (scripts?.length > 0) {
             const msg = $("allow_scripts_message");
             if (msg) {
-                msg.innerHTML = _("APP_READY").replace('"Imagus"', String(app.name ?? ""));
+                msg.textContent = "";
+                insertHTML(msg, _("APP_READY").replace('"Imagus"', String(app.name ?? "")));
                 msg.style.backgroundColor = "#dcfad7";
             }
             return;
@@ -733,15 +693,16 @@ function showErrorMsg(error?: unknown) {
     const msg = $("allow_scripts_message");
     if (!msg) return;
     const message = error instanceof Error ? error.message : String(error ?? "");
+    msg.textContent = "";
     if (platform === "firefox") {
         msg.dataset.type = "firefox";
-        msg.innerHTML = _("ALLOW_USER_SCRIPTS_FF");
+        insertHTML(msg, _("ALLOW_USER_SCRIPTS_FF"));
     } else if (message.includes("API is only available for users in developer mode")) {
         msg.dataset.type = "devmode";
-        msg.innerHTML = _("ALLOW_DEV_MODE");
+        insertHTML(msg, _("ALLOW_DEV_MODE"));
     } else {
         msg.dataset.type = "scripts";
-        msg.innerHTML = _("ALLOW_USER_SCRIPTS");
+        insertHTML(msg, _("ALLOW_USER_SCRIPTS"));
     }
     msg.style.display = "block";
 }

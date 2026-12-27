@@ -100,12 +100,11 @@ body {
         Tahoma,
         sans-serif;
     margin: 0 auto;
-    min-height: 300px;
+    min-height: 310px;
     padding: 0px 0px 10px;
     position: relative;
     box-sizing: border-box;
     width: fit-content;
-    min-height: 310px;
 }
 body > form {
     display: flex;
@@ -126,9 +125,6 @@ a {
 }
 a:hover {
     color: var(--text-primary);
-}
-.bold {
-    font-weight: 700 !important;
 }
 .fn {
     float: none;
@@ -260,11 +256,6 @@ body > form > section {
     padding: 12px 8px 16px 16px;
     background-color: inherit;
     min-height: 300px;
-}
-section.scroll {
-    overflow: auto;
-    padding-bottom: 40px;
-    scrollbar-gutter: stable;
 }
 nav {
     padding: 6px 14px 12px;
@@ -446,18 +437,9 @@ h4 ~ .prow {
     text-transform: lowercase;
     padding-right: 16px;
 }
-.prow input[type="color"] + input[type="text"],
-.shorter_input {
+.prow input[type="color"] + input[type="text"] {
     vertical-align: middle;
     width: 242px;
-}
-.prowone > label,
-.prowone > span {
-    padding: 2px 0;
-    width: auto !important;
-}
-.inp_tf_short {
-    width: 100px !important;
 }
 .sub_opt {
     padding-left: 20px;
@@ -493,17 +475,15 @@ textarea:disabled {
     color: var(--text-faint);
 }
 code {
+    background-image: linear-gradient(180deg, var(--surface), var(--surface-muted));
+    border: 1px solid var(--border);
+    display: inline-block;
     font:
         13px Consolas,
         Monaco,
         monospace;
-    transition: all 0s;
-}
-code {
-    background-image: linear-gradient(180deg, var(--surface), var(--surface-muted));
-    border: 1px solid var(--border);
-    display: inline-block;
     padding: 3px 5px;
+    transition: all 0s;
     width: 100%;
 }
 .tip code {
@@ -979,12 +959,6 @@ span.clear_search:hover {
     background: var(--surface);
 }
 .regex-test-dialog .regex-test-pattern.ace_editor {
-    width: calc(50vw - 34px);
-    max-width: 100%;
-    min-height: 54px;
-    height: 54px;
-    resize: both;
-    overflow: hidden;
     font: 14px monospace;
 }
 .regex-test-dialog .regex-test-input {
@@ -1129,7 +1103,6 @@ html.sieve-fullscreen body {
     z-index: 1;
 }
 #sieve_container .rule_line > textarea {
-    resize: vertical;
     min-height: 95px;
     resize: both;
     transition: min-height 0.1s;
@@ -1143,7 +1116,6 @@ textarea.expanded {
 }
 #sieve_container > div pre {
     font-size: 14px;
-    resize: vertical;
     min-height: 30px;
     resize: both;
 }
@@ -1276,12 +1248,6 @@ section.warning {
 
 .rule_line label:first-child {
     width: 34px;
-}
-
-.symbols {
-    font-family: monospace;
-    letter-spacing: 2px;
-    text-transform: uppercase;
 }
 
 #save_button {
@@ -1529,19 +1495,13 @@ section.warning {
 .shortcut-row {
     display: grid;
     grid-template-columns: 1.2em 300px minmax(0, 1fr);
-    align-items: start;
+    align-items: center;
     gap: 2px 10px;
     padding: 4px 4px;
     border-radius: 3px;
-    align-items: center;
 }
 .shortcut-row:hover {
     background-color: var(--hover-surface);
-}
-.shortcut-context {
-    display: block;
-    font-size: 11px;
-    color: var(--border-interactive);
 }
 .shortcut-bindings {
     display: flex;

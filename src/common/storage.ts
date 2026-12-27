@@ -1,18 +1,14 @@
-"use strict";
+import type { AppConfig, RawSieveRule } from "../types/config.ts";
 
-import type { GrantRule, HzConfig, RawSieveRule } from "../types/config.ts";
-
-export interface ServicePrefs {
-    hz?: HzConfig;
-    tls?: {
-        [key: string]: unknown;
-    };
+export type ServicePrefs = Partial<
+    Pick<
+        AppConfig,
+        "hz" | "tls" | "keybindings" | "grants" | "grantUrls" | "keys" | "app" | "messages"
+    >
+> & {
     sieve?: RawSieveRule[];
-    grants?: GrantRule[];
-    grantUrls?: GrantRule[];
-    keybindings?: unknown;
     [key: string]: unknown;
-}
+};
 
 export interface ServiceRuntimeState {
     cachedSieveRes: unknown[];

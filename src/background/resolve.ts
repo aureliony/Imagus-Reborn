@@ -1,5 +1,3 @@
-"use strict";
-
 import { dataUriToBuffer } from "data-uri-to-buffer";
 import ipaddr from "ipaddr.js";
 import { getDomain } from "tldts";

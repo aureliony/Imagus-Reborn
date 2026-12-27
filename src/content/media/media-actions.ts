@@ -147,11 +147,10 @@ export function createMediaActionHelpers(
         };
         scaleObj[ori ? "h" : "v"] *= -1;
         el.scale = scaleObj as unknown as number;
-        let transform =
+        const transform =
             scaleObj.h !== 1 || scaleObj.v !== 1
                 ? "scale(" + scaleObj.h + "," + scaleObj.v + ")"
                 : "";
-        if (el.rotationDeg) transform += " rotate(" + el.rotationDeg + "deg)";
         el.style.transform = transform;
     };
 

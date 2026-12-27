@@ -257,7 +257,6 @@ export function createVideoMethods(
                 ensureTargetState(slices.dom.videojs).sourceUrl = src;
                 const cleanUrl = src.split("#")[0];
                 slices.media.player._qualitySwitch = null;
-                slices.media.player._manualSources = sources;
                 slices.media.player.src({
                     src: cleanUrl,
                     type: getVideoMimeType(src)

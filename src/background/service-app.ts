@@ -1,5 +1,3 @@
-"use strict";
-
 import { platform } from "../common/app.ts";
 import { mergePrefs } from "../common/prefs.ts";
 import type { BackgroundRequest, HelloContentMessage, TabPushMessage } from "../types/messages.ts";
@@ -121,19 +119,36 @@ export function createServiceWorker() {
         updateSieve(
             {
                 manifestName: manifest.name,
-                updatePrefs: (prefs) => updatePrefs(prefs),
-                deinitTabs: async () => {}
+                updatePrefs: (prefs) => updatePrefs(prefs)
             },
             updateState
         );
 
-    async function applyPrefs(prefs?: Record<string, unknown> | null): Promise<boolean> {
-        prefs = prefs || {};
+    function enqueuePrefs(run: () => Promise<void>): Promise<void> {
+        const next = updatePrefsQueue.then(run, run);
+        updatePrefsQueue = next.catch(() => {});
+        return next;
+    }
 
+    async function loadAndNormalizePrefs(
+        incomingPrefs?: Record<string, unknown> | null,
+        extraKeys: string[] = []
+    ): Promise<{
+        storedPrefs: Record<string, unknown>;
+        newPrefs: Record<string, unknown>;
+        changes: Record<string, unknown>;
+    }> {
         const defaults: Record<string, unknown> = await (await fetch("/data/defaults.json")).json();
-        const storedPrefs: Record<string, unknown> = await cfg.get(Object.keys(defaults));
-        const { newPrefs, changes } = mergePrefs(defaults, storedPrefs, prefs, state.cachedPrefs);
-
+        const storedPrefs: Record<string, unknown> = await cfg.get([
+            ...Object.keys(defaults),
+            ...extraKeys
+        ]);
+        const { newPrefs, changes } = mergePrefs(
+            defaults,
+            storedPrefs,
+            incomingPrefs,
+            state.cachedPrefs
+        );
         const processedGrants = normalizeStoredGrants(newPrefs.grants, (url, err) => {
             console.warn(manifest.name + ": invalid grant RegExp skipped:", url, errMsg(err));
         });
@@ -142,6 +157,12 @@ export function createServiceWorker() {
         } else {
             delete newPrefs.grants;
         }
+        return { storedPrefs, newPrefs, changes };
+    }
+
+    async function applyPrefs(prefs?: Record<string, unknown> | null): Promise<boolean> {
+        prefs = prefs || {};
+        const { newPrefs, changes } = await loadAndNormalizePrefs(prefs);
 
         if (!prefs.sieve && state.cachedPrefs?.sieve) {
             newPrefs.sieve = state.cachedPrefs.sieve;
@@ -165,23 +186,8 @@ export function createServiceWorker() {
     }
 
     function reloadPrefsFromStorage() {
-        const run = async () => {
-            const defaults: Record<string, unknown> = await (
-                await fetch("/data/defaults.json")
-            ).json();
-            const storedPrefs: Record<string, unknown> = await cfg.get([
-                ...Object.keys(defaults),
-                "sieve"
-            ]);
-            const { newPrefs } = mergePrefs(defaults, storedPrefs, null, state.cachedPrefs);
-            const processedGrants = normalizeStoredGrants(newPrefs.grants, (url, err) => {
-                console.warn(manifest.name + ": invalid grant RegExp skipped:", url, errMsg(err));
-            });
-            if (processedGrants.length) {
-                newPrefs.grants = processedGrants;
-            } else {
-                delete newPrefs.grants;
-            }
+        return enqueuePrefs(async () => {
+            const { storedPrefs, newPrefs } = await loadAndNormalizePrefs(null, ["sieve"]);
             state.cachedPrefs = newPrefs as ServicePrefs;
             if (storedPrefs.sieve) {
                 cacheSieve(state, storedPrefs.sieve);
@@ -189,20 +195,14 @@ export function createServiceWorker() {
                 state.cachedPrefs.sieve = [];
                 state.cachedSieveRes = [];
             }
-        };
-        const next = updatePrefsQueue.then(run, run);
-        updatePrefsQueue = next.catch(() => {});
-        return next;
+        });
     }
 
     function updatePrefs(prefs?: Record<string, unknown> | null, callback?: () => void) {
         let needsSieveUpdate = false;
-        const run = async () => {
+        return enqueuePrefs(async () => {
             needsSieveUpdate = await applyPrefs(prefs);
-        };
-        const next = updatePrefsQueue.then(run, run);
-        updatePrefsQueue = next.catch(() => {});
-        return next.then(async () => {
+        }).then(async () => {
             if (needsSieveUpdate) {
                 await runUpdateSieve();
             }
@@ -213,7 +213,7 @@ export function createServiceWorker() {
         });
     }
 
-    const grants = createGrantsManager({ state, updatePrefs, deinitTabs });
+    const grants = createGrantsManager({ state });
 
     function initTab(
         sender: chrome.runtime.MessageSender,

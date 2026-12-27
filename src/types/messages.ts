@@ -8,7 +8,6 @@ export interface ResolvedContentMessage {
     id: number;
     m: unknown;
     cache?: boolean;
-    return_url?: boolean;
     loop?: boolean;
     noloop?: boolean;
     idx?: number | string;

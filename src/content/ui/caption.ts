@@ -7,7 +7,6 @@ import type {
     DomRefs,
     HoverState,
     MediaCache,
-    MediaElement,
     MediaPlaybackState,
     PopupState,
     TimerRegistry
@@ -39,7 +38,7 @@ export function createCaptionMethods(
     const captionMethods = {
         createCAP: function () {
             if (slices.dom.caption) return;
-            const cap = doc.createElement("div") as MediaElement;
+            const cap = doc.createElement("div") as NonNullable<DomRefs["caption"]>;
             slices.dom.caption = cap;
             cap.id = "imagus-caption";
             buildNodes(cap, [

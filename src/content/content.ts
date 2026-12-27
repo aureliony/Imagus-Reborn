@@ -486,7 +486,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             const rule = sieveArr[payload.params.rule.id];
             delete hover.resolving[payload.id];
             if (!trg) return;
-            if (!payload.return_url) domShell.create();
+            domShell.create();
             if (!payload.cache && (payload.m === true || payload.params.rule.skip_resolve)) {
                 if (!trg || trg !== hover.target) return;
                 try {
@@ -540,7 +540,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     console.error(
                         cfg.app?.name + ": [rule " + payload.params.rule.id + "] " + errMsg
                     );
-                    if (!payload.return_url && trg === hover.target) show("R_js");
+                    if (trg === hover.target) show("R_js");
                     return 1;
                 }
 
@@ -627,17 +627,16 @@ globalThis.getMainWorldVar = getMainWorldVar;
                         (rule.loop &&
                             rule.loop & (payload.params.rule.loop_param === "img" ? 2 : 1)))
                 ) {
-                    if (!payload.return_url && trg !== hover.target) return;
+                    if (trg !== hover.target) return;
                     const loopTarget = { href: payload.m };
                     setLegacy(loopTarget as unknown as HTMLElement, "originalTarget", trg);
                     payload.m = withRuleTarget(trg, () => hostFind(loopTarget));
                     if (payload.m === null || payload.m === 1) return payload.m;
                     else if (payload.m === false) {
-                        if (!payload.return_url) show("R_res");
+                        show("R_res");
                         return payload.m;
                     }
                 }
-                if (payload.return_url) return payload.m;
                 if (trg === hover.target)
                     if (trgAlbumId) gallery.album(payload.idx || "1");
                     else hostSet(payload.m);
@@ -645,9 +644,6 @@ globalThis.getMainWorldVar = getMainWorldVar;
                     if ((cfg.hz.preload ?? 0) > 1 || hover.preloading) hostPreload(payload.m);
                     setLegacy(trg, "remaining", payload.m);
                 }
-            } else if (payload.return_url) {
-                if (hover.target) setLegacy(hover.target, "remaining", undefined);
-                return payload.m;
             } else if (trg === hover.target) {
                 const fallbackZoom = getLegacy(trg, "fallbackZoom");
                 if (fallbackZoom) {
@@ -1163,7 +1159,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         isDisabled,
         isUrlIgnored,
         getElementsFromPoint,
-        getTopWinSize: events.getTopWinSize,
+        getWinSize: events.getWinSize,
         isEnlargeable: (img, src, isContainer) =>
             mediaLoader.isEnlargeable(img as never, src as never, isContainer),
         onMessage: (msg) => onMessage(msg),
@@ -1191,7 +1187,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
         timers,
         rotate,
         resetWheelState,
-        getTopWinSize: events.getTopWinSize,
+        getWinSize: events.getWinSize,
         create: () => domShell.create(),
         show: (msg) => show(msg),
         httpPrepend: (url) => resolver.httpPrepend(url),
