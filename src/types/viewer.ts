@@ -105,6 +105,7 @@ export interface MediaCache {
 
 export interface MediaElement extends HTMLElement {
     src?: string;
+    referrerPolicy?: string;
     naturalWidth: number;
     naturalHeight: number;
     videoSize?: MediaSizeTuple;

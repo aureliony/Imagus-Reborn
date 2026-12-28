@@ -17,6 +17,20 @@ function isPendingResolve(value: unknown): boolean {
     return Boolean(value && typeof value === "object" && "URL" in value);
 }
 
+function isCrossOriginHttpUrl(src: string, win: Window): boolean {
+    try {
+        const target = new URL(src, win.location?.href);
+        if (target.protocol !== "http:" && target.protocol !== "https:") return false;
+        const pageOrigin = win.location?.origin;
+        if (pageOrigin && pageOrigin !== "null") {
+            return target.origin !== pageOrigin;
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function createMediaLoader(
     slices: ViewerSlices,
     win: Window,
@@ -24,6 +38,7 @@ export function createMediaLoader(
     ctx: ViewerContext
 ) {
     const { cache, timers, actions, modules } = ctx;
+    let retriedNoReferrerUrl: string | null = null;
 
     function clearLoadTimers(includeAnimEnd = false) {
         timers.clear("preview");
@@ -165,6 +180,8 @@ export function createMediaLoader(
                 slices.dom.postview.style.backgroundImage = `url("${encodeURI(cnt.src)}")`;
                 slices.dom.postview.classList.add("show");
             }
+            retriedNoReferrerUrl = null;
+            img.referrerPolicy = "";
             cnt.removeAttribute("src");
             cnt.src = resolvedSrc;
             loader.checkContentReadiness(!resolvedSrc.startsWith("data:image/"));
@@ -229,6 +246,20 @@ export function createMediaLoader(
             const srcResArr = getLegacy(trg, "remaining");
             const src = typeof target.src === "function" ? String(target.src() ?? "") : target.src;
             if (!src) return;
+            const img = target === slices.dom.image ? slices.dom.image : null;
+            if (
+                img &&
+                retriedNoReferrerUrl !== src &&
+                img.referrerPolicy !== "no-referrer" &&
+                isCrossOriginHttpUrl(src, win)
+            ) {
+                retriedNoReferrerUrl = src;
+                img.referrerPolicy = "no-referrer";
+                if (typeof img.removeAttribute === "function") img.removeAttribute("src");
+                img.src = src;
+                loader.checkContentReadiness(true);
+                return;
+            }
             if (typeof target.removeAttribute === "function") target.removeAttribute("src");
             const failedBase = src.split("#")[0];
             do nextSrc = Array.isArray(srcResArr) ? srcResArr.shift() : null;
@@ -574,7 +605,11 @@ export function createMediaLoader(
             if (slices.dom.videojs) slices.dom.videojs.dataset.rotate = "";
             if (slices.dom.media) slices.dom.media.filename = undefined;
             if (slices.dom.video) slices.dom.video.filename = undefined;
-            if (slices.dom.image) slices.dom.image.filename = undefined;
+            retriedNoReferrerUrl = null;
+            if (slices.dom.image) {
+                slices.dom.image.filename = undefined;
+                slices.dom.image.referrerPolicy = "";
+            }
 
             slices.dom.popup.rotationDeg = 0;
             slices.dom.popup.style.transform = "";
