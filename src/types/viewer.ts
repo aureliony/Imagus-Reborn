@@ -55,7 +55,19 @@ export interface VideoSource {
     label: string;
 }
 
-export type AlbumEntry = [string | string[], string?, string?];
+export interface NormalizedVideoSource {
+    raw: string;
+    label: string | null;
+}
+
+export interface LabeledMediaSource {
+    src: string;
+    label?: string | null;
+}
+
+export type MediaSourceEntry = string | LabeledMediaSource;
+
+export type AlbumEntry = [MediaSourceEntry | MediaSourceEntry[], string?, string?];
 export type AlbumList = [number, ...AlbumEntry[]];
 
 export type MediaSizeTuple = [number, number];
@@ -267,6 +279,7 @@ export interface MediaPlaybackState {
     videojsLoading: boolean;
     onVideojsReady: (() => void) | null;
     videojsSrc?: string;
+    videojsSources?: VideoSource[];
     manualQualityBtn?: {
         setSources(list: VideoSource[], activeUrl: string | null): void;
         hide?: () => void;

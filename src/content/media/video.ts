@@ -4,7 +4,12 @@ import { cfg } from "../../common/app.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import { normalizeMediaUrl } from "../runtime/utils.ts";
 import { getNodeMeta } from "../resolver/rule-host.ts";
-import type { VideoJsPlayer, VideoSource, ViewerSlices } from "../../types/viewer.ts";
+import type {
+    NormalizedVideoSource,
+    VideoJsPlayer,
+    VideoSource,
+    ViewerSlices
+} from "../../types/viewer.ts";
 
 export function isVideoUrl(src: string): boolean {
     return (
@@ -37,9 +42,7 @@ function inferVideoQualityLabel(url: string, fallbackIndex: number): string {
     return `Q${fallbackIndex + 1}`;
 }
 
-export function normalizeVideoSourceEntry(
-    entry: unknown
-): { raw: string; label: string | null } | null {
+export function normalizeVideoSourceEntry(entry: unknown): NormalizedVideoSource | null {
     if (!entry) return null;
     if (typeof entry === "string") {
         return { raw: entry, label: null };
@@ -67,7 +70,7 @@ export function normalizeVideoSourceEntry(
 }
 
 export function buildVideoSources(
-    entries: Array<{ raw: string; label: string | null } | null>,
+    entries: Array<NormalizedVideoSource | null>,
     httpPrepend: (u: string) => string
 ): VideoSource[] {
     const seen = new Set<string>();
@@ -238,6 +241,7 @@ export function createVideoMethods(slices: VideoViewer, ctx: ViewerContext) {
                 if (!slices.dom.videojs || !slices.media.player) return;
                 slices.dom.media = slices.dom.videojs;
                 slices.media.videojsSrc = src;
+                slices.media.videojsSources = sources;
                 const cleanUrl = src.split("#")[0];
                 slices.media.player._qualitySwitch = null;
                 slices.media.player.src({

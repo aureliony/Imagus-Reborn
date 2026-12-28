@@ -2,10 +2,16 @@
 
 import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import type { AppConfig } from "../../types/config.ts";
-import type { DomRefs, HoverState, MediaCache, MediaPlaybackState } from "../../types/viewer.ts";
+import type {
+    DomRefs,
+    HoverState,
+    MediaCache,
+    MediaPlaybackState,
+    MediaSourceEntry
+} from "../../types/viewer.ts";
 
 interface LegacyTargetElement extends HTMLElement {
-    IMGS_c?: boolean | string | string[];
+    IMGS_c?: boolean | MediaSourceEntry | MediaSourceEntry[];
     IMGS_c_resolved?: unknown;
     IMGS_album?: string;
     IMGS_caption?: string;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 import { build as esbuild } from "esbuild";
+import type { VideoSource } from "../../src/types/viewer.ts";
 import { testGlobals } from "../helpers/globals.ts";
 
 function createVideojsStub(initialSelectedIndex = 0) {
@@ -662,4 +663,128 @@ test("video.js slider/control drag tracks and cleans up on ownerDocument with cl
     Html5.prototype.addWebVttScript_.call(fakeTech);
     assert.equal(doc.body.children.length, initialBodyChildren);
     assert.equal(sandbox.WebVTT, prevWebVTT);
+});
+
+test("mediaLoader preserves multi-res video labels across candidates caching, hdToggleSources, and error fallback", async () => {
+    const prevWindow = testGlobals.window;
+    const prevChrome = testGlobals.chrome;
+    const prevCfg = testGlobals.cfg;
+
+    testGlobals.window = testGlobals;
+    testGlobals.chrome = { runtime: { sendMessage: async () => {} } };
+    testGlobals.cfg = { hz: { hiRes: false } };
+
+    try {
+        const { setCfg } = await import("../../src/common/app.ts");
+        setCfg(testGlobals.cfg as never);
+        const { createMediaLoader } = await import("../../src/content/media/media-loader.ts");
+        const { getLegacy } = await import("../../src/content/resolver/rule-host.ts");
+        const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+
+        const opened: Array<{ src: string; sources: VideoSource[] }> = [];
+        const trg = { style: {}, childElementCount: 0 } as unknown as HTMLElement;
+        const noop = () => {};
+        const mkClassList = () => ({
+            add: noop,
+            remove: noop,
+            toggle: noop,
+            contains: () => false
+        });
+        const slices = {
+            dom: {
+                popup: { classList: mkClassList(), style: {}, dataset: {}, rotationDeg: 0 },
+                videojs: { classList: mkClassList() },
+                media: null as unknown,
+                image: { classList: mkClassList(), removeAttribute: noop },
+                loader: { classList: mkClassList() },
+                cursorIndicator: { classList: mkClassList() },
+                preview: { classList: mkClassList(), style: {} },
+                postview: { classList: mkClassList(), style: {} }
+            },
+            hover: {
+                target: trg as HTMLElement | null,
+                isHd: undefined as boolean | undefined,
+                hdToggleSources: undefined as unknown,
+                isSvg: undefined as boolean | undefined
+            },
+            media: {
+                player: { pause: noop, poster: noop, src: () => "https://cdn.example/a-720.mp4" },
+                videojsSrc: undefined as string | undefined,
+                videojsSources: undefined as VideoSource[] | undefined
+            },
+            popup: {
+                hidePending: true,
+                state: 3,
+                fullZoomMode: "off",
+                iFrame: false,
+                anim: { maxDelay: 0 }
+            }
+        };
+        slices.dom.media = slices.dom.videojs;
+
+        const loader = createMediaLoader(
+            slices as never,
+            testGlobals as never,
+            { documentElement: { classList: mkClassList() }, fullscreenElement: null } as never,
+            createTestViewerContext({
+                modules: {
+                    resolver: {
+                        httpPrepend: (u: string) => (u.startsWith("//") ? "https:" + u : u)
+                    },
+                    video: {
+                        openVideojs: (src: string, sources: VideoSource[]) => {
+                            opened.push({ src, sources });
+                            slices.media.videojsSrc = src;
+                            slices.media.videojsSources = sources;
+                        }
+                    },
+                    mediaLoader: {
+                        isActiveVideo: () => true
+                    }
+                }
+            })
+        );
+
+        // Plain objects with no leading '#' always start with max resolution first even when hiRes=false
+        loader.set([
+            { src: "https://cdn.example/v-1080.mp4", label: "1080p" },
+            { src: "https://cdn.example/v-720.mp4", label: "720p" },
+            { src: "https://cdn.example/v-480.mp4", label: "480p" }
+        ]);
+        assert.equal(opened[0].src, "https://cdn.example/v-1080.mp4");
+        assert.deepEqual(
+            opened[0].sources.map((s) => s.label),
+            ["1080p", "720p", "480p"]
+        );
+
+        // assign_src caches all sources with labels so re-hover keeps the quality menu
+        loader.assign_src();
+        assert.deepEqual(getLegacy(trg, "candidates"), [
+            { src: "https://cdn.example/v-1080.mp4", label: "1080p" },
+            { src: "https://cdn.example/v-720.mp4", label: "720p" },
+            { src: "https://cdn.example/v-480.mp4", label: "480p" }
+        ]);
+
+        // Leading '#' still populates hdToggleSources with labels intact
+        opened.length = 0;
+        loader.set([
+            { src: "#https://cdn.example/a-1080.mp4", label: "1080p" },
+            { src: "https://cdn.example/a-720.mp4", label: "720p" },
+            { src: "https://cdn.example/a-480.mp4", label: "480p" }
+        ]);
+        assert.equal(opened[0].src, "https://cdn.example/a-720.mp4");
+        assert.deepEqual(slices.hover.hdToggleSources, {
+            src: "https://cdn.example/a-1080.mp4",
+            label: "1080p"
+        });
+
+        // content_onerror skips failed base URL even when remaining holds { src, label } objects
+        opened.length = 0;
+        loader.content_onerror(slices.media.player as never);
+        assert.equal(opened[0].src, "https://cdn.example/a-480.mp4");
+    } finally {
+        testGlobals.window = prevWindow;
+        testGlobals.chrome = prevChrome;
+        testGlobals.cfg = prevCfg;
+    }
 });

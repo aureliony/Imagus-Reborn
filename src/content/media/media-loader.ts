@@ -5,7 +5,13 @@ import { normalizeMediaUrl, SVG_RE } from "../runtime/utils.ts";
 import { ensureNodeMeta, getLegacy, getNodeMeta, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl, normalizeVideoSourceEntry, buildVideoSources } from "./video.ts";
 import type { ViewerContext } from "../viewer-context.ts";
-import type { AlbumList, VideoSource, ViewerSlices } from "../../types/viewer.ts";
+import type {
+    AlbumList,
+    MediaSourceEntry,
+    NormalizedVideoSource,
+    VideoSource,
+    ViewerSlices
+} from "../../types/viewer.ts";
 
 function isPendingResolve(value: unknown): boolean {
     return Boolean(value && typeof value === "object" && "URL" in value);
@@ -40,11 +46,12 @@ export function createMediaLoader(
             slices.media.player?.pause();
             slices.media.onVideojsReady = null;
             slices.media.videojsSrc = undefined;
+            slices.media.videojsSources = undefined;
         },
 
         set: function (src: unknown) {
-            let srcLeft: string[];
-            let srcHD: string[];
+            let srcLeft: MediaSourceEntry[];
+            let srcHD: MediaSourceEntry[];
             if (!src) return;
             if (slices.popup.iFrame) {
                 const trgEl = slices.hover.target;
@@ -79,20 +86,22 @@ export function createMediaLoader(
                 }
                 srcLeft = [];
                 srcHD = [];
-                const leftEntries: Array<{ raw: string; label: string | null }> = [];
-                const hdEntries: Array<{ raw: string; label: string | null }> = [];
+                const leftEntries: NormalizedVideoSource[] = [];
+                const hdEntries: NormalizedVideoSource[] = [];
                 for (let index = 0; index < src.length; ++index) {
                     const entry = normalizeVideoSourceEntry(src[index]);
                     if (!entry) continue;
+                    const normalizedUrl = normalizeMediaUrl(entry.raw, (u) =>
+                        modules.resolver.httpPrepend(u)
+                    );
+                    const normalizedItem = entry.label
+                        ? { src: normalizedUrl, label: entry.label }
+                        : normalizedUrl;
                     if (entry.raw[0] === "#") {
-                        srcHD.push(
-                            normalizeMediaUrl(entry.raw, (u) => modules.resolver.httpPrepend(u))
-                        );
+                        srcHD.push(normalizedItem);
                         hdEntries.push(entry);
                     } else {
-                        srcLeft.push(
-                            normalizeMediaUrl(entry.raw, (u) => modules.resolver.httpPrepend(u))
-                        );
+                        srcLeft.push(normalizedItem);
                         leftEntries.push(entry);
                     }
                 }
@@ -110,7 +119,8 @@ export function createMediaLoader(
                     srcLeft = cfg.hz.hiRes ? srcHD : srcLeft;
                 }
                 setLegacy(trg, "remaining", srcLeft);
-                resolvedSrc = srcLeft[0] ?? "";
+                const firstEntry = srcLeft[0];
+                resolvedSrc = typeof firstEntry === "string" ? firstEntry : (firstEntry?.src ?? "");
                 if (!resolvedSrc) {
                     ctx.show("R_load");
                     return;
@@ -220,8 +230,16 @@ export function createMediaLoader(
             const src = typeof target.src === "function" ? String(target.src() ?? "") : target.src;
             if (!src) return;
             if (typeof target.removeAttribute === "function") target.removeAttribute("src");
+            const failedBase = src.split("#")[0];
             do nextSrc = Array.isArray(srcResArr) ? srcResArr.shift() : null;
-            while (nextSrc === src);
+            while (
+                nextSrc !== null &&
+                nextSrc !== undefined &&
+                (typeof nextSrc === "string"
+                    ? nextSrc
+                    : (normalizeVideoSourceEntry(nextSrc)?.raw ?? "")
+                ).split("#")[0] === failedBase
+            );
             if (!Array.isArray(srcResArr) || !srcResArr.length)
                 setLegacy(trg, "remaining", nextSrc || undefined);
             const hdToggle = slices.hover.hdToggleSources;
@@ -464,11 +482,11 @@ export function createMediaLoader(
                 }
             }
             setLegacy(trg, "remaining", undefined);
-            setLegacy(
-                trg,
-                "candidates",
-                cnt === slices.dom.videojs ? slices.media.videojsSrc : cnt.src
-            );
+            const cachedVideo =
+                slices.media.videojsSources && slices.media.videojsSources.length > 1
+                    ? slices.media.videojsSources.map((s) => ({ src: s.raw, label: s.label }))
+                    : slices.media.videojsSrc;
+            setLegacy(trg, "candidates", cnt === slices.dom.videojs ? cachedVideo : cnt.src);
             if (!isSvg && img.src) cache.markSeen(img.src);
             ctx.show(true);
             modules.cursor.HD_cursor(slices.hover.isHd !== false);

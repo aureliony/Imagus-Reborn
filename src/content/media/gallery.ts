@@ -3,7 +3,8 @@
 import { buildNodes, cfg } from "../../common/app.ts";
 import { resolveExtensionEntry } from "../extension/extension-tags.ts";
 import { getLegacy, setLegacy } from "../resolver/rule-host.ts";
-import { isVideoUrl } from "./video.ts";
+import { isVideoUrl, normalizeVideoSourceEntry } from "./video.ts";
+import { normalizeMediaUrl } from "../runtime/utils.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type {
     AlbumEntry,
@@ -145,10 +146,18 @@ export function createGalleryMethods(
                         let src = resolvedEntry[0];
                         const preview = entry[2];
                         if (Array.isArray(src)) src = src[0];
-                        if (!src && !preview) continue;
-                        if (src && src[0] === "#") src = modules.resolver.httpPrepend(src.slice(1));
+                        const normalized = normalizeVideoSourceEntry(src);
+                        const rawSrc = normalized
+                            ? normalized.raw
+                            : typeof src === "string"
+                              ? src
+                              : "";
+                        if (!rawSrc && !preview) continue;
+                        const srcUrl = rawSrc
+                            ? normalizeMediaUrl(rawSrc, (u) => modules.resolver.httpPrepend(u))
+                            : "";
                         const video =
-                            Boolean(src && isVideoUrl(src)) ||
+                            Boolean(srcUrl && isVideoUrl(srcUrl)) ||
                             Boolean(resolvedExt?.ext?.tags.some((tag) => tag.type === "videojs"));
 
                         nodes.push({
@@ -161,7 +170,7 @@ export function createGalleryMethods(
                                         loading: "lazy",
                                         preload: "metadata",
                                         "data-idx": index,
-                                        src: preview || src
+                                        src: preview || srcUrl
                                     }
                                 }
                             ]
