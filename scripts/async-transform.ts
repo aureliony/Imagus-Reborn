@@ -1,8 +1,6 @@
 import { parse } from "acorn";
 import { generate } from "astring";
 
-const MAP_ASYNC_HELPER = "__imagusMapAsync";
-const FOREACH_ASYNC_HELPER = "__imagusForEachAsync";
 const MAX_PASSES = 20;
 
 interface AstNode {
@@ -167,20 +165,43 @@ function transformAstToAsync(ast: AstNode): string {
                         typeof cb.name === "string" &&
                         asyncFuncNames.has(cb.name));
 
-                if (isAsyncCb && node.callee.object) {
-                    const helperName =
-                        node.callee.property.name === "map"
-                            ? MAP_ASYNC_HELPER
-                            : FOREACH_ASYNC_HELPER;
-                    const helperCall: AstNode = {
+                const alreadyInPromiseAll =
+                    parent?.type === "CallExpression" &&
+                    parent.arguments?.[0] === node &&
+                    parent.callee?.type === "MemberExpression" &&
+                    !parent.callee.computed &&
+                    parent.callee.object?.type === "Identifier" &&
+                    parent.callee.object.name === "Promise" &&
+                    parent.callee.property?.name === "all";
+
+                if (isAsyncCb && node.callee.object && !alreadyInPromiseAll) {
+                    const mapCall: AstNode = {
                         type: "CallExpression",
-                        callee: { type: "Identifier", name: helperName },
-                        arguments: [node.callee.object, ...(node.arguments ?? [])],
+                        callee: {
+                            type: "MemberExpression",
+                            object: node.callee.object,
+                            property: { type: "Identifier", name: "map" },
+                            computed: false,
+                            optional: false
+                        },
+                        arguments: [...(node.arguments ?? [])],
+                        optional: false
+                    };
+                    const promiseAllCall: AstNode = {
+                        type: "CallExpression",
+                        callee: {
+                            type: "MemberExpression",
+                            object: { type: "Identifier", name: "Promise" },
+                            property: { type: "Identifier", name: "all" },
+                            computed: false,
+                            optional: false
+                        },
+                        arguments: [mapCall],
                         optional: false
                     };
                     const replacement = isNodeAwaited(parent, grandparent)
-                        ? helperCall
-                        : wrapAwait(helperCall);
+                        ? promiseAllCall
+                        : wrapAwait(promiseAllCall);
                     if (replaceInParent(parent, key, index, replacement)) {
                         changed = true;
                         if (!isNodeAwaited(parent, grandparent)) {

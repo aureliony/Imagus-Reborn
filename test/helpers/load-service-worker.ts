@@ -226,6 +226,8 @@ export async function loadServiceWorker({
         AbortController,
         AbortSignal,
         TextDecoder,
+        TextEncoder,
+        crypto: globalThis.crypto,
         atob,
         navigator: { userAgent: "Chrome" },
         setTimeout: () => 0,

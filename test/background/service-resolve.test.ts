@@ -416,7 +416,7 @@ test("updatePrefs() preserves cachedPrefs.sieve while awaiting storage and resol
 test("hello and resolve wait for startup readiness and attach precompiled async sieve sidecar", async () => {
     const rawRes = "const x = 1;";
     const precompiled = "/*PRECOMPILED*/\nconst x = 1;";
-    const sidecar = { [hashSieveSource(rawRes)]: precompiled };
+    const sidecar = { [await hashSieveSource(rawRes)]: precompiled };
     let releaseDefaults!: () => void;
     let releaseSidecar!: () => void;
     const { sw } = await loadServiceWorker({
@@ -516,16 +516,21 @@ test("hello and resolve wait for startup readiness and attach precompiled async 
     hz.asyncRules = true;
     sw.cachedSieveRes[0] = "const edited = 2;";
     const editedReplies: SwReply[] = [];
-    sw.onMessage(
-        {
-            cmd: "resolve",
-            id: 44,
-            url: "https://example.com/item",
-            params: { rule: { id: 0, req_res: true, req_res_async: true, skip_resolve: true } }
-        },
-        { frameId: 0, tab: { id: 1, url: "https://example.com/" } },
-        (r) => editedReplies.push(r as SwReply)
-    );
+    await new Promise<void>((resolve) => {
+        sw.onMessage(
+            {
+                cmd: "resolve",
+                id: 44,
+                url: "https://example.com/item",
+                params: { rule: { id: 0, req_res: true, req_res_async: true, skip_resolve: true } }
+            },
+            { frameId: 0, tab: { id: 1, url: "https://example.com/" } },
+            (r) => {
+                editedReplies.push(r as SwReply);
+                resolve();
+            }
+        );
+    });
     assert.equal(editedReplies.length, 1);
     assert.equal(editedReplies[0].params?.rule?.req_res, "const edited = 2;");
     assert.equal(editedReplies[0].params?.rule?.req_res_async, undefined);

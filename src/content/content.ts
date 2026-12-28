@@ -58,7 +58,7 @@ import { createListenerScope } from "./runtime/listener-scope.ts";
 import { isExtensionUrl, resolveExtensionEntry } from "./extension/extension-tags.ts";
 import { createExtensionUi } from "./extension/extension-ui.ts";
 import type { ViewerContext, ViewerModules } from "./viewer-context.ts";
-import { createAsyncXhrClass, forEachAsync, mapAsync } from "./runtime/async-xhr.ts";
+import { createAsyncXhrClass } from "./runtime/async-xhr.ts";
 import { getUboCssForHost } from "../common/ubo-filters.ts";
 
 // Keep helper reachable for function-compiled sieve rules.
@@ -495,19 +495,10 @@ globalThis.getMainWorldVar = getMainWorldVar;
                             "$",
                             "cfg",
                             "XMLHttpRequest",
-                            "__imagusMapAsync",
-                            "__imagusForEachAsync",
                             `${debug}${payload.params.rule.req_res}`
                         );
                         rule.res = function (this: unknown, params: unknown) {
-                            return fn.call(
-                                this,
-                                params,
-                                ruleCfg,
-                                AsyncXMLHttpRequest,
-                                mapAsync,
-                                forEachAsync
-                            );
+                            return fn.call(this, params, ruleCfg, AsyncXMLHttpRequest);
                         };
                     } else {
                         const fn = AsyncFunction(

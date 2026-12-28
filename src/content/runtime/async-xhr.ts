@@ -93,17 +93,3 @@ export function createAsyncXhrClass(win: Pick<typeof globalThis, "XMLHttpRequest
         }
     };
 }
-
-export async function mapAsync<T, R>(
-    items: readonly T[],
-    callback: (item: T, index: number, list: readonly T[]) => Promise<R> | R
-): Promise<R[]> {
-    return Promise.all(items.map(callback));
-}
-
-export async function forEachAsync<T>(
-    items: readonly T[],
-    callback: (item: T, index: number, list: readonly T[]) => Promise<unknown> | unknown
-): Promise<void> {
-    await Promise.all(items.map(callback));
-}

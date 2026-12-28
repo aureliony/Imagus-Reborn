@@ -252,134 +252,150 @@ export function handleResolve(
         postMessage?.(data);
     }
 
+    function finalize(): boolean | undefined {
+        if (data.params.rule.skip_resolve) {
+            data.params.url = [""];
+            postMessage?.(data);
+            return undefined;
+        }
+
+        const urlParts = /([^\s]+)(?: +:(.+)?)?/.exec(msg.url ?? "");
+        if (!urlParts) {
+            postMessage?.(data);
+            return undefined;
+        }
+        const resolvedUrl = urlParts[1];
+        msg.url = resolvedUrl;
+        const postData = urlParts[2] || null;
+
+        if (/^data:/i.test(resolvedUrl)) {
+            const body = decodeDataUri(resolvedUrl);
+            const base = resolvedUrl.replace(/(\/)[^/]*(?:[?#].*)*$/, "$1");
+            if (rule!.res === 1) {
+                data.m = true;
+                data.params._ = body;
+                data.params.base = base;
+                data.params.url = [resolvedUrl, postData ?? ""];
+            } else if (state.cachedSieveRes[data.params.rule.id]) {
+                applyRuleToBody(body, base, false);
+                return undefined;
+            }
+            postMessage?.(data);
+            return undefined;
+        }
+
+        if (isBlockedResolveUrl(resolvedUrl)) {
+            console.warn(
+                chrome.runtime.getManifest().name + ": blocked resolve URL " + resolvedUrl
+            );
+            postMessage?.(data);
+            return undefined;
+        }
+
+        if (rule!.res === 1) {
+            data.m = true;
+            data.params._ = "";
+            data.params.url = [resolvedUrl, postData ?? ""];
+        }
+
+        const credentials: RequestCredentials = isSameSiteUrl(resolvedUrl, senderTabUrl)
+            ? "include"
+            : "omit";
+        const signal =
+            typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+                ? AbortSignal.timeout(RESOLVE_TIMEOUT_MS)
+                : undefined;
+
+        fetch(resolvedUrl, {
+            method: postData ? "POST" : "GET",
+            body: postData,
+            credentials,
+            referrerPolicy: "no-referrer",
+            signal,
+            headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
+        })
+            .then((fetchResp) => {
+                if (fetchResp.url && isBlockedResolveUrl(fetchResp.url)) {
+                    console.warn(
+                        chrome.runtime.getManifest().name +
+                            ": blocked redirected resolve URL " +
+                            fetchResp.url
+                    );
+                    data.m = null;
+                    postMessage?.(data);
+                    return null;
+                }
+                const contentType = fetchResp.headers.get("Content-Type");
+                if (/^(image|video|audio)\//i.test(contentType || "")) {
+                    data.m = resolvedUrl;
+                    data.noloop = true;
+                    console.warn(
+                        chrome.runtime.getManifest().name +
+                            ": rule " +
+                            data.params.rule.id +
+                            " matched against an image file"
+                    );
+                    postMessage?.(data);
+                    return null;
+                }
+                return readResponseTextLimited(fetchResp, MAX_RESOLVE_BYTES);
+            })
+            .then((body) => {
+                if (body === null) return;
+                let base = body.slice(0, 4096);
+                const baseHrefMatch = /<base\s+href\s*=\s*("[^"]+"|'[^']+')/.exec(base);
+                base = baseHrefMatch
+                    ? withBaseURI(
+                          resolvedUrl,
+                          baseHrefMatch[1].slice(1, -1).replace(/&amp;/g, "&"),
+                          true
+                      )
+                    : resolvedUrl;
+
+                if (rule!.res === 1) {
+                    data.params._ = body;
+                    data.params.base = base.replace(/(\/)[^/]*(?:[?#].*)*$/, "$1");
+                    postMessage?.(data);
+                    return;
+                }
+
+                applyRuleToBody(body, base, true);
+            })
+            .catch((err) => {
+                console.warn(
+                    chrome.runtime.getManifest().name + ": resolve failed for " + resolvedUrl,
+                    err
+                );
+                postMessage?.(data);
+            });
+        return true;
+    }
+
     if (data.params.rule.req_res) {
         const rawRes = state.cachedSieveRes[data.params.rule.id];
         if (typeof rawRes === "string" && state.cachedPrefs.hz?.asyncRules) {
-            const precompiled = state.sieveAsync[hashSieveSource(rawRes)];
-            if (precompiled) {
-                data.params.rule.req_res = precompiled;
-                data.params.rule.req_res_async = true;
-            } else {
-                data.params.rule.req_res = rawRes;
-                delete data.params.rule.req_res_async;
-            }
-        } else {
-            data.params.rule.req_res = rawRes;
-            delete data.params.rule.req_res_async;
+            void hashSieveSource(rawRes)
+                .then((hash) => {
+                    const precompiled = state.sieveAsync[hash];
+                    if (precompiled) {
+                        data.params.rule.req_res = precompiled;
+                        data.params.rule.req_res_async = true;
+                    } else {
+                        data.params.rule.req_res = rawRes;
+                        delete data.params.rule.req_res_async;
+                    }
+                })
+                .catch(() => {
+                    data.params.rule.req_res = rawRes;
+                    delete data.params.rule.req_res_async;
+                })
+                .then(() => {
+                    finalize();
+                });
+            return true;
         }
+        data.params.rule.req_res = rawRes;
+        delete data.params.rule.req_res_async;
     }
-    if (data.params.rule.skip_resolve) {
-        data.params.url = [""];
-        postMessage?.(data);
-        return undefined;
-    }
-
-    const urlParts = /([^\s]+)(?: +:(.+)?)?/.exec(msg.url ?? "");
-    if (!urlParts) {
-        postMessage?.(data);
-        return undefined;
-    }
-    const resolvedUrl = urlParts[1];
-    msg.url = resolvedUrl;
-    const postData = urlParts[2] || null;
-
-    if (/^data:/i.test(resolvedUrl)) {
-        const body = decodeDataUri(resolvedUrl);
-        const base = resolvedUrl.replace(/(\/)[^/]*(?:[?#].*)*$/, "$1");
-        if (rule.res === 1) {
-            data.m = true;
-            data.params._ = body;
-            data.params.base = base;
-            data.params.url = [resolvedUrl, postData ?? ""];
-        } else if (state.cachedSieveRes[data.params.rule.id]) {
-            applyRuleToBody(body, base, false);
-            return undefined;
-        }
-        postMessage?.(data);
-        return undefined;
-    }
-
-    if (isBlockedResolveUrl(resolvedUrl)) {
-        console.warn(chrome.runtime.getManifest().name + ": blocked resolve URL " + resolvedUrl);
-        postMessage?.(data);
-        return undefined;
-    }
-
-    if (rule.res === 1) {
-        data.m = true;
-        data.params._ = "";
-        data.params.url = [resolvedUrl, postData ?? ""];
-    }
-
-    const credentials: RequestCredentials = isSameSiteUrl(resolvedUrl, senderTabUrl)
-        ? "include"
-        : "omit";
-    const signal =
-        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(RESOLVE_TIMEOUT_MS)
-            : undefined;
-
-    fetch(resolvedUrl, {
-        method: postData ? "POST" : "GET",
-        body: postData,
-        credentials,
-        referrerPolicy: "no-referrer",
-        signal,
-        headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
-    })
-        .then((fetchResp) => {
-            if (fetchResp.url && isBlockedResolveUrl(fetchResp.url)) {
-                console.warn(
-                    chrome.runtime.getManifest().name +
-                        ": blocked redirected resolve URL " +
-                        fetchResp.url
-                );
-                data.m = null;
-                postMessage?.(data);
-                return null;
-            }
-            const contentType = fetchResp.headers.get("Content-Type");
-            if (/^(image|video|audio)\//i.test(contentType || "")) {
-                data.m = resolvedUrl;
-                data.noloop = true;
-                console.warn(
-                    chrome.runtime.getManifest().name +
-                        ": rule " +
-                        data.params.rule.id +
-                        " matched against an image file"
-                );
-                postMessage?.(data);
-                return null;
-            }
-            return readResponseTextLimited(fetchResp, MAX_RESOLVE_BYTES);
-        })
-        .then((body) => {
-            if (body === null) return;
-            let base = body.slice(0, 4096);
-            const baseHrefMatch = /<base\s+href\s*=\s*("[^"]+"|'[^']+')/.exec(base);
-            base = baseHrefMatch
-                ? withBaseURI(
-                      resolvedUrl,
-                      baseHrefMatch[1].slice(1, -1).replace(/&amp;/g, "&"),
-                      true
-                  )
-                : resolvedUrl;
-
-            if (rule.res === 1) {
-                data.params._ = body;
-                data.params.base = base.replace(/(\/)[^/]*(?:[?#].*)*$/, "$1");
-                postMessage?.(data);
-                return;
-            }
-
-            applyRuleToBody(body, base, true);
-        })
-        .catch((err) => {
-            console.warn(
-                chrome.runtime.getManifest().name + ": resolve failed for " + resolvedUrl,
-                err
-            );
-            postMessage?.(data);
-        });
-    return true;
+    return finalize();
 }

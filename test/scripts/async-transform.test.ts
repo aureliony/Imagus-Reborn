@@ -21,25 +21,11 @@ class FakeXHR {
     }
 }
 
-const mapAsync = async <T, R>(
-    items: T[],
-    cb: (item: T, idx: number, list: T[]) => Promise<R> | R
-) => Promise.all(items.map(cb));
-const forEachAsync = async <T>(
-    items: T[],
-    cb: (item: T, idx: number, list: T[]) => Promise<unknown> | unknown
-) => {
-    await Promise.all(items.map(cb));
-};
-
 function runTransformed(code: string, extraNames: string[] = [], extraVals: unknown[] = []) {
-    return new Function(
-        "XMLHttpRequest",
-        "__imagusMapAsync",
-        "__imagusForEachAsync",
-        ...extraNames,
-        transformToAsync(code)
-    )(FakeXHR, mapAsync, forEachAsync, ...extraVals);
+    return new Function("XMLHttpRequest", ...extraNames, transformToAsync(code))(
+        FakeXHR,
+        ...extraVals
+    );
 }
 
 test("transformToAsync awaits xhr.send() inside object method shorthand", async () => {
@@ -114,7 +100,7 @@ return A[sym]();
     );
 });
 
-test("transformToAsync rewrites .map()/.forEach() with async callbacks to injected helpers", async () => {
+test("transformToAsync rewrites .map()/.forEach() with async callbacks to inline Promise.all", async () => {
     const code = `
 async function run(items) {
     const out = await items.map(async (item) => await item.send());
@@ -127,9 +113,9 @@ async function run(items) {
 return run;
 `;
     const transformed = transformToAsync(code);
-    assert.match(transformed, /__imagusMapAsync\(items,/);
-    assert.match(transformed, /__imagusForEachAsync\(items,/);
-    assert.doesNotMatch(transformed, /mapAsync|forEachAsync/);
+    assert.match(transformed, /Promise\.all\(items\.map\(async/);
+    assert.equal((transformed.match(/Promise\.all\(items\.map\(/g) ?? []).length, 2);
+    assert.doesNotMatch(transformed, /__imagusMapAsync|__imagusForEachAsync/);
     assert.doesNotMatch(transformed, /\bawait\s+\(await\s+/);
 });
 
@@ -161,12 +147,7 @@ return (async () => [await load("https://example.com/asi"), await runAll()])()
     }
     const transformed = transformToAsync(code);
     assert.doesNotMatch(transformed, /^\s*\(await /m);
-    const result = await new Function(
-        "XMLHttpRequest",
-        "__imagusMapAsync",
-        "__imagusForEachAsync",
-        transformed
-    )(HeaderXHR, mapAsync, forEachAsync);
+    const result = await new Function("XMLHttpRequest", transformed)(HeaderXHR);
     assert.deepEqual(result, ["body:https://example.com/asi", "ok"]);
 });
 
@@ -207,13 +188,13 @@ test("needsAsyncTransform detects multiline 3-arg open() and ignores comments/st
     );
 });
 
-test("hashSieveSource is deterministic and sensitive to edits", () => {
-    const a = hashSieveSource("const x = 1;");
-    const b = hashSieveSource("const x = 1;");
-    const c = hashSieveSource("const x = 2;");
+test("hashSieveSource is deterministic and sensitive to edits", async () => {
+    const a = await hashSieveSource("const x = 1;");
+    const b = await hashSieveSource("const x = 1;");
+    const c = await hashSieveSource("const x = 2;");
     assert.equal(a, b);
     assert.notEqual(a, c);
-    assert.match(a, /^[0-9a-f]{16}$/);
+    assert.match(a, /^[0-9a-f]{64}$/);
 });
 
 test("transformToAsync compiles every matching rule in Imagus-Sieve-RuBoard cleanly", () => {

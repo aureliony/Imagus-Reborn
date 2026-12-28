@@ -300,27 +300,30 @@ function loadPatchedSieve(): {
     return { sieve: applySievePatches(rawSieve, patches), hasPatches: true, sourcePath };
 }
 
-function buildSieveAsyncMap(
+async function buildSieveAsyncMap(
     sieve: Record<string, Record<string, unknown>>
-): Record<string, string> {
-    const out: Record<string, string> = {};
-    let matched = 0;
+): Promise<Record<string, string>> {
+    const jobs: Array<Promise<[string, string]>> = [];
     for (const [name, rule] of Object.entries(sieve)) {
         if (!rule || typeof rule.res !== "string" || !rule.res.startsWith(":\n")) continue;
         const raw = rule.res.slice(2);
         try {
             const transformed = transformIfNeeded(raw);
             if (transformed === null) continue;
-            matched++;
-            out[hashSieveSource(raw)] = transformed;
+            jobs.push(hashSieveSource(raw).then((hash) => [hash, transformed]));
         } catch (err) {
             throw new Error(
                 `Failed to async-transform sieve rule "${name}": ${err instanceof Error ? err.message : String(err)}`
             );
         }
     }
+    const entries = await Promise.all(jobs);
+    const out: Record<string, string> = {};
+    for (const [hash, transformed] of entries) {
+        out[hash] = transformed;
+    }
     console.log(
-        `Compiled ${Object.keys(out).length} async sieve sidecar entries (${matched} matching rules).`
+        `Compiled ${Object.keys(out).length} async sieve sidecar entries (${entries.length} matching rules).`
     );
     return out;
 }
@@ -378,7 +381,7 @@ async function build(): Promise<void> {
     const version = baseManifest.version;
     const smhRules = loadSmhRules();
     const patchedSieve = loadPatchedSieve();
-    const sieveAsync = buildSieveAsyncMap(patchedSieve.sieve);
+    const sieveAsync = await buildSieveAsyncMap(patchedSieve.sieve);
 
     // --- Chrome ---
     const chromeDir = path.join(BUILD, "chrome");
