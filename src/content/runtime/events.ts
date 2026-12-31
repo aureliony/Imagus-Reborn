@@ -295,7 +295,16 @@ export function createEventController(
             return;
         }
         if (e.button === 0) {
-            if (methods.isVideo() && target?.closest?.(".vjs-control-bar")) return;
+            if (methods.isVideo() && target?.closest?.(".vjs-control-bar")) {
+                // Video.js sliders call preventDefault() on mousedown, leaving focus stranded in
+                // a host-page input/iframe (so scOffInInput or the frame swallows shortcuts).
+                // Move focus into the player when it is outside the popup without disturbing
+                // controls already focused inside the shadow root (e.g., open menus).
+                if (doc.activeElement !== slices.dom.root) {
+                    slices.dom.videojs?.focus?.({ preventScroll: true });
+                }
+                return;
+            }
 
             if (slices.popup.fullZoomMode !== "off") {
                 if (e.fromIframe) return;

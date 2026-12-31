@@ -535,6 +535,10 @@ test("video.js slider/control drag tracks and cleans up on ownerDocument with cl
         update_() {}
     };
 
+    let bodyFocusCalls = 0;
+    doc.body.focus = () => {
+        bodyFocusCalls++;
+    };
     const mousedownEvent = {
         type: "mousedown",
         button: 0,
@@ -551,6 +555,7 @@ test("video.js slider/control drag tracks and cleans up on ownerDocument with cl
     assert.equal(currentTime, 25);
     assert.equal(sliding, true);
     assert.equal(doc.onselectstart?.(), false, "text selection blocked during drag");
+    assert.equal(bodyFocusCalls, 0, "slider drag must not move focus to document.body");
 
     // Dragging on ownerDocument with a retargeted event.target still computes accurate
     // progress from clientX/clientY relative to getBoundingClientRect() (75% -> 75s).

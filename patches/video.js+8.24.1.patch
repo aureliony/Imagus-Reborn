@@ -1,7 +1,15 @@
 diff --git a/dist/video.cjs.js b/dist/video.cjs.js
 --- a/dist/video.cjs.js
 +++ b/dist/video.cjs.js
-@@ -1501,18 +1501,31 @@ function getPointerPosition(el, event) {
+@@ -1342,7 +1342,6 @@
+  * Attempt to block the ability to select text.
+  */
+ function blockTextSelection() {
+-  document__default["default"].body.focus();
+   document__default["default"].onselectstart = function () {
+     return false;
+   };
+@@ -1501,18 +1500,31 @@ function getPointerPosition(el, event) {
      }
    }
    const position = {};
@@ -45,7 +53,7 @@ diff --git a/dist/video.cjs.js b/dist/video.cjs.js
      }
    }
    position.y = 1 - Math.max(0, Math.min(1, offsetY / boxH));
-@@ -8787,57 +8800,7 @@ class Tech extends Component$1 {
+@@ -8787,57 +8799,7 @@ class Tech extends Component$1 {
     * @fires Tech#vttjsloaded
     * @fires Tech#vttjserror
     */
@@ -104,7 +112,7 @@ diff --git a/dist/video.cjs.js b/dist/video.cjs.js
  
    /**
     * Emulate texttracks
-@@ -24842,7 +24805,7 @@ class Player extends Component$1 {
+@@ -24842,7 +24804,7 @@ class Player extends Component$1 {
      };
  
      // Bail out if the user is focused on an interactive form element.
@@ -116,7 +124,15 @@ diff --git a/dist/video.cjs.js b/dist/video.cjs.js
 diff --git a/dist/video.es.js b/dist/video.es.js
 --- a/dist/video.es.js
 +++ b/dist/video.es.js
-@@ -1489,18 +1489,31 @@ function getPointerPosition(el, event) {
+@@ -1330,7 +1330,6 @@
+  * Attempt to block the ability to select text.
+  */
+ function blockTextSelection() {
+-  document$1.body.focus();
+   document$1.onselectstart = function () {
+     return false;
+   };
+@@ -1489,18 +1488,31 @@ function getPointerPosition(el, event) {
      }
    }
    const position = {};
@@ -160,7 +176,7 @@ diff --git a/dist/video.es.js b/dist/video.es.js
      }
    }
    position.y = 1 - Math.max(0, Math.min(1, offsetY / boxH));
-@@ -8775,57 +8788,7 @@ class Tech extends Component$1 {
+@@ -8775,57 +8787,7 @@ class Tech extends Component$1 {
     * @fires Tech#vttjsloaded
     * @fires Tech#vttjserror
     */
@@ -219,7 +235,7 @@ diff --git a/dist/video.es.js b/dist/video.es.js
  
    /**
     * Emulate texttracks
-@@ -24830,7 +24793,7 @@ class Player extends Component$1 {
+@@ -24830,7 +24792,7 @@ class Player extends Component$1 {
      };
  
      // Bail out if the user is focused on an interactive form element.

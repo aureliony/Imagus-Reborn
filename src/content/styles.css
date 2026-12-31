@@ -543,6 +543,7 @@
     width: 100%;
 }
 
+#imagus-videojs:focus,
 #imagus-videojs video {
     outline: none;
 }

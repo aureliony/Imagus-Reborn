@@ -902,3 +902,70 @@ test("stale resolved replies and background loops do not hijack the currently ho
         "https://feed.example/post/beta"
     );
 });
+
+test("onMouseDown on video control bar moves external focus into videojs without blurring shadow controls", async () => {
+    const appUrl = pathToFileURL(path.join(REPO_ROOT, "src/common/app.ts")).href;
+    const { setCfg } = (await import(appUrl)) as typeof import("../../src/common/app.ts");
+    setCfg({ hz: { deactivate: 1, actTrigger: "ctrl", fzOnPress: 1 } } as never);
+
+    const eventsUrl = pathToFileURL(path.join(REPO_ROOT, "src/content/runtime/events.ts")).href;
+    const { createEventController } = (await import(
+        eventsUrl
+    )) as typeof import("../../src/content/runtime/events.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+
+    const root = { id: "root" };
+    const outsideInput = { nodeName: "INPUT" };
+    const focusCalls: Array<unknown> = [];
+    const videojsEl = {
+        focus(opts?: unknown) {
+            focusCalls.push(opts);
+            doc.activeElement = root;
+        }
+    };
+    const doc = {
+        compatMode: "CSS1Compat",
+        documentElement: { clientWidth: 1280, clientHeight: 720 },
+        body: { clientWidth: 1280, clientHeight: 720 },
+        activeElement: outsideInput as unknown
+    };
+    const slices = {
+        dom: { root, media: videojsEl, video: null, videojs: videojsEl },
+        hover: { target: null, lastScrollTarget: null },
+        input: { mouseDownX: 0, mouseDownY: 0, keymap: null },
+        media: { source: undefined },
+        popup: { state: 4, hidePending: true, fullZoomMode: "follow", iFrame: false }
+    };
+    const controller = createEventController(
+        slices as never,
+        {} as never,
+        doc as never,
+        createTestViewerContext()
+    );
+    const controlTarget = {
+        closest: (sel: string) => (sel.includes(".vjs-control-bar") ? {} : null)
+    };
+
+    // Focus outside the popup (e.g., page <input>) moves into videojs with preventScroll
+    controller.onMouseDown(
+        makeEvent("mousedown", {
+            button: 0,
+            target: controlTarget,
+            clientX: 100,
+            clientY: 100
+        }) as never
+    );
+    assert.deepEqual(focusCalls, [{ preventScroll: true }]);
+    assert.equal(doc.activeElement, root);
+
+    // Focus already inside the popup shadow root is left alone (avoids blurring open menus)
+    controller.onMouseDown(
+        makeEvent("mousedown", {
+            button: 0,
+            target: controlTarget,
+            clientX: 100,
+            clientY: 100
+        }) as never
+    );
+    assert.equal(focusCalls.length, 1);
+});
