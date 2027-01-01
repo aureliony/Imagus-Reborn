@@ -298,13 +298,18 @@ export function handleResolve(
             data.params.url = [resolvedUrl, postData ?? ""];
         }
 
-        const credentials: RequestCredentials = isSameSiteUrl(resolvedUrl, senderTabUrl)
-            ? "include"
-            : "omit";
+        const useCred = !postData && Boolean(rule!.cred);
+        const credentials: RequestCredentials =
+            isSameSiteUrl(resolvedUrl, senderTabUrl) || useCred ? "include" : "omit";
         const signal =
             typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
                 ? AbortSignal.timeout(RESOLVE_TIMEOUT_MS)
                 : undefined;
+        const headers: Record<string, string> = postData
+            ? { "Content-Type": "application/x-www-form-urlencoded" }
+            : useCred
+              ? { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" }
+              : {};
 
         fetch(resolvedUrl, {
             method: postData ? "POST" : "GET",
@@ -312,7 +317,7 @@ export function handleResolve(
             credentials,
             referrerPolicy: "no-referrer",
             signal,
-            headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {}
+            headers
         })
             .then((fetchResp) => {
                 if (fetchResp.url && isBlockedResolveUrl(fetchResp.url)) {

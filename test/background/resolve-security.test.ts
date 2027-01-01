@@ -224,6 +224,38 @@ test("resolve() enforces same-site credentials, no-referrer, timeout, redirect c
     assert.equal(calls[0]?.init.credentials, "omit");
     assert.equal(calls[1]?.init.credentials, "omit");
 
+    // 3b. Opt-in rule.cred includes credentials and HTML Accept on cross-site GET only (never POST).
+    calls.length = 0;
+    sw.cachedPrefs.sieve = [{ res: 1, cred: 1 }];
+    await captureUnhandledRejections(async () => {
+        sw.onUserScriptMessage(
+            {
+                cmd: "resolve",
+                id: 41,
+                url: "https://victim.example/post/1",
+                params: { rule: { id: 0, loop_param: "link" }, length: 1, 0: "x" }
+            },
+            { url: "https://attacker.example/", tab: { id: 1, url: "https://attacker.example/" } },
+            () => {}
+        );
+        sw.onUserScriptMessage(
+            {
+                cmd: "resolve",
+                id: 51,
+                url: "https://victim.example/api :action=delete",
+                params: { rule: { id: 0, loop_param: "link" }, length: 1, 0: "x" }
+            },
+            { url: "https://attacker.example/", tab: { id: 1, url: "https://attacker.example/" } },
+            () => {}
+        );
+    });
+    assert.equal(calls[0]?.init.credentials, "include");
+    assert.equal(
+        (calls[0]?.init.headers as Record<string, string>)?.Accept,
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    );
+    assert.equal(calls[1]?.init.credentials, "omit");
+
     // 4. Redirected private fetchResp.url is rejected before body is returned.
     nextResp = {
         ok: true,

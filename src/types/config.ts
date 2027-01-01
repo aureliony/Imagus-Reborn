@@ -91,6 +91,7 @@ export interface RawSieveRule {
     loop?: number;
     useimg?: number;
     ci?: number;
+    cred?: number | boolean;
     skip_resolve?: boolean;
     req_res?: boolean | string;
     [key: string]: unknown;
