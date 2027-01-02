@@ -3,6 +3,7 @@
 import { cfg } from "../../common/app.ts";
 import { isVideoControlBarTarget } from "../runtime/utils.ts";
 import { computeLoaderLayout } from "../media/positioning.ts";
+import { CSS_CLASSES } from "./dom-tokens.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
 
@@ -62,7 +63,7 @@ export function createCursorMethods(
             const cursorHintsEnabled =
                 state === "zoom" ? cfg?.hz?.cursorHintsOnHovered : cfg?.hz?.cursorHints;
             if (!cursorHintsEnabled || event === false || target?.nodeName === "IFRAME") {
-                slices.dom.cursorIndicator?.classList.remove("show");
+                slices.dom.cursorIndicator?.classList.remove(CSS_CLASSES.show);
                 if (slices.dom.cursorIndicator) slices.dom.cursorIndicator.textContent = "";
                 return;
             }
@@ -81,7 +82,7 @@ export function createCursorMethods(
                 posY < 0 ||
                 posY >= winH
             ) {
-                slices.dom.cursorIndicator.classList.remove("show");
+                slices.dom.cursorIndicator.classList.remove(CSS_CLASSES.show);
                 return;
             }
 
@@ -98,41 +99,41 @@ export function createCursorMethods(
                 (!isTrgHover && slices.popup.state < 4) ||
                 (target && win.getComputedStyle(target)?.cursor === "none")
             ) {
-                slices.dom.cursorIndicator.classList.remove("show");
+                slices.dom.cursorIndicator.classList.remove(CSS_CLASSES.show);
                 return;
             }
 
             if (isTrgHover && slices.popup.state < 4) {
                 slices.dom.cursorIndicator.classList.remove(
-                    "scroll",
-                    "scroll-h",
-                    "zoom",
-                    "hover",
-                    "key"
+                    CSS_CLASSES.scroll,
+                    CSS_CLASSES.scrollH,
+                    CSS_CLASSES.zoom,
+                    CSS_CLASSES.hover,
+                    CSS_CLASSES.key
                 );
                 if (cfg.hz.actTrigger === "m2" && !isDisabled()) {
-                    slices.dom.cursorIndicator.classList.add("mouse", "show");
+                    slices.dom.cursorIndicator.classList.add(CSS_CLASSES.mouse, CSS_CLASSES.show);
                 } else {
-                    slices.dom.cursorIndicator.classList.remove("mouse");
+                    slices.dom.cursorIndicator.classList.remove(CSS_CLASSES.mouse);
                     const trigger = cfg.hz.actTrigger ?? "";
                     if (["shift", "ctrl", "alt"].includes(trigger) && !isDisabled()) {
                         slices.dom.cursorIndicator.dataset.content =
                             trigger[0].toUpperCase() + trigger.slice(1);
-                        slices.dom.cursorIndicator.classList.add("key", "show");
-                    } else if (!slices.dom.cursorIndicator.classList.contains("hover")) {
+                        slices.dom.cursorIndicator.classList.add(CSS_CLASSES.key, CSS_CLASSES.show);
+                    } else if (!slices.dom.cursorIndicator.classList.contains(CSS_CLASSES.hover)) {
                         slices.dom.cursorIndicator.style.setProperty(
                             "--imagus-hover-duration",
                             `${Math.max(cfg.hz.delay || 300, 50)}ms`
                         );
-                        slices.dom.cursorIndicator.classList.add("hover");
+                        slices.dom.cursorIndicator.classList.add(CSS_CLASSES.hover);
                     }
-                    if (!slices.dom.cursorIndicator.classList.contains("key"))
-                        slices.dom.cursorIndicator.classList.add("show");
+                    if (!slices.dom.cursorIndicator.classList.contains(CSS_CLASSES.key))
+                        slices.dom.cursorIndicator.classList.add(CSS_CLASSES.show);
                 }
             } else {
                 const scroll = modules.events.methods.shouldScroll(activeEv, target);
                 if (scroll === 0 && slices.popup.fullZoomMode === "off") {
-                    slices.dom.cursorIndicator.classList.remove("show");
+                    slices.dom.cursorIndicator.classList.remove(CSS_CLASSES.show);
                     return;
                 }
                 const isControlBar = isVideoControlBarTarget(target);
@@ -142,29 +143,34 @@ export function createCursorMethods(
                     target !== null &&
                     slices.dom.gallery?.contains(target) &&
                     !(activeEv && "altKey" in activeEv && activeEv.altKey);
-                const isDragging = slices.dom.popup?.classList.contains("dragging") ?? false;
+                const isDragging =
+                    slices.dom.popup?.classList.contains(CSS_CLASSES.dragging) ?? false;
 
                 if (!isGallery && !isDragging && !isControlBar) {
-                    slices.dom.cursorIndicator.classList.remove("hover", "mouse", "key");
-                    slices.dom.cursorIndicator.classList.toggle("scroll", scroll === 1);
-                    slices.dom.cursorIndicator.classList.toggle("scroll-h", scroll === 2);
+                    slices.dom.cursorIndicator.classList.remove(
+                        CSS_CLASSES.hover,
+                        CSS_CLASSES.mouse,
+                        CSS_CLASSES.key
+                    );
+                    slices.dom.cursorIndicator.classList.toggle(CSS_CLASSES.scroll, scroll === 1);
+                    slices.dom.cursorIndicator.classList.toggle(CSS_CLASSES.scrollH, scroll === 2);
                     slices.dom.cursorIndicator.classList.toggle(
-                        "zoom",
+                        CSS_CLASSES.zoom,
                         scroll === 0 && slices.popup.fullZoomMode !== "off"
                     );
                     slices.dom.cursorIndicator.classList.toggle(
-                        "show",
+                        CSS_CLASSES.show,
                         scroll > 0 || slices.popup.fullZoomMode !== "off"
                     );
                 } else {
-                    slices.dom.cursorIndicator.classList.remove("show");
+                    slices.dom.cursorIndicator.classList.remove(CSS_CLASSES.show);
                 }
             }
 
             const hoverHint =
-                slices.dom.cursorIndicator.classList.contains("mouse") ||
-                slices.dom.cursorIndicator.classList.contains("hover") ||
-                slices.dom.cursorIndicator.classList.contains("key");
+                slices.dom.cursorIndicator.classList.contains(CSS_CLASSES.mouse) ||
+                slices.dom.cursorIndicator.classList.contains(CSS_CLASSES.hover) ||
+                slices.dom.cursorIndicator.classList.contains(CSS_CLASSES.key);
             if (hoverHint) {
                 const loaderPos = computeLoaderLayout({
                     x: posX,

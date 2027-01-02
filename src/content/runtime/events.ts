@@ -4,6 +4,7 @@ import { cfg, sendCommand } from "../../common/app.ts";
 import { serializeEvent, pdsp, checkBG, isVideoControlBarTarget } from "./utils.ts";
 import { computeFullZoomBox } from "../media/fullzoom.ts";
 import { getLegacy, getNodeMeta, setLegacy } from "../resolver/rule-host.ts";
+import { CSS_CLASSES } from "../ui/dom-tokens.ts";
 import type { ResolverTarget } from "../resolver/resolver-dom.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
@@ -317,9 +318,9 @@ export function createEventController(
                     pdsp(e);
                     slices.popup.isFullZoomDragging = true;
                     modules.cursor.setCursor("grabbing");
-                    slices.dom.popup?.classList.add("dragging");
+                    slices.dom.popup?.classList.add(CSS_CLASSES.dragging);
                     if (slices.dom.cursorIndicator)
-                        slices.dom.cursorIndicator.classList.remove("show");
+                        slices.dom.cursorIndicator.classList.remove(CSS_CLASSES.show);
                     win.addEventListener("mouseup", () => modules.fullzoom.fzDragEnd(), {
                         capture: true,
                         signal: dragScope.signal()

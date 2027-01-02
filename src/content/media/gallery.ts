@@ -5,6 +5,7 @@ import { resolveExtensionEntry } from "../extension/extension-tags.ts";
 import { getLegacy, setLegacy } from "../resolver/rule-host.ts";
 import { isVideoUrl, normalizeVideoSourceEntry } from "./video.ts";
 import { normalizeMediaUrl } from "../runtime/utils.ts";
+import { CSS_CLASSES } from "../ui/dom-tokens.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type {
     AlbumEntry,
@@ -162,7 +163,7 @@ export function createGalleryMethods(
 
                         nodes.push({
                             tag: "div",
-                            attrs: { class: video ? "vid" : "" },
+                            attrs: { class: video ? CSS_CLASSES.vid : "" },
                             nodes: [
                                 {
                                     tag: video && !preview ? "video" : "img",

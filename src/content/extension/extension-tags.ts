@@ -1,5 +1,6 @@
 "use strict";
 
+import { DOM_IDS } from "../ui/dom-tokens.ts";
 import type { IframeRewriteRule } from "../../types/config.ts";
 import type { AlbumEntry } from "../../types/viewer.ts";
 
@@ -483,8 +484,8 @@ function scopeTopLevelSelector(selectorList: string): string {
         .map((sel) => {
             const trimmed = sel.trim();
             if (!trimmed) return "";
-            if (trimmed.includes("#imagus-extension")) return trimmed;
-            return `#imagus-extension ${trimmed}`;
+            if (trimmed.includes(`#${DOM_IDS.extension}`)) return trimmed;
+            return `#${DOM_IDS.extension} ${trimmed}`;
         })
         .filter(Boolean)
         .join(", ");

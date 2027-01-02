@@ -1,6 +1,7 @@
 "use strict";
 
 import { cfg } from "../../common/app.ts";
+import { CSS_CLASSES } from "./dom-tokens.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { DomRefs, HoverState, PopupState } from "../../types/viewer.ts";
 
@@ -93,7 +94,7 @@ export function createHoverMarkMethods(
             }
             if (!hoverMarkScrollPointer) {
                 hoverMarkScrollPointer = { x: slices.popup.x, y: slices.popup.y };
-                slices.dom.hoverMark.classList.add("scrolled");
+                slices.dom.hoverMark.classList.add(CSS_CLASSES.scrolled);
                 win.addEventListener("mousemove", hoverMark.releaseHVR, {
                     capture: true,
                     passive: true
@@ -114,7 +115,7 @@ export function createHoverMarkMethods(
             )
                 return;
             hoverMarkScrollPointer = null;
-            slices.dom.hoverMark?.classList.remove("scrolled");
+            slices.dom.hoverMark?.classList.remove(CSS_CLASSES.scrolled);
             win.removeEventListener("mousemove", hoverMark.releaseHVR, true);
         }
     };

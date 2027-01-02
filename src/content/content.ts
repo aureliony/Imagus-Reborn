@@ -43,6 +43,7 @@ import { createHoverMarkMethods } from "./ui/hover-mark.ts";
 import { createPreloadMethods } from "./resolver/preload.ts";
 import { onIframeMessage } from "./runtime/iframe-bridge.ts";
 import { createDomShell } from "./ui/dom-shell.ts";
+import { CSS_CLASSES } from "./ui/dom-tokens.ts";
 import { createMediaLoader } from "./media/media-loader.ts";
 import { createEventController } from "./runtime/events.ts";
 import {
@@ -343,7 +344,7 @@ globalThis.getMainWorldVar = getMainWorldVar;
             }
             if (msg === true && dom.popup && dom.loader && dom.media) {
                 dom.box = dom.popup;
-                dom.loader.classList.remove("show");
+                dom.loader.classList.remove(CSS_CLASSES.show);
                 dom.media.style.display = "block";
                 const el = dom.media === dom.image ? dom.videojs : dom.image;
                 if (el) el.style.display = "none";
@@ -359,11 +360,11 @@ globalThis.getMainWorldVar = getMainWorldVar;
             if (
                 dom.box &&
                 (popup.state < 3 || dom.box === dom.loader) &&
-                !dom.box.classList.contains("show") &&
+                !dom.box.classList.contains(CSS_CLASSES.show) &&
                 (((popup.anim.left || popup.anim.top) && dom.box === dom.popup) ||
                     dom.box === dom.loader)
             ) {
-                // Prime the initial transition position before adding `.show`, without running
+                // Prime the initial transition position before adding `.imagus-show`, without running
                 // showHVR/setCursorHint twice.
                 const [winW, winH] = modules.events.getWinSize();
                 const loaderPos = computeLoaderLayout({
@@ -379,13 +380,13 @@ globalThis.getMainWorldVar = getMainWorldVar;
                 dom.box.style.left = Math.floor(loaderPos.left) + "px";
                 dom.box.style.top = Math.floor(loaderPos.top) + "px";
             }
-            dom.box?.classList.add("show");
+            dom.box?.classList.add(CSS_CLASSES.show);
             setState(dom.box === dom.loader ? 3 : 4);
 
             if (cfg.hz.fzDefault && !popup.fullZoomDefaultSuspended && popup.state === 4) {
                 win.requestAnimationFrame(() => modules.fullzoom.fzEnable());
             }
-            dom.popup?.classList.toggle("album", !!getLegacy(hover.target, "albumId"));
+            dom.popup?.classList.toggle(CSS_CLASSES.album, !!getLegacy(hover.target, "albumId"));
             if (hover.target?.title) {
                 hover.savedTitle = hover.target.title;
                 hover.target.title = "";

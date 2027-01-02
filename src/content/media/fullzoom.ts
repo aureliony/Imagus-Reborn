@@ -2,6 +2,7 @@
 
 import { cfg, sendCommand } from "../../common/app.ts";
 import { RESIZE_MODE, pdsp } from "../runtime/utils.ts";
+import { CSS_CLASSES, DOM_IDS } from "../ui/dom-tokens.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type {
     DBoxMetrics,
@@ -126,9 +127,14 @@ export function createFullzoomMethods(
                 capture: true,
                 signal: fullzoomScope.signal()
             });
-            div.classList.remove(slices.popup.fullZoomMode === "follow" ? "fz2" : "fz1");
-            div.classList.add("fz", slices.popup.fullZoomMode === "follow" ? "fz1" : "fz2");
-            doc.documentElement.classList.add("imagus-fz");
+            div.classList.remove(
+                slices.popup.fullZoomMode === "follow" ? CSS_CLASSES.fz2 : CSS_CLASSES.fz1
+            );
+            div.classList.add(
+                CSS_CLASSES.fz,
+                slices.popup.fullZoomMode === "follow" ? CSS_CLASSES.fz1 : CSS_CLASSES.fz2
+            );
+            doc.documentElement.classList.add(CSS_CLASSES.fz);
             modules.cursor.setCursorHint();
             if (!slices.popup.iFrame) {
                 sendCommand({ cmd: "to_frame", fullZoom: true });
@@ -149,11 +155,16 @@ export function createFullzoomMethods(
             dragScope.abort();
             const div = slices.dom.popup;
             if (div) {
-                div.classList.remove("fz", "fz1", "fz2", "dragging");
+                div.classList.remove(
+                    CSS_CLASSES.fz,
+                    CSS_CLASSES.fz1,
+                    CSS_CLASSES.fz2,
+                    CSS_CLASSES.dragging
+                );
                 div.style.transition = "";
                 div.style.animation = "";
             }
-            doc.documentElement.classList.remove("imagus-fz");
+            doc.documentElement.classList.remove(CSS_CLASSES.fz);
             modules.domShell.transitionOnce();
             modules.cursor.setCursor();
             ctx.show();
@@ -164,7 +175,7 @@ export function createFullzoomMethods(
             slices.popup.isFullZoomDragging = false;
             dragScope.abort();
             modules.cursor.setCursor();
-            slices.dom.popup?.classList.remove("dragging");
+            slices.dom.popup?.classList.remove(CSS_CLASSES.dragging);
             modules.cursor.setCursorHint();
         },
 
@@ -186,7 +197,7 @@ export function createFullzoomMethods(
 
             if (
                 (target && slices.dom.gallery?.contains(target)) ||
-                targetEl?.closest?.("#imagus-extension, .imagus-iframe-control")
+                targetEl?.closest?.(`#${DOM_IDS.extension}, .${CSS_CLASSES.iframeControl}`)
             ) {
                 // clicking inside the gallery or extension overlay - ignore
                 return;

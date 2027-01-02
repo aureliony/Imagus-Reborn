@@ -54,7 +54,7 @@
 		"move": true,
 		"waitHide": false,
 		"minPopupDistance": 20,
-		"customCss": "#imagus-popup {}\n#imagus-hover {}\n#imagus-loader {}\n#imagus-caption {}\n#imagus-gallery {}\n#imagus-popup.fz {}\n#imagus-popup.dragging {}\n#imagus-popup.video1 {}\n#imagus-popup.video2 {}\n#imagus-preview {}\n#imagus-message-area {}\n.imagus-message {}",
+		"customCss": "#imagus-popup {}\n#imagus-hover {}\n#imagus-loader {}\n#imagus-caption {}\n#imagus-gallery {}\n#imagus-popup.imagus-fz {}\n#imagus-popup.imagus-dragging {}\n#imagus-popup.imagus-video1 {}\n#imagus-popup.imagus-video2 {}\n#imagus-preview {}\n#imagus-message-area {}\n.imagus-message {}",
 		"customCssOptions": "body {}",
 		"hoverCss": "",
 		"scOffInInput": true,

@@ -149,7 +149,7 @@ test("gallery() detects video source objects without rendering [object Object]",
 
         const div = created.find((el) => el.tag === "DIV");
         const vid = created.find((el) => el.tag === "VIDEO");
-        assert.equal(div?.attrs.class, "vid");
+        assert.equal(div?.attrs.class, "imagus-vid");
         assert.equal(vid?.attrs.src, "https://cdn.example/clip-1080.mp4#mp4");
     } finally {
         testGlobals.window = prevWindow;

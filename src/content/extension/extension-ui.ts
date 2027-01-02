@@ -5,6 +5,7 @@ import {
     splitBannerTextLines,
     type ParsedExtensionCaption
 } from "./extension-tags.ts";
+import { CSS_CLASSES, DOM_IDS } from "../ui/dom-tokens.ts";
 import type { DomRefs, MediaPlaybackState } from "../../types/viewer.ts";
 
 /**
@@ -30,11 +31,11 @@ export function createExtensionUi(
         if (container && container.parentNode === div) return container;
 
         container = doc.createElement("div");
-        container.id = "imagus-extension";
+        container.id = DOM_IDS.extension;
         div.appendChild(container);
 
         styleEl = doc.createElement("style");
-        styleEl.id = "imagus-extension-custom-style";
+        styleEl.id = DOM_IDS.extensionCustomStyle;
         div.appendChild(styleEl);
 
         return container;
@@ -51,7 +52,7 @@ export function createExtensionUi(
             container.textContent = "";
             container.className = "";
             container.style.display = "none";
-            container.classList.remove("iframe-passthrough");
+            container.classList.remove(CSS_CLASSES.iframePassthrough);
         }
         if (styleEl) {
             styleEl.textContent = "";
@@ -62,7 +63,7 @@ export function createExtensionUi(
     }
 
     function positionSidebar() {
-        if (!container || !slices.dom.popup || !container.classList.contains("imagus-sidebar")) {
+        if (!container || !slices.dom.popup || !container.classList.contains(CSS_CLASSES.sidebar)) {
             return;
         }
         const rect = container.getBoundingClientRect();
@@ -108,7 +109,7 @@ export function createExtensionUi(
         activeKey = nextKey;
 
         if (ext.iframeUrl) {
-            el.className = "imagus-iframe";
+            el.className = CSS_CLASSES.iframe;
             el.style.display = "block";
 
             const iframe = doc.createElement("iframe");
@@ -122,15 +123,15 @@ export function createExtensionUi(
             el.appendChild(iframe);
 
             const control = doc.createElement("div");
-            control.className = "imagus-iframe-control";
+            control.className = CSS_CLASSES.iframeControl;
             control.textContent = "Click to toggle iframe control";
             control.addEventListener(
                 "click",
                 (ev) => {
                     ev.preventDefault();
                     ev.stopPropagation();
-                    const passthrough = el.classList.toggle("iframe-passthrough");
-                    control.classList.toggle("active", passthrough);
+                    const passthrough = el.classList.toggle(CSS_CLASSES.iframePassthrough);
+                    control.classList.toggle(CSS_CLASSES.active, passthrough);
                 },
                 true
             );
@@ -138,7 +139,7 @@ export function createExtensionUi(
             iframeControl = control;
             slices.media.extension = { iframe: iframe };
         } else if (ext.sidebar !== undefined) {
-            el.className = "imagus-sidebar";
+            el.className = CSS_CLASSES.sidebar;
             el.style.display = "block";
 
             const { fragment, styles } = sanitizeSidebarDom(ext.sidebar, doc);
@@ -150,7 +151,7 @@ export function createExtensionUi(
             slices.media.extension = {};
             positionSidebar();
         } else if (ext.banner) {
-            el.className = "imagus-banner";
+            el.className = CSS_CLASSES.banner;
             el.style.display = "flex";
 
             const link = doc.createElement("a");

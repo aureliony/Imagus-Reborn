@@ -4,6 +4,7 @@ import { cfg, sendCommand } from "../../common/app.ts";
 import type { ViewerSlices } from "../../types/viewer.ts";
 import { pdsp } from "../runtime/utils.ts";
 import { setLegacy } from "../resolver/rule-host.ts";
+import { CSS_CLASSES, DOM_IDS } from "./dom-tokens.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 
 /**
@@ -39,8 +40,12 @@ export function createDomShell(
     function transitionOnce() {
         const div = slices.dom.popup;
         if (!div) return;
-        div.classList.add("transition-all");
-        timers.setTimeout("transitionOnce", () => div.classList.remove("transition-all"), 100);
+        div.classList.add(CSS_CLASSES.transitionAll);
+        timers.setTimeout(
+            "transitionOnce",
+            () => div.classList.remove(CSS_CLASSES.transitionAll),
+            100
+        );
     }
 
     function computeStyles() {
@@ -122,7 +127,7 @@ export function createDomShell(
 
         const root = doc.createElement("div");
         slices.dom.root = root;
-        root.classList.add("imagus");
+        root.classList.add(CSS_CLASSES.root);
         const docEl = root.attachShadow({ mode: "open" });
         root.style.display = "none";
         doc.documentElement.appendChild(root);
@@ -158,21 +163,21 @@ export function createDomShell(
             setLegacy(el, "candidates", true);
         }
 
-        div.id = "imagus-popup";
-        if (!cfg.hz.displayMessages) div.classList.add("no-messages");
-        if (!cfg.hz.useAnimations) div.classList.add("no-animations");
+        div.id = DOM_IDS.popup;
+        if (!cfg.hz.displayMessages) div.classList.add(CSS_CLASSES.noMessages);
+        if (!cfg.hz.useAnimations) div.classList.add(CSS_CLASSES.noAnimations);
         div.rotationDeg = 0;
 
         ldr.alt = "";
-        ldr.id = "imagus-loader";
+        ldr.id = DOM_IDS.loader;
         ldr.draggable = false;
         ldr.src =
             "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOng9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWluWU1pbiBub25lIj48Zz48cGF0aCBpZD0icCIgZD0iTTMzIDQyYTEgMSAwIDAgMSA1NS0yMCAzNiAzNiAwIDAgMC01NSAyMCIvPjx1c2UgeDpocmVmPSIjcCIgdHJhbnNmb3JtPSJyb3RhdGUoNzIgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgxNDQgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgyMTYgNTAgNTApIi8+PHVzZSB4OmhyZWY9IiNwIiB0cmFuc2Zvcm09InJvdGF0ZSgyODggNTAgNTApIi8+PGFuaW1hdGVUcmFuc2Zvcm0gYXR0cmlidXRlTmFtZT0idHJhbnNmb3JtIiB0eXBlPSJyb3RhdGUiIHZhbHVlcz0iMzYwIDUwIDUwOzAgNTAgNTAiIGR1cj0iMS44cyIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiLz48L2c+PC9zdmc+";
 
-        cur.id = "imagus-cursor";
+        cur.id = DOM_IDS.cursor;
 
         img.alt = "";
-        img.id = "imagus-img";
+        img.id = DOM_IDS.img;
         img.addEventListener("error", (event) =>
             modules.mediaLoader.content_onerror(slices.dom.image, event)
         );
@@ -184,14 +189,14 @@ export function createDomShell(
                 );
             }
         });
-        preview.id = "imagus-preview";
-        postview.id = "imagus-postview";
+        preview.id = DOM_IDS.preview;
+        postview.id = DOM_IDS.postview;
         div.appendChild(postview);
         div.appendChild(preview);
         div.appendChild(img);
 
         vid.style.display = "none";
-        vid.id = "imagus-videojs";
+        vid.id = DOM_IDS.videojs;
         vid.classList.add("video-js");
         div.appendChild(vid);
 
@@ -229,7 +234,7 @@ export function createDomShell(
 
         div.addEventListener("dragstart", (event: Event) => pdsp(event, false), true);
         root.addEventListener("fullscreenchange", () => {
-            div.classList.toggle("fs", doc.fullscreenElement === root);
+            div.classList.toggle(CSS_CLASSES.fs, doc.fullscreenElement === root);
             computeStyles();
             modules.fullzoom.resize(slices.popup.resizeMode || false);
         });
@@ -252,19 +257,19 @@ export function createDomShell(
         }
 
         // mark over the hovered object
-        hvr.id = "imagus-hover";
+        hvr.id = DOM_IDS.hover;
         hvr.style.cssText = `display: none;`;
         docEl.appendChild(hvr);
 
         // gallery container
-        glr.id = "imagus-gallery";
+        glr.id = DOM_IDS.gallery;
         glr.style.display = "none";
         div.appendChild(glr);
         glr.addEventListener("mousedown", pdsp, true);
         glr.addEventListener("click", (event) => modules.gallery.galleryClick(event), true);
 
         // append message container
-        msg.id = "imagus-message-area";
+        msg.id = DOM_IDS.messageArea;
         docEl.appendChild(msg);
 
         if (!slices.popup.iFrame) modules.mediaLoader.reset();
@@ -277,7 +282,7 @@ export function createDomShell(
         }
         if (!slices.dom.message) return;
         const msg = doc.createElement("p");
-        msg.classList.add("imagus-message");
+        msg.classList.add(CSS_CLASSES.message);
         msg.textContent = text;
         slices.dom.message.appendChild(msg);
         timers.setTimeout("msg_" + Date.now() + "_" + Math.random(), () => msg.remove(), 10_000);

@@ -4,6 +4,7 @@ import { buildNodes, cfg } from "../../common/app.ts";
 import { parseExtensionTags } from "../extension/extension-tags.ts";
 import type { ParsedExtensionCaption } from "../extension/extension-tags.ts";
 import { ensureNodeMeta, getLegacy, getNodeMeta, setLegacy } from "../resolver/rule-host.ts";
+import { CSS_CLASSES, DOM_IDS } from "./dom-tokens.ts";
 import type { ViewerContext } from "../viewer-context.ts";
 import type { DomRefs, HoverState, MediaPlaybackState, PopupState } from "../../types/viewer.ts";
 
@@ -24,15 +25,15 @@ export function createCaptionMethods(
             if (slices.dom.caption) return;
             const cap = doc.createElement("div") as NonNullable<DomRefs["caption"]>;
             slices.dom.caption = cap;
-            cap.id = "imagus-caption";
+            cap.id = DOM_IDS.caption;
             buildNodes(cap, [
                 { tag: "b", attrs: { style: "display: none;" } },
                 {
                     tag: "b",
                     attrs: { style: `display: ${cfg.hz.capWH ? "inline-block" : "none"}` }
                 },
-                { tag: "b", attrs: { class: "time", style: "display: none;" } },
-                { tag: "b", attrs: { class: "side" } },
+                { tag: "b", attrs: { class: CSS_CLASSES.time, style: "display: none;" } },
+                { tag: "b", attrs: { class: CSS_CLASSES.side } },
                 {
                     tag: "span",
                     attrs: {
@@ -67,9 +68,9 @@ export function createCaptionMethods(
             cap.style[pos] = cap.overhead + "px";
             cap.overhead = Math.max(0, -cap.overhead - dboxBorder);
 
-            cap.classList.toggle("bottom", cfg.hz.capPos === 1);
-            cap.classList.toggle("outside", !cfg.hz.capOver);
-            cap.classList.toggle("light", cfg.hz.capStyle === 1);
+            cap.classList.toggle(CSS_CLASSES.bottom, cfg.hz.capPos === 1);
+            cap.classList.toggle(CSS_CLASSES.outside, !cfg.hz.capOver);
+            cap.classList.toggle(CSS_CLASSES.light, cfg.hz.capStyle === 1);
             slices.dom.popup?.appendChild(cap);
         },
 
