@@ -295,7 +295,7 @@ export function createResolverMethods(
                     if (n.href === "") resolverMethods.listen_attr_changes(n);
                     break;
                 }
-                resolvedHref = n.href || "";
+                resolvedHref = typeof n.href === "string" ? n.href : "";
                 if (n instanceof win.HTMLElement) {
                     if (typeof x === "number" && typeof y === "number") {
                         const els = getElementsFromPoint(x, y) as ResolverTarget[];
@@ -310,11 +310,11 @@ export function createResolverMethods(
                                 break;
 
                             const src =
-                                el.href ||
-                                el.currentSrc ||
-                                el.src ||
+                                (typeof el.href === "string" && el.href) ||
+                                (typeof el.currentSrc === "string" && el.currentSrc) ||
+                                (typeof el.src === "string" && el.src) ||
                                 el.attributes?.src?.value ||
-                                (el.style.backgroundImage.startsWith("url(") &&
+                                (el.style?.backgroundImage?.startsWith("url(") &&
                                     el.style.backgroundImage.slice(4, -1).replace(/["']/g, ""));
                             if (!src) continue;
                             resolvedHref ||= src;
@@ -566,7 +566,12 @@ export function createResolverMethods(
                 if (ret) ret = Array.isArray(ret) ? ret.concat(prevRet) : [ret, prevRet];
                 else if (ret !== null) ret = prevRet;
             }
-            if (tmp_el === true) setLegacy(trg, "fallbackZoom", resolvedHref || n?.href);
+            if (tmp_el === true)
+                setLegacy(
+                    trg,
+                    "fallbackZoom",
+                    resolvedHref || (typeof n?.href === "string" ? n.href : undefined)
+                );
             if (ret && (typeof ret === "string" || Array.isArray(ret))) {
                 const protoRx = /^https?:\/\//;
                 const urls: [string | undefined, string | false | undefined] = [

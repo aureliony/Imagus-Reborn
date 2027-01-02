@@ -239,3 +239,108 @@ test("resolver.find() does not persist stale href expando on non-anchor overlays
     assert.equal(getNodeMeta(postB as unknown as HTMLElement)?.mediaElement, undefined);
     assert.equal("IMGS_MEDIA" in postA, false);
 });
+
+test("resolver.find() ignores non-string SVGAnimatedString href on SVG elements", async () => {
+    testGlobals.window ??= testGlobals;
+    testGlobals.chrome ??= { runtime: {} };
+
+    class FakeHTMLElement {
+        nodeType = 1;
+        localName: string;
+        href?: unknown;
+        src?: string;
+        style = { backgroundImage: "" };
+        childElementCount = 0;
+        parentNode: FakeHTMLElement | FakeSVGElement | null = null;
+        constructor(localName: string, href?: unknown, src?: string) {
+            this.localName = localName;
+            if (href !== undefined) this.href = href;
+            if (src !== undefined) this.src = src;
+        }
+        hasAttribute(name: string) {
+            return name === "src" ? this.src !== undefined : false;
+        }
+        getAttribute(name: string) {
+            return name === "src" ? (this.src ?? null) : null;
+        }
+        getBoundingClientRect() {
+            return { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 };
+        }
+    }
+
+    class FakeSVGElement {
+        nodeType = 1;
+        localName: string;
+        href: { baseVal: string; animVal: string };
+        style = { backgroundImage: "" };
+        parentNode: FakeHTMLElement | FakeSVGElement | null = null;
+        constructor(localName: string, baseVal = "") {
+            this.localName = localName;
+            this.href = { baseVal, animVal: baseVal };
+        }
+        getAttributeNS() {
+            return null;
+        }
+        getBoundingClientRect() {
+            return { left: 0, top: 0, right: 24, bottom: 24, width: 24, height: 24 };
+        }
+    }
+
+    const { setCfg } = await import("../../src/common/app.ts");
+    setCfg({
+        hz: { debugRules: false, history: false },
+        sieve: [{ link: /^feed\.example\/post\/(\w+)/i, to: "https://cdn.example/$1.jpg" }]
+    } as never);
+
+    const { createResolverMethods } = await import("../../src/content/resolver/resolver.ts");
+    const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
+
+    let elsAtPoint: Array<FakeHTMLElement | FakeSVGElement> = [];
+    const slices = {
+        dom: { helperLink: new FakeHTMLElement("a", "") },
+        hover: {
+            target: null as FakeHTMLElement | FakeSVGElement | null,
+            httpsRe: /^https?:\/\/(?:www\.)?/,
+            pageProtocol: "https:",
+            resolving: []
+        },
+        popup: { state: 0, hidePending: false, hideTime: 0 }
+    };
+    const win = {
+        HTMLElement: FakeHTMLElement,
+        location: { href: "https://feed.example/" },
+        getComputedStyle: () => ({})
+    };
+    const doc = { body: new FakeHTMLElement("body"), baseURI: "https://feed.example/" };
+    const { find } = createResolverMethods(
+        slices as never,
+        win as never,
+        doc as never,
+        createTestViewerContext({
+            getElementsFromPoint: () => elsAtPoint as never
+        })
+    );
+
+    // 1. HTML target with an SVG <use> (SVGAnimatedString href) stacked above a link at (x, y)
+    const container = new FakeHTMLElement("div");
+    let cur = container;
+    for (let i = 0; i < 4; i++) {
+        const parent = new FakeHTMLElement("div");
+        cur.parentNode = parent;
+        cur = parent;
+    }
+    const svgUse = new FakeSVGElement("use", "#icon-spec");
+    const underlyingLink = new FakeHTMLElement("a", "https://feed.example/post/gamma");
+    elsAtPoint = [svgUse, underlyingLink];
+    assert.equal(find(container as never, 12, 12), "https://cdn.example/gamma.jpg");
+
+    // 2. SVG <use> target with SVGAnimatedString href and no xlink:href must not throw
+    let svgCur: FakeSVGElement | FakeHTMLElement = svgUse;
+    for (let i = 0; i < 4; i++) {
+        const parent = new FakeHTMLElement("div");
+        svgCur.parentNode = parent;
+        svgCur = parent;
+    }
+    elsAtPoint = [svgUse];
+    assert.equal(find(svgUse as never, 12, 12), false);
+});
