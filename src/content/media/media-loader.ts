@@ -620,6 +620,8 @@ export function createMediaLoader(
 
             slices.dom.popup.rotationDeg = 0;
             slices.dom.popup.style.transform = "";
+            slices.dom.popup.style.transition = "";
+            slices.dom.popup.style.animation = "";
             slices.dom.popup.dataset.rotate = "";
             slices.dom.popup.classList.remove(
                 CSS_CLASSES.fz,
