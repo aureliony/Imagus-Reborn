@@ -14,14 +14,37 @@ import type {
     ViewerSlices
 } from "../../types/viewer.ts";
 
+const FALLBACK_PREWARM_DELAY_MS = 150;
+const MULTIPART_TLD_RE = /^(?:co|com|net|org|gov|edu|ac|ne|or|go|gr|lg)\.[a-z]{2}$/;
+const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
 function isPendingResolve(value: unknown): boolean {
     return Boolean(value && typeof value === "object" && "URL" in value);
 }
 
-function isCrossOriginHttpUrl(src: string, win: Window): boolean {
+function getRegistrableSite(hostname: string): string {
+    const host = hostname.toLowerCase().replace(/\.+$/, "");
+    if (!host || host.startsWith("[") || host.includes(":") || IPV4_RE.test(host)) {
+        return host;
+    }
+    const parts = host.split(".");
+    if (parts.length <= 2) return host;
+    const lastTwo = parts.slice(-2).join(".");
+    return MULTIPART_TLD_RE.test(lastTwo) ? parts.slice(-3).join(".") : lastTwo;
+}
+
+function isCrossSiteHttpUrl(src: string, win: Window): boolean {
     try {
         const target = new URL(src, win.location?.href);
         if (target.protocol !== "http:" && target.protocol !== "https:") return false;
+        const pageHref = win.location?.href;
+        if (pageHref) {
+            const page = new URL(pageHref);
+            if (page.protocol === "http:" || page.protocol === "https:") {
+                if (target.origin === page.origin) return false;
+                return getRegistrableSite(target.hostname) !== getRegistrableSite(page.hostname);
+            }
+        }
         const pageOrigin = win.location?.origin;
         if (pageOrigin && pageOrigin !== "null") {
             return target.origin !== pageOrigin;
@@ -45,7 +68,59 @@ export function createMediaLoader(
         timers.clear("preview");
         timers.clear("resolver");
         timers.clear("onReady");
+        timers.clear("fallbackPrewarm");
         if (includeAnimEnd) timers.clear("anim_end");
+    }
+
+    function findNextFallbackImageUrl(trg: HTMLElement, currentSrc: string): string | null {
+        const srcResArr = getLegacy(trg, "remaining");
+        if (!Array.isArray(srcResArr) || srcResArr.length < 2) return null;
+        const currentBase = currentSrc.split("#")[0];
+        for (let i = 0; i < srcResArr.length; ++i) {
+            const entry = srcResArr[i];
+            if (!entry || isPendingResolve(entry)) continue;
+            const raw =
+                typeof entry === "string" ? entry : (normalizeVideoSourceEntry(entry)?.raw ?? "");
+            if (!raw) continue;
+            const candidate = normalizeMediaUrl(raw, (u) => modules.resolver.httpPrepend(u));
+            if (candidate.split("#")[0] === currentBase) continue;
+            if (!/^https?:\/\//i.test(candidate)) continue;
+            if (isVideoUrl(candidate) || SVG_RE.test(candidate)) continue;
+            if (cache.hasLoaded(candidate)) continue;
+            return candidate;
+        }
+        return null;
+    }
+
+    function scheduleFallbackPrewarm(
+        trg: HTMLElement,
+        img: NonNullable<ViewerSlices["dom"]["image"]>,
+        currentSrc: string
+    ) {
+        timers.clear("fallbackPrewarm");
+        if (img.naturalWidth || slices.hover.isSvg) return;
+        const nextUrl = findNextFallbackImageUrl(trg, currentSrc);
+        if (!nextUrl) return;
+        const ImageCtor =
+            (win as Window & { Image?: typeof Image }).Image ??
+            (typeof Image !== "undefined" ? Image : undefined);
+        if (!ImageCtor) return;
+        timers.setTimeout(
+            "fallbackPrewarm",
+            () => {
+                if (
+                    !slices.popup.hidePending ||
+                    slices.dom.media !== img ||
+                    img.src !== currentSrc ||
+                    img.naturalWidth
+                ) {
+                    return;
+                }
+                const prewarm = new ImageCtor();
+                prewarm.src = nextUrl;
+            },
+            FALLBACK_PREWARM_DELAY_MS
+        );
     }
 
     const loader = {
@@ -88,6 +163,7 @@ export function createMediaLoader(
                 return;
             }
             timers.clear("onReady");
+            timers.clear("fallbackPrewarm");
             modules.domShell.create();
             const div = slices.dom.popup;
             const trg = slices.hover.target;
@@ -186,6 +262,7 @@ export function createMediaLoader(
             cnt.removeAttribute("src");
             cnt.src = resolvedSrc;
             loader.checkContentReadiness(!resolvedSrc.startsWith("data:image/"));
+            scheduleFallbackPrewarm(trg, img, resolvedSrc);
         },
 
         checkContentReadiness: function (showLoader?: boolean) {
@@ -221,6 +298,7 @@ export function createMediaLoader(
                 );
             } else if (!slices.dom.image?.naturalWidth) return;
             timers.clear("onReady");
+            timers.clear("fallbackPrewarm");
             slices.dom.postview?.classList.remove(CSS_CLASSES.show);
             // an album step can switch between an image and a video, which turn differently
             actions.rotate(0);
@@ -254,7 +332,7 @@ export function createMediaLoader(
                 img &&
                 retriedNoReferrerUrl !== src &&
                 img.referrerPolicy !== "no-referrer" &&
-                isCrossOriginHttpUrl(src, win)
+                isCrossSiteHttpUrl(src, win)
             ) {
                 retriedNoReferrerUrl = src;
                 img.referrerPolicy = "no-referrer";
@@ -263,6 +341,7 @@ export function createMediaLoader(
                 loader.checkContentReadiness(true);
                 return;
             }
+            timers.clear("fallbackPrewarm");
             if (typeof target.removeAttribute === "function") target.removeAttribute("src");
             const failedBase = src.split("#")[0];
             do nextSrc = Array.isArray(srcResArr) ? srcResArr.shift() : null;
@@ -301,6 +380,7 @@ export function createMediaLoader(
         content_onload: function (this: HTMLImageElement & { loaded?: boolean }) {
             if (!slices.popup.hidePending || slices.dom.media !== this || !this.src) return;
             this.loaded = true;
+            timers.clear("fallbackPrewarm");
             if (
                 slices.hover.target &&
                 !isPendingResolve(getLegacy(slices.hover.target, "remaining"))
@@ -310,6 +390,9 @@ export function createMediaLoader(
             if (cache.hasLoaded(this.src) && !slices.hover.isSvg) cache.markLoaded(this.src);
             slices.dom.preview?.classList.remove(CSS_CLASSES.show);
             slices.dom.postview?.classList.remove(CSS_CLASSES.show);
+            if (timers.has?.("onReady")) {
+                loader.content_onready();
+            }
         },
 
         history: function () {

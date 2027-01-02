@@ -44,8 +44,11 @@ async function setupMediaLoader(pageHref: string = `${TEST_DOMAINS.SITE}/search`
     const { createMediaLoader } = await import("../../src/content/media/media-loader.ts");
     const { createTestViewerContext } = await import("../helpers/viewer-context.ts");
 
-    const shown: string[] = [];
+    const shown: unknown[] = [];
     const intervalCalls: string[] = [];
+    const activeIntervals = new Set<string>();
+    const pendingTimeouts = new Map<string, { fn: () => void; delay?: number }>();
+    const prewarmedUrls: string[] = [];
     const noop = () => {};
     const classList = { add: noop, remove: noop, toggle: noop, contains: () => false };
     const mkEl = () => ({
@@ -98,11 +101,18 @@ async function setupMediaLoader(pageHref: string = `${TEST_DOMAINS.SITE}/search`
         }
     };
 
+    class MockPrewarmImage {
+        set src(url: string) {
+            prewarmedUrls.push(url);
+        }
+    }
+
     const pageUrl = new URL(pageHref);
     const loader = createMediaLoader(
         slices as never,
         {
             location: { href: pageUrl.href, origin: pageUrl.origin },
+            Image: MockPrewarmImage,
             removeEventListener: noop,
             addEventListener: noop
         } as never,
@@ -111,20 +121,41 @@ async function setupMediaLoader(pageHref: string = `${TEST_DOMAINS.SITE}/search`
             addEventListener: noop
         } as never,
         createTestViewerContext({
-            show: (msg: string) => shown.push(msg),
+            show: (msg: unknown) => shown.push(msg),
             timers: {
-                setTimeout: () => 0,
-                setInterval: (name: string) => {
-                    intervalCalls.push(name);
+                setTimeout: (name: string, fn: () => void, delay?: number) => {
+                    pendingTimeouts.set(name, { fn, delay });
                     return 0;
                 },
-                clear: noop,
-                clearAll: noop
+                setInterval: (name: string) => {
+                    intervalCalls.push(name);
+                    activeIntervals.add(name);
+                    return 0;
+                },
+                clear: (name: string) => {
+                    activeIntervals.delete(name);
+                    pendingTimeouts.delete(name);
+                },
+                clearAll: () => {
+                    activeIntervals.clear();
+                    pendingTimeouts.clear();
+                },
+                has: (name: string) => activeIntervals.has(name) || pendingTimeouts.has(name)
             }
         })
     );
 
-    return { loader, slices, img, trg, shown, intervalCalls };
+    return {
+        loader,
+        slices,
+        img,
+        trg,
+        shown,
+        intervalCalls,
+        activeIntervals,
+        pendingTimeouts,
+        prewarmedUrls
+    };
 }
 
 test("cross-origin image error retries once with no-referrer before falling back", async () => {
@@ -218,4 +249,75 @@ test("video player error does not trigger image no-referrer retry", async () => 
     loader.content_onerror(player, "error");
     assert.equal(img.referrerPolicy, "");
     assert.deepEqual(shown, []);
+});
+
+test("same-site subdomain CDN skips no-referrer retry and falls back immediately", async () => {
+    const { loader, img } = await setupMediaLoader(`${TEST_DOMAINS.SITE}/anime/1`);
+    const primaryUrl = `${TEST_DOMAINS.SITE_API}/images/characters/1l.webp`;
+    const fallbackUrl = `${TEST_DOMAINS.SITE_API}/images/characters/1.webp`;
+
+    loader.set([primaryUrl, fallbackUrl]);
+    assert.equal(img.src, primaryUrl);
+
+    loader.content_onerror(img, "error");
+    assert.equal(img.src, fallbackUrl);
+    assert.equal(img.referrerPolicy, "");
+});
+
+test("multipart TLD distinguishes same-site subdomains from cross-site hosts", async () => {
+    const sameSite = await setupMediaLoader(`${TEST_DOMAINS.COUNTRY_SITE_WWW}/page`);
+    const sameSitePrimary = `${TEST_DOMAINS.COUNTRY_SITE_SUB}/img-l.webp`;
+    const sameSiteFallback = `${TEST_DOMAINS.COUNTRY_SITE_SUB}/img.webp`;
+    sameSite.loader.set([sameSitePrimary, sameSiteFallback]);
+    sameSite.loader.content_onerror(sameSite.img, "error");
+    assert.equal(sameSite.img.src, sameSiteFallback);
+    assert.equal(sameSite.img.referrerPolicy, "");
+
+    const crossSite = await setupMediaLoader(`${TEST_DOMAINS.COUNTRY_SITE_WWW}/page`);
+    const crossSiteUrl = `${TEST_DOMAINS.COUNTRY_EVIL}/img.webp`;
+    crossSite.loader.set(crossSiteUrl);
+    crossSite.loader.content_onerror(crossSite.img, "error");
+    assert.equal(crossSite.img.src, crossSiteUrl);
+    assert.equal(crossSite.img.referrerPolicy, "no-referrer");
+});
+
+test("staggered fallback pre-warming fetches next candidate after delay and cancels on load or reset", async () => {
+    const { loader, img, pendingTimeouts, prewarmedUrls } = await setupMediaLoader();
+    const primaryUrl = `${TEST_DOMAINS.SITE_API}/images/1l.webp`;
+    const fallbackUrl = `${TEST_DOMAINS.SITE_API}/images/1.webp`;
+
+    loader.set([primaryUrl, fallbackUrl]);
+    assert.equal(prewarmedUrls.length, 0);
+    const timer = pendingTimeouts.get("fallbackPrewarm");
+    assert.ok(timer);
+    assert.equal(timer.delay, 150);
+
+    // Firing the stagger timer while primary is still pending pre-warms the fallback.
+    timer.fn();
+    assert.deepEqual(prewarmedUrls, [fallbackUrl]);
+
+    // When primary loads before the stagger completes, pre-warming is cancelled.
+    prewarmedUrls.length = 0;
+    const fastPrimary = `${TEST_DOMAINS.SITE_API}/images/2l.webp`;
+    const fastFallback = `${TEST_DOMAINS.SITE_API}/images/2.webp`;
+    loader.set([fastPrimary, fastFallback]);
+    assert.ok(pendingTimeouts.has("fallbackPrewarm"));
+    img.naturalWidth = 225;
+    loader.content_onload.call(img as unknown as HTMLImageElement);
+    assert.equal(pendingTimeouts.has("fallbackPrewarm"), false);
+    assert.deepEqual(prewarmedUrls, []);
+});
+
+test("content_onload immediately triggers content_onready when onReady interval is pending", async () => {
+    const { loader, img, shown, activeIntervals } = await setupMediaLoader();
+    const url = `${TEST_DOMAINS.SITE_API}/images/ready.webp`;
+
+    loader.set(url);
+    assert.equal(activeIntervals.has("onReady"), true);
+    shown.length = 0;
+
+    img.naturalWidth = 225;
+    loader.content_onload.call(img as unknown as HTMLImageElement);
+    assert.equal(activeIntervals.has("onReady"), false);
+    assert.deepEqual(shown, [true]);
 });
