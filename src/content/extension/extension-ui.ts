@@ -116,7 +116,6 @@ export function createExtensionUi(
                 "sandbox",
                 "allow-scripts allow-same-origin allow-presentation allow-popups"
             );
-            iframe.setAttribute("allowfullscreen", "true");
             iframe.setAttribute("allow", "autoplay; fullscreen");
             iframe.setAttribute("referrerpolicy", "no-referrer");
             iframe.src = ext.iframeUrl;
